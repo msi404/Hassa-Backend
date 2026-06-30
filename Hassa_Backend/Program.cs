@@ -1,0 +1,59 @@
+using Hassa_Backend.Extensions;
+using Hassa_Backend.Extentions;
+using Hassa_Backend.Helpers;
+using Hassa_Backend.Models.Entities;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Add services to the container.
+ConfigProvider.config = builder.Configuration;
+
+// Add services to the container.
+builder.Services.AddControllersWithViews();
+builder.Services.AddSizeLimit();
+builder.Services.AddDbConnection();
+builder.Services.AddCorss();
+builder.Services.AddIdentityConfig();
+builder.Services.AddAuthConfig();
+builder.Services.AddScalarOpenApiConfig();
+builder.Services.CentralizeAPiRespose();
+builder.Services.AddServices();
+/*
+builder.WebHost.ConfigureKestrel(serverOptions =>
+{
+    serverOptions.ListenAnyIP(80);
+});*/
+
+var app = builder.Build();
+
+
+app.UseHsts();
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseRouting();
+app.UseCors("AllowAll");
+await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
+app.UseAuth();
+app.UseFirbase();
+await app.UseSeeder();
+
+
+app.UseCustomScalar();
+//app.UseContentSecurityPolicy();
+
+app.Use(async (context, next) =>
+{
+    Console.WriteLine($"Request Path: {context.Request.Path}");
+    await next();
+    Console.WriteLine($"Response Content-Type: {context.Response.ContentType}");
+});
+
+app.MapControllers();
+
+
+
+// edit from github codespaces
+app.MapFallbackToFile("index.html");
+
+
+app.Run();
