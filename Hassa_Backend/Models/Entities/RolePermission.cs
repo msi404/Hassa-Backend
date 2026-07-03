@@ -6,7 +6,6 @@ namespace Hassa_Backend.Models.Entities
     {
         public Guid RoleId { get; set; }
         [JsonIgnore] public ApplicationRole? Role { get; set; }
-
         public Guid PermissionId { get; set; }
         [JsonIgnore] public Permission? Permission { get; set; }
     }

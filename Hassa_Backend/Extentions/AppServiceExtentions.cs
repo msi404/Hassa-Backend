@@ -58,7 +58,7 @@ public static class AppServicesExtensions
     // ----------------------------
     // CORS CONFIG
     // ----------------------------
-    public static IServiceCollection AddCorss(this IServiceCollection services)
+    public static IServiceCollection AddCors(this IServiceCollection services)
     {
         services.AddCors(options =>
         {

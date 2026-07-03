@@ -6,6 +6,5 @@
         InActive = 1,
         Banned = 2,
         Suspended = 3,
-
     }
 }
