@@ -12,7 +12,7 @@ ConfigProvider.config = builder.Configuration;
 builder.Services.AddControllersWithViews();
 builder.Services.AddSizeLimit();
 builder.Services.AddDbConnection();
-builder.Services.AddCorss();
+AppServicesExtensions.AddCors(builder.Services);
 builder.Services.AddIdentityConfig();
 builder.Services.AddAuthConfig();
 builder.Services.AddScalarOpenApiConfig();
