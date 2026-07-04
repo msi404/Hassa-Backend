@@ -10,4 +10,5 @@ public class Payment : BaseEntity
     public string PaymentId { get; set; }
     public string ErrorMessage { get; set; }
     public string GatewayResponse { get; set; }
+
 }

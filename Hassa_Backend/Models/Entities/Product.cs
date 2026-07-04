@@ -14,15 +14,23 @@ public class Product : BaseEntity
     public int ApiProductId { get; set; }
     public bool IsPublished { get; set; }
     public bool OutOfStock { get; set; }
-    public Order Order { get; set; }
+    public int OrderIndex { get; set; }
     public ProductSource Source { get; set; }
     public Type Type { get; set; }
     public ProductType ProductType { get; set; }
-    public Pricing Pricing { get; set; }
+
+    public Guid PricingId { get; set; }
+    public Pricing? Pricing { get; set; }
+
     public decimal CartLimit { get; set; } 
     public string ImagePath { get; set; }
     public string ImageList { get; set; }
-    public Brand Brand { get; set; }
-    public Platform Platform { get; set; }
-    public CardsRegion CardsRegion { get; set; }
+
+    public Guid BrandId { get; set; }
+    public Brand? Brand { get; set; }
+
+    public Guid PlatformId { get; set; }
+    public Platform? Platform { get; set; }
+    public Guid CardsRegionId { get; set; }
+    public CardsRegion? CardsRegion { get; set; }
 }
