@@ -1,7 +1,8 @@
+using Hassa_Backend.Data;
 using Hassa_Backend.Extensions;
-using Hassa_Backend.Extentions;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.Entities;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +19,12 @@ builder.Services.AddAuthConfig();
 builder.Services.AddScalarOpenApiConfig();
 builder.Services.CentralizeAPiRespose();
 builder.Services.AddServices();
+
+builder.Services.AddDbContext<AppData>(options =>
+{
+    options.UseNpgsql(
+        builder.Configuration.GetConnectionString("DefaultConnection"));
+});
 /*
 builder.WebHost.ConfigureKestrel(serverOptions =>
 {

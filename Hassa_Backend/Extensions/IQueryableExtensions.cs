@@ -1,7 +1,7 @@
 using Hassa_Backend.Models.DTOs;
 using System.Linq.Expressions;
 
-namespace Hassa_Backend.Extentions
+namespace Hassa_Backend.Extensions
 {
     public static class IQueryableExtensions
     {

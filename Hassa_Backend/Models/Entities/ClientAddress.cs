@@ -9,5 +9,6 @@ public class ClientAddress : BaseEntity
     public TimeOnly ReceiveTime { get; set; }
     public decimal Lat { get; set; }
     public decimal Lng { get; set; }
+    public Guid RegionId { get; set; }
     public Region Region { get; set; }
 }

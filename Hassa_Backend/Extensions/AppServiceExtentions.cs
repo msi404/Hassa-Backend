@@ -8,12 +8,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
+using Hassa_Backend.Interfaces;
+using Hassa_Backend.Repositories;
+using Mapster;
 
-namespace Hassa_Backend.Extentions;
+namespace Hassa_Backend.Extensions;
 
 public static class AppServicesExtensions
 {
@@ -176,9 +178,11 @@ public static class AppServicesExtensions
 
     public static IServiceCollection AddServices(this IServiceCollection services)
     {
-
-
-      
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IRepositoryManger, RepositoryManger>();
+        services.AddMapster();
+        
         return services;
     }
 

@@ -3,7 +3,6 @@ using Google.Apis.Auth.OAuth2;
 using Hassa_Backend.Data;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.Entities;
-using Microsoft.AspNetCore.Builder.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Scalar.AspNetCore;
 
