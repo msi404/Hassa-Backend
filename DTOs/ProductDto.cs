@@ -1,4 +1,4 @@
-﻿namespace Hassa_Backend.DataTransferObjects;
+﻿namespace Hassa_Backend.DTOs;
 
 public record ProductDto(
     int Id,

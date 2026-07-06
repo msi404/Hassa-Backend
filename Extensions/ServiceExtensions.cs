@@ -20,7 +20,7 @@ public static class ServiceExtensions
                 new RateLimitRule
                 {
                     Endpoint = "*",
-                    Limit = 3,
+                    Limit = 250,
                     Period = "5m"
                 }
             };
@@ -74,6 +74,8 @@ public static class ServiceExtensions
         public void ConfigureDependencyInjection()
         {
             serviceCollection.AddScoped<IProductRepository, ProductRepository>();
+            serviceCollection.AddScoped<IOrderRepository, OrderRepository>();
+            serviceCollection.AddScoped<IPricingRepository, PricingRepository>();
             serviceCollection.AddScoped<IRepositoryManger, RepositoryManger>();
             serviceCollection.AddSingleton<IRateLimitCounterStore, MemoryCacheRateLimitCounterStore>();
             serviceCollection.AddSingleton<IIpPolicyStore, MemoryCacheIpPolicyStore>();

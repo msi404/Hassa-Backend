@@ -5,8 +5,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureCors();
 builder.Services.ConfigureIisIntegration();
 builder.Services.ConfigureMediator();
-builder.Services.ConfigureResponseCaching();
-builder.Services.ConfigureHttpCacheHeaders();
+//builder.Services.ConfigureResponseCaching();
+//builder.Services.ConfigureHttpCacheHeaders();
 builder.Services.ConfigureDependencyInjection();
 builder.Services.ConfigureMapper();
 builder.Services.ConfigureSqlConnection(builder.Configuration.GetDefaultConnectionString());
@@ -22,8 +22,8 @@ if (app.Environment.IsDevelopment())
 }
 app.UseIpRateLimiting();
 app.UseCors("CorsPolicy");
-app.UseResponseCaching();
-app.UseHttpCacheHeaders();
+//app.UseResponseCaching();
+//app.UseHttpCacheHeaders();
 app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();

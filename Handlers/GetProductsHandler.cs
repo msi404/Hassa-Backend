@@ -1,6 +1,6 @@
 ﻿using FreeMapper.Interfaces;
 using FreeMediator;
-using Hassa_Backend.DataTransferObjects;
+using Hassa_Backend.DTOs;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Queries;
 

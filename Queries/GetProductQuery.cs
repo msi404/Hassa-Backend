@@ -1,5 +1,5 @@
 ﻿using FreeMediator;
-using Hassa_Backend.DataTransferObjects;
+using Hassa_Backend.DTOs;
 
 namespace Hassa_Backend.Queries;
 
