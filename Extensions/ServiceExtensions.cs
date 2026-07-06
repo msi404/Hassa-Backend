@@ -2,9 +2,11 @@
 using FreeMapper;
 using FreeMediator;
 using Hassa_Backend.Data;
+using Hassa_Backend.Entities.Models;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Repositories;
 using Marvin.Cache.Headers;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Extensions;
@@ -94,6 +96,21 @@ public static class ServiceExtensions
             {
                 options.UseSqlServer(connectionString);
             });
+        }
+
+        public void ConfigureIdentity()
+        {
+            var builder = serviceCollection.AddIdentity<User, IdentityRole>(o =>
+                {
+                    o.Password.RequireDigit = true;
+                    o.Password.RequireLowercase = false;
+                    o.Password.RequireUppercase = false;
+                    o.Password.RequireNonAlphanumeric = false;
+                    o.Password.RequiredLength = 10;
+                    o.User.RequireUniqueEmail = true;
+                })
+                .AddEntityFrameworkStores<RepositoryContext>()
+                .AddDefaultTokenProviders();
         }
     }
 
