@@ -2,7 +2,6 @@
 using Hassa_Backend.Data;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
-using Hassa_Backend.Models.Entities;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +13,7 @@ using System.Text;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Repositories;
 using Mapster;
+using Hassa_Backend.Models.Entities.UserManagment;
 
 namespace Hassa_Backend.Extensions;
 

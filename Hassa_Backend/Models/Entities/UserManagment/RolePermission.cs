@@ -1,6 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 
-namespace Hassa_Backend.Models.Entities
+namespace Hassa_Backend.Models.Entities.UserManagment
 {
     public class RolePermission : BaseEntity
     {

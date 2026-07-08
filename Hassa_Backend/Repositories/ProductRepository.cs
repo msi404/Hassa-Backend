@@ -1,7 +1,7 @@
 ﻿using Hassa_Backend.Data;
-using Hassa_Backend.Models.Entities;
 using Hassa_Backend.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Hassa_Backend.Models.Entities.Store;
 
 namespace Hassa_Backend.Repositories;
 

@@ -1,4 +1,4 @@
-﻿namespace Hassa_Backend.Models.Entities;
+﻿namespace Hassa_Backend.Models.Entities.Store;
 
 public class Pricing : BaseEntity
 {

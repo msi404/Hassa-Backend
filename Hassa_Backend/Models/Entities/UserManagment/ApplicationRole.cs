@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity;
 
-namespace Hassa_Backend.Models.Entities
+namespace Hassa_Backend.Models.Entities.UserManagment
 {
     public class ApplicationRole : IdentityRole<Guid>
     {

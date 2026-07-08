@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Hassa_Backend.Data;
-using Hassa_Backend.Models.Entities;
+using Hassa_Backend.Models.Entities.UserManagment;
 
 
 

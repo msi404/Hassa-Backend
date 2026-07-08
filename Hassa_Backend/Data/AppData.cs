@@ -1,4 +1,6 @@
-﻿using Hassa_Backend.Models.Entities;
+﻿using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Entities.Store;
+using Hassa_Backend.Models.Entities.UserManagment;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +28,5 @@ namespace Hassa_Backend.Data
         public DbSet<Brand>? Brands { get; set; }
         public DbSet<Platform>? Platforms { get; set; }
         public DbSet<CardsRegion>? CardsRegions { get; set; }
-        public DbSet<Card>? Cards { get; set; }
     }
 }

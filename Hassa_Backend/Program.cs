@@ -1,7 +1,7 @@
 using Hassa_Backend.Data;
 using Hassa_Backend.Extensions;
 using Hassa_Backend.Helpers;
-using Hassa_Backend.Models.Entities;
+using Hassa_Backend.Models.Entities.UserManagment;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);

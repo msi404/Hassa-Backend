@@ -1,0 +1,14 @@
+﻿using Hassa_Backend.Models.Entities.UserManagment;
+
+namespace Hassa_Backend.Models.DTOs.UserManagment
+{
+    public class ProvinceDTO : BaseDTO
+    {
+        public string Name { get; set; } = string.Empty;
+        public ICollection<RegionDTO> Regions { get; set; } = new List<RegionDTO>();
+    }
+    public class ProvinceFilterDTO
+    {
+        public string? Name { get; set; }
+    }
+}

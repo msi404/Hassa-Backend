@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using Hassa_Backend.Models.Entities;
+using Hassa_Backend.Models.Entities.UserManagment;
 using Microsoft.AspNetCore.Identity;
 
 namespace Hassa_Backend.Helpers;
