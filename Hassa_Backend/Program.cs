@@ -1,16 +1,15 @@
-using Hassa_Backend.Data;
+using System.Text.Json.Serialization;
 using Hassa_Backend.Extensions;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.Entities.UserManagment;
-using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
 ConfigProvider.config = builder.Configuration;
 
-// Add services to the container.
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
 builder.Services.AddSizeLimit();
 builder.Services.AddDbConnection();
 AppServicesExtensions.AddCors(builder.Services);
@@ -20,18 +19,9 @@ builder.Services.AddScalarOpenApiConfig();
 builder.Services.CentralizeAPiRespose();
 builder.Services.AddServices();
 
-builder.Services.AddDbContext<AppData>(options =>
-{
-    options.UseNpgsql(
-        builder.Configuration.GetConnectionString("DefaultConnection"));
-});
-/*
-builder.WebHost.ConfigureKestrel(serverOptions =>
-{
-    serverOptions.ListenAnyIP(80);
-});*/
-
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 app.UseHsts();
 app.UseHttpsRedirection();
@@ -40,11 +30,10 @@ app.UseRouting();
 app.UseCors("AllowAll");
 await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
 app.UseAuth();
-//app.UseFirbase();
 await app.UseSeeder();
+await app.UseDomainSeeder();
 
 app.UseCustomScalar();
-//app.UseContentSecurityPolicy();
 
 app.Use(async (context, next) =>
 {
@@ -55,8 +44,6 @@ app.Use(async (context, next) =>
 
 app.MapControllers();
 
-// edit from github codespaces
 app.MapFallbackToFile("index.html");
-
 
 app.Run();

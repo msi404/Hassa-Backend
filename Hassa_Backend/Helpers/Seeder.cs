@@ -2,8 +2,6 @@ using Microsoft.AspNetCore.Identity;
 using Hassa_Backend.Data;
 using Hassa_Backend.Models.Entities.UserManagment;
 
-
-
 namespace Hassa_Backend.Helpers;
 
 public class Seeder
@@ -21,11 +19,9 @@ public class Seeder
 
     public async Task SeedSuperAdmin(string email, string password)
     {
-        // Check if the SuperAdmin user already exists
         var superAdmin = await _userManager.FindByEmailAsync(email);
         if (superAdmin == null)
         {
-            // Create the SuperAdmin user
             superAdmin = new User
             {
                 UserName = email,
@@ -38,7 +34,6 @@ public class Seeder
             var result = await _userManager.CreateAsync(superAdmin, password);
             if (result.Succeeded)
             {
-                // Check if the "Admin" role exists, if not, create it
                 var roleExist = await _roleManager.RoleExistsAsync(Roles.SuperAdmin);
                 if (!roleExist)
                 {
@@ -47,7 +42,6 @@ public class Seeder
                     
                 }
 
-                // Add the SuperAdmin user to the "Admin" role
                 await _userManager.AddToRoleAsync(superAdmin, Roles.SuperAdmin);
             }
             else
@@ -56,7 +50,5 @@ public class Seeder
             }
         }
     }
-
-
 
 }

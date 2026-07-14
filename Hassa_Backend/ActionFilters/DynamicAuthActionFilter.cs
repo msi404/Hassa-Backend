@@ -1,4 +1,4 @@
-﻿using Hassa_Backend.Data;
+using Hassa_Backend.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -27,26 +27,22 @@ namespace Hassa_Backend.ActionFilters
 
             var user = context.HttpContext.User;
 
-            // If user is not authenticated, block immediately
             if (!user.Identity?.IsAuthenticated ?? true)
             {
                 context.Result = new UnauthorizedResult();
                 return;
             }
 
-            // Get all roles of the user (Identity puts them in ClaimTypes.Role)
             var userRoles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
 
             if (userRoles.Count == 0)
             {
-                // No roles assigned, forbid access
                 context.Result = new ForbidResult();
                 return;
             }
 
             string controllerName = controllerActionDescriptor.ControllerName;
             string actionName = controllerActionDescriptor.ActionName;
-
 
             string requiredPermission = $"{controllerName}.{actionName}".ToLowerInvariant();
 

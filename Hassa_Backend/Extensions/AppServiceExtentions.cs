@@ -1,5 +1,8 @@
-﻿using Hassa_Backend.ActionFilter;
+using FluentValidation;
+using FluentValidation.AspNetCore;
+using Hassa_Backend.ActionFilter;
 using Hassa_Backend.Data;
+using Hassa_Backend.ExceptionHandlers;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -21,9 +24,6 @@ namespace Hassa_Backend.Extensions;
 
 public static class AppServicesExtensions
 {
-    // ----------------------------
-    // IDENTITY CONFIG
-    // ----------------------------
     public static IServiceCollection AddIdentityConfig(this IServiceCollection services)
     {
         services.AddIdentity<User, ApplicationRole>(options =>
@@ -44,12 +44,9 @@ public static class AppServicesExtensions
         return services;
     }
 
-    // ----------------------------
-    // DATABASE CONFIG
-    // ----------------------------
     public static IServiceCollection AddDbConnection(this IServiceCollection services)
     {
-        var connectionString = ConfigProvider.config.GetConnectionString("C_str");
+        var connectionString = ConfigProvider.config.GetConnectionString("DefaultConnection");
 
         services.AddDbContext<AppData>(options =>
         {
@@ -59,9 +56,6 @@ public static class AppServicesExtensions
         return services;
     }
 
-    // ----------------------------
-    // CORS CONFIG
-    // ----------------------------
     public static IServiceCollection AddCors(this IServiceCollection services)
     {
         services.AddCors(options =>
@@ -77,9 +71,6 @@ public static class AppServicesExtensions
         return services;
     }
 
-    // ----------------------------
-    // AUTHENTICATION / JWT CONFIG
-    // ----------------------------
     public static IServiceCollection AddAuthConfig(this IServiceCollection services)
     {
         string jwtSignInKey = ConfigProvider.config.GetSection("Jwt:SecretKey").Get<string>();
@@ -107,12 +98,8 @@ public static class AppServicesExtensions
         return services;
     }
 
-    // ----------------------------
-    // Scalar CONFIG (.NET 10 / SWASHBUCKLE 7)
-    // ----------------------------
     public static IServiceCollection AddScalarOpenApiConfig(this IServiceCollection services)
     {
-        // 1. Register the "app" document
         services.AddOpenApi("app", options =>
         {
             options.AddDocumentTransformer((document, context, cancellationToken) =>
@@ -126,11 +113,9 @@ public static class AppServicesExtensions
                 return Task.CompletedTask;
             });
 
-            // Replaces Swagger DocInclusionPredicate for the App document
             options.ShouldInclude = (apiDesc) => IsInGroup(apiDesc, "app");
         });
 
-        // 2. Register the "dashboard" document
         services.AddOpenApi("dashboard", options =>
         {
             options.AddDocumentTransformer((document, context, cancellationToken) =>
@@ -144,20 +129,17 @@ public static class AppServicesExtensions
                 return Task.CompletedTask;
             });
 
-            // Replaces Swagger DocInclusionPredicate for the Dashboard document
             options.ShouldInclude = (apiDesc) => IsInGroup(apiDesc, "dashboard");
         });
 
         return services;
     }
 
-    // Helper method replacing your custom inclusion logic
     private static bool IsInGroup(Microsoft.AspNetCore.Mvc.ApiExplorer.ApiDescription apiDesc, string targetGroup)
     {
         if (apiDesc.ActionDescriptor is not Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor controllerActionDescriptor)
             return false;
 
-        // Try action-level attribute
         var groupAttr = controllerActionDescriptor.MethodInfo
             .GetCustomAttributes(typeof(SwaggerGroupAttribute), false)
             .Cast<SwaggerGroupAttribute>()
@@ -165,14 +147,12 @@ public static class AppServicesExtensions
 
         if (groupAttr == null)
         {
-            // Try class-level attribute
             groupAttr = controllerActionDescriptor.ControllerTypeInfo
                 .GetCustomAttributes(typeof(SwaggerGroupAttribute), false)
                 .Cast<SwaggerGroupAttribute>()
                 .FirstOrDefault();
         }
 
-        // If no attribute found, include in everything by default
         if (groupAttr == null) return true;
 
         return groupAttr.GroupNames.Contains(targetGroup.ToLower());
@@ -181,18 +161,63 @@ public static class AppServicesExtensions
     public static IServiceCollection AddServices(this IServiceCollection services)
     {
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IBrandRepository, BrandRepository>();
+        services.AddScoped<IPlatformRepository, PlatformRepository>();
+        services.AddScoped<ICardsRegionRepository, CardsRegionRepository>();
+        services.AddScoped<IPricingRepository, PricingRepository>();
+        services.AddScoped<IPromotionRepository, PromotionRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IOrderItemRepository, OrderItemRepository>();
+        services.AddScoped<IPaymentRepository, PaymentRepository>();
+        services.AddScoped<IDeliveryRepository, DeliveryRepository>();
+        services.AddScoped<IProvinceRepository, ProvinceRepository>();
+        services.AddScoped<IRegionRepository, RegionRepository>();
+        services.AddScoped<IClientAddressRepository, ClientAddressRepository>();
+
+        services.AddScoped(provider => new Lazy<IProductRepository>(provider.GetRequiredService<IProductRepository>));
+        services.AddScoped(provider => new Lazy<IBrandRepository>(provider.GetRequiredService<IBrandRepository>));
+        services.AddScoped(provider => new Lazy<IPlatformRepository>(provider.GetRequiredService<IPlatformRepository>));
+        services.AddScoped(provider => new Lazy<ICardsRegionRepository>(provider.GetRequiredService<ICardsRegionRepository>));
+        services.AddScoped(provider => new Lazy<IPricingRepository>(provider.GetRequiredService<IPricingRepository>));
+        services.AddScoped(provider => new Lazy<IPromotionRepository>(provider.GetRequiredService<IPromotionRepository>));
+        services.AddScoped(provider => new Lazy<IOrderRepository>(provider.GetRequiredService<IOrderRepository>));
+        services.AddScoped(provider => new Lazy<IOrderItemRepository>(provider.GetRequiredService<IOrderItemRepository>));
+        services.AddScoped(provider => new Lazy<IPaymentRepository>(provider.GetRequiredService<IPaymentRepository>));
+        services.AddScoped(provider => new Lazy<IDeliveryRepository>(provider.GetRequiredService<IDeliveryRepository>));
+        services.AddScoped(provider => new Lazy<IProvinceRepository>(provider.GetRequiredService<IProvinceRepository>));
+        services.AddScoped(provider => new Lazy<IRegionRepository>(provider.GetRequiredService<IRegionRepository>));
+        services.AddScoped(provider => new Lazy<IClientAddressRepository>(provider.GetRequiredService<IClientAddressRepository>));
+
         services.AddScoped<IRepositoryManger, RepositoryManager>();
-        services.AddScoped<IOrderService, OrderServices>();
+
+        services.AddScoped<IProductService, ProductService>();
+        services.AddScoped<IBrandService, BrandService>();
+        services.AddScoped<IPlatformService, PlatformService>();
+        services.AddScoped<ICardsRegionService, CardsRegionService>();
+        services.AddScoped<IPricingService, PricingService>();
+        services.AddScoped<IPromotionService, PromotionService>();
+        services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<IOrderItemService, OrderItemService>();
+        services.AddScoped<IPaymentService, PaymentService>();
+        services.AddScoped<IDeliveryService, DeliveryService>();
+        services.AddScoped<IProvinceService, ProvinceService>();
+        services.AddScoped<IRegionService, RegionService>();
+        services.AddScoped<IClientAddressService, ClientAddressService>();
+
         services.AddScoped<IServiceManger, ServiceManger>();
+
+        services.AddValidatorsFromAssembly(typeof(AppServicesExtensions).Assembly);
+        services.AddFluentValidationAutoValidation();
+
+        services.AddExceptionHandler<ValidationExceptionHandler>();
+        services.AddProblemDetails();
+
+        TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
         services.AddMapster();
-        
+
         return services;
     }
 
-    // ----------------------------
-    // CENTRALIZED API RESPONSE
-    // ----------------------------
     public static IServiceCollection CentralizeAPiRespose(this IServiceCollection services)
     {
         services.Configure<ApiBehaviorOptions>(options =>
@@ -216,9 +241,6 @@ public static class AppServicesExtensions
         return services;
     }
 
-    // ----------------------------
-    // REQUEST SIZE LIMIT
-    // ----------------------------
     public static IServiceCollection AddSizeLimit(this IServiceCollection services)
     {
         services.Configure<KestrelServerOptions>(options =>

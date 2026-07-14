@@ -1,4 +1,6 @@
-﻿using Hassa_Backend.Models.Entities.Core;
+using System.Linq.Expressions;
+using Hassa_Backend.Models.Entities;
+using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -9,7 +11,25 @@ namespace Hassa_Backend.Data
     public class AppData : IdentityDbContext<User, ApplicationRole, Guid>
     {
         public AppData(DbContextOptions<AppData> options) : base(options) { }
-        
+
+        protected override void OnModelCreating(ModelBuilder builder)
+        {
+            base.OnModelCreating(builder);
+
+            foreach (var entityType in builder.Model.GetEntityTypes())
+            {
+                if (!typeof(BaseEntity).IsAssignableFrom(entityType.ClrType))
+                    continue;
+
+                var parameter = Expression.Parameter(entityType.ClrType, "e");
+                var isDeleted = Expression.Property(parameter, nameof(BaseEntity.IsDeleted));
+                var notDeleted = Expression.Not(isDeleted);
+                var lambda = Expression.Lambda(notDeleted, parameter);
+
+                builder.Entity(entityType.ClrType).HasQueryFilter(lambda);
+            }
+        }
+
         public DbSet<Product>? Products { get; set; }
         public DbSet<Order>? Orders { get; set; }
         public DbSet<Payment>? Payments { get; set; }

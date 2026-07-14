@@ -1,9 +1,8 @@
-﻿using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.DTOs.Core;
 
 namespace Hassa_Backend.Services.Interfaces;
 
 public interface IOrderService
+    : IServiceBase<OrderDTO, OrderCreateDTO, OrderUpdateDTO, OrderFilterDTO>
 {
-    public Task<IEnumerable<Order>> GetAllOrders(bool trackChanges);
-    
 }

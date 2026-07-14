@@ -125,7 +125,64 @@ namespace Hassa_Backend.Extensions
             return query.Where(predicate);
         }
 
+        public static IQueryable<T> ApplySearch<T>(this IQueryable<T> query, string? term)
+        {
+            if (string.IsNullOrWhiteSpace(term)) return query;
 
+            var stringProperties = typeof(T).GetProperties()
+                .Where(p => p.PropertyType == typeof(string) && p.CanRead)
+                .ToList();
+            if (stringProperties.Count == 0) return query;
+
+            var parameter = Expression.Parameter(typeof(T), "e");
+            var loweredTerm = Expression.Constant(term.ToLower(), typeof(string));
+            var toLower = typeof(string).GetMethod("ToLower", Type.EmptyTypes)!;
+            var contains = typeof(string).GetMethod("Contains", new[] { typeof(string) })!;
+
+            Expression? predicate = null;
+            foreach (var property in stringProperties)
+            {
+                var access = Expression.Property(parameter, property);
+                var notNull = Expression.NotEqual(access, Expression.Constant(null, typeof(string)));
+                var containsCall = Expression.Call(Expression.Call(access, toLower), contains, loweredTerm);
+                var clause = Expression.AndAlso(notNull, containsCall);
+                predicate = predicate == null ? clause : Expression.OrElse(predicate, clause);
+            }
+
+            var lambda = Expression.Lambda<Func<T, bool>>(predicate!, parameter);
+            return query.Where(lambda);
+        }
+
+        public static IQueryable<T> ApplySort<T>(this IQueryable<T> query, string? sortBy, string? sortDir)
+        {
+            var property = string.IsNullOrWhiteSpace(sortBy)
+                ? null
+                : typeof(T).GetProperty(sortBy, System.Reflection.BindingFlags.IgnoreCase
+                    | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+
+            bool descending;
+            if (property == null)
+            {
+                property = typeof(T).GetProperty("CreatedAt");
+                if (property == null) return query;
+                descending = true;
+            }
+            else
+            {
+                descending = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
+            }
+
+            var parameter = Expression.Parameter(typeof(T), "e");
+            var propertyAccess = Expression.Property(parameter, property);
+            var lambda = Expression.Lambda(propertyAccess, parameter);
+
+            var methodName = descending ? "OrderByDescending" : "OrderBy";
+            var method = typeof(Queryable).GetMethods()
+                .First(m => m.Name == methodName && m.GetParameters().Length == 2)
+                .MakeGenericMethod(typeof(T), property.PropertyType);
+
+            return (IQueryable<T>)method.Invoke(null, new object[] { query, lambda })!;
+        }
 
         public static Expression<Func<T, bool>> AndAlso<T>(this Expression<Func<T, bool>> expr1, Expression<Func<T, bool>> expr2)
         {

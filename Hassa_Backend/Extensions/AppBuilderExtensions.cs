@@ -1,4 +1,4 @@
-﻿using FirebaseAdmin;
+using FirebaseAdmin;
 using Google.Apis.Auth.OAuth2;
 using Hassa_Backend.Data;
 using Hassa_Backend.Helpers;
@@ -10,9 +10,6 @@ namespace Hassa_Backend.Extensions
 {
     public static class AppBuilderExtensions
     {
-        // -------------------------------
-        // SEED SUPER ADMIN
-        // -------------------------------
         public static async Task<WebApplication> UseSeeder(this WebApplication app)
         {
             using var scope = app.Services.CreateScope();
@@ -28,9 +25,18 @@ namespace Hassa_Backend.Extensions
             return app;
         }
 
-        // -------------------------------
-        // SEED ROLES SAFELY (ASYNC)
-        // -------------------------------
+        public static async Task<WebApplication> UseDomainSeeder(this WebApplication app)
+        {
+            using var scope = app.Services.CreateScope();
+
+            var context = scope.ServiceProvider.GetRequiredService<AppData>();
+
+            var seeder = new DomainSeeder(context);
+            await seeder.SeedAsync();
+
+            return app;
+        }
+
         public static async Task<WebApplication> UseIdentitySeedRoles(
             this WebApplication app,
             params string[] roles)
@@ -50,9 +56,6 @@ namespace Hassa_Backend.Extensions
             return app;
         }
 
-        // -------------------------------
-        // AUTH MIDDLEWARE
-        // -------------------------------
         public static WebApplication UseAuth(this WebApplication app)
         {
             app.UseAuthentication();
@@ -66,47 +69,26 @@ namespace Hassa_Backend.Extensions
                 Credential = GoogleCredential.FromFile("a3mal-plus-firebase-adminsdk-fbsvc-ba7b554e33.json"),
             });
 
-
-
             return app;
         }
-        // -------------------------------
-        // CUSTOM Scalar UI
-        // -------------------------------
         public static WebApplication UseCustomScalar(this WebApplication app)
         {
-            // Native OpenAPI requires mapping the JSON specs route first
-            app.MapOpenApi(); // Exposes /openapi/app.json and /openapi/dashboard.json
+            app.MapOpenApi();
 
-            // Map Scalar UI
             app.MapScalarApiReference(options =>
             {
                 options
-                    .WithTitle("A3mal + API")
-                    .WithOpenApiRoutePattern("/openapi/{documentName}.json") // Maps Scalar to .NET's native JSON path
-                    .AddDocument("app", "A3mal App API")
-                    .AddDocument("dashboard", "A3mal Dashboard API")
-                    .WithPreferredScheme("Bearer") // Forces Bearer auth by default
-                    .WithTheme(ScalarTheme.DeepSpace) // Replaces your custom dark CSS with native dark mode
+                    .WithTitle("Hassa API")
+                    .WithOpenApiRoutePattern("/openapi/{documentName}.json")
+                    .AddDocument("app", "Hassa App API")
+                    .AddDocument("dashboard", "Hassa Dashboard API")
+                    .WithPreferredScheme("Bearer")
+                    .WithTheme(ScalarTheme.DeepSpace)
                     .WithDownloadButton(true);
             });
 
             return app;
         }
-
-
-        /*
-        public static WebApplication UseFirbase(this WebApplication app)
-        {
-            FirebaseApp.Create(new AppOptions()
-            {
-                Credential = GoogleCredential.FromFile("firebase-adminsdk.json"),
-            });
-
-
-
-            return app;
-        }*/
 
     }
 }

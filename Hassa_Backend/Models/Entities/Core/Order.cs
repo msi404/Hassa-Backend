@@ -1,4 +1,4 @@
-﻿using Hassa_Backend.Models.Entities.Store;
+using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 
 namespace Hassa_Backend.Models.Entities.Core;
@@ -19,4 +19,3 @@ public class Order : BaseEntity
     public Delivery Delivery { get; set; } = default!;
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
 }
-// needs more inhancments please contact me for more info 

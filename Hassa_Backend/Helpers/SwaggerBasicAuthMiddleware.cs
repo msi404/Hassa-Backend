@@ -1,4 +1,4 @@
-﻿using System.Net.Http.Headers;
+using System.Net.Http.Headers;
 using System.Net;
 using System.Text;
 
@@ -18,15 +18,13 @@ namespace Hassa_Backend.Helpers
                 string authHeader = context.Request.Headers["Authorization"];
                 if (authHeader != null && authHeader.StartsWith("Basic "))
                 {
-                    // Get the credentials from request header
                     var header = AuthenticationHeaderValue.Parse(authHeader);
                     var inBytes = Convert.FromBase64String(header.Parameter);
                     var credentials = Encoding.UTF8.GetString(inBytes).Split(':');
                     var username = credentials[0];
                     var password = credentials[1];
-                    // validate credentials
-                    if (username.Equals("osama")                                // username
-                      && password.Equals("123456"))                       // password
+                    if (username.Equals("osama")
+                      && password.Equals("123456"))
                     {
                         await next.Invoke(context).ConfigureAwait(false);
                         return;

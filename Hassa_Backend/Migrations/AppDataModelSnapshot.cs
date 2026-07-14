@@ -22,201 +22,7 @@ namespace Hassa_Backend.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.ApplicationRole", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ConcurrencyStamp")
-                        .IsConcurrencyToken()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Name")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("NormalizedName")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("NormalizedName")
-                        .IsUnique()
-                        .HasDatabaseName("RoleNameIndex");
-
-                    b.ToTable("AspNetRoles", (string)null);
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Brand", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ImagePath")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("TitleEn")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Brands");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Card", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ImagePath")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("PricingId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("TitleEn")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PricingId");
-
-                    b.ToTable("Cards");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.CardsRegion", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ImagePath")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("NameEn")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("CardsRegions");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.ClientAddress", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("AddressPoint")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("AdressText")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<decimal>("Lat")
-                        .HasColumnType("numeric");
-
-                    b.Property<decimal>("Lng")
-                        .HasColumnType("numeric");
-
-                    b.Property<TimeOnly>("ReceiveTime")
-                        .HasColumnType("time without time zone");
-
-                    b.Property<Guid>("RegionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("SeconderyPhone")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RegionId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("ClientAddresses");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Delivery", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Delivery", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -250,7 +56,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Deliveries");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Order", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Order", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -307,7 +113,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Orders");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.OrderItem", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.OrderItem", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -346,7 +152,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("OrderItems");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Payment", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Payment", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -391,15 +197,11 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Payments");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Permission", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Brand", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
-
-                    b.Property<string>("ActionName")
-                        .IsRequired()
-                        .HasColumnType("text");
 
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -407,14 +209,18 @@ namespace Hassa_Backend.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("FullName")
+                    b.Property<string>("ImagePath")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("SubjectName")
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TitleEn")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -423,10 +229,45 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Permissions");
+                    b.ToTable("Brands");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Platform", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.CardsRegion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImagePath")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CardsRegions");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -461,7 +302,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Platforms");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Pricing", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Pricing", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -499,7 +340,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Pricings");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Product", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Product", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -532,7 +373,6 @@ namespace Hassa_Backend.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("ImageList")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("ImagePath")
@@ -548,6 +388,9 @@ namespace Hassa_Backend.Migrations
                         .HasColumnType("text");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsKey")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsPublished")
@@ -579,9 +422,6 @@ namespace Hassa_Backend.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("Type")
-                        .HasColumnType("integer");
-
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -598,7 +438,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Products");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Promotion", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Promotion", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -631,7 +471,123 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Promotions");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Province", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("NormalizedName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("RoleNameIndex");
+
+                    b.ToTable("AspNetRoles", (string)null);
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.ClientAddress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AddressPoint")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("AdressText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("Lat")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("Lng")
+                        .HasColumnType("numeric");
+
+                    b.Property<TimeOnly>("ReceiveTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<Guid>("RegionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SeconderyPhone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RegionId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ClientAddresses");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Permission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActionName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SubjectName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Permissions");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Province", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -658,7 +614,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Provinces");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Region", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Region", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -702,7 +658,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Regions");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.RolePermission", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.RolePermission", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -735,7 +691,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("RolePermissions");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.User", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.User", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -762,7 +718,7 @@ namespace Hassa_Backend.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("ImagePAth")
+                    b.Property<string>("ImagePath")
                         .HasColumnType("text");
 
                     b.Property<bool>("LockoutEnabled")
@@ -816,7 +772,7 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserRole", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.UserRole", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -952,57 +908,27 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Card", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Order", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.Pricing", "Pricing")
-                        .WithMany()
-                        .HasForeignKey("PricingId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Pricing");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.ClientAddress", b =>
-                {
-                    b.HasOne("Hassa_Backend.Models.Entities.Region", "Region")
-                        .WithMany()
-                        .HasForeignKey("RegionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Hassa_Backend.Models.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Region");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Order", b =>
-                {
-                    b.HasOne("Hassa_Backend.Models.Entities.Delivery", "Delivery")
+                    b.HasOne("Hassa_Backend.Models.Entities.Core.Delivery", "Delivery")
                         .WithMany()
                         .HasForeignKey("DeliveryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.Payment", "Payment")
+                    b.HasOne("Hassa_Backend.Models.Entities.Core.Payment", "Payment")
                         .WithMany()
                         .HasForeignKey("PaymentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.Pricing", "Pricing")
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Pricing", "Pricing")
                         .WithMany()
                         .HasForeignKey("PricingId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.Promotion", "Promotion")
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Promotion", "Promotion")
                         .WithMany()
                         .HasForeignKey("PromotionId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1017,13 +943,13 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Promotion");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.OrderItem", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.OrderItem", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.Order", null)
+                    b.HasOne("Hassa_Backend.Models.Entities.Core.Order", null)
                         .WithMany("OrderItems")
                         .HasForeignKey("OrderId");
 
-                    b.HasOne("Hassa_Backend.Models.Entities.Pricing", "Pricing")
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Pricing", "Pricing")
                         .WithMany()
                         .HasForeignKey("PricingId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1032,27 +958,27 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Pricing");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Product", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Product", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.Brand", "Brand")
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Brand", "Brand")
                         .WithMany("Products")
                         .HasForeignKey("BrandId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.CardsRegion", "CardsRegion")
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.CardsRegion", "CardsRegion")
                         .WithMany("Products")
                         .HasForeignKey("CardsRegionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.Platform", "Platform")
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Platform", "Platform")
                         .WithMany("Products")
                         .HasForeignKey("PlatformId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.Pricing", "Pricing")
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Pricing", "Pricing")
                         .WithMany()
                         .HasForeignKey("PricingId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1067,9 +993,28 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Pricing");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Region", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.ClientAddress", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.Province", "Province")
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.Region", "Region")
+                        .WithMany()
+                        .HasForeignKey("RegionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Region");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Region", b =>
+                {
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.Province", "Province")
                         .WithMany("Regions")
                         .HasForeignKey("ProvinceId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1078,15 +1023,15 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Province");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.RolePermission", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.RolePermission", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.Permission", "Permission")
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.Permission", "Permission")
                         .WithMany()
                         .HasForeignKey("PermissionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.ApplicationRole", "Role")
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", "Role")
                         .WithMany("RolePermissions")
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1097,15 +1042,15 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Role");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserRole", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.UserRole", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.ApplicationRole", "Role")
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", "Role")
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.User", "User")
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1118,7 +1063,7 @@ namespace Hassa_Backend.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.ApplicationRole", null)
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", null)
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1127,7 +1072,7 @@ namespace Hassa_Backend.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.User", null)
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1136,7 +1081,7 @@ namespace Hassa_Backend.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.User", null)
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1145,13 +1090,13 @@ namespace Hassa_Backend.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<System.Guid>", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.ApplicationRole", null)
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", null)
                         .WithMany()
                         .HasForeignKey("RoleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.User", null)
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1160,39 +1105,39 @@ namespace Hassa_Backend.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
                 {
-                    b.HasOne("Hassa_Backend.Models.Entities.User", null)
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.ApplicationRole", b =>
-                {
-                    b.Navigation("RolePermissions");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Brand", b =>
-                {
-                    b.Navigation("Products");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.CardsRegion", b =>
-                {
-                    b.Navigation("Products");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Order", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Order", b =>
                 {
                     b.Navigation("OrderItems");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Platform", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Brand", b =>
                 {
                     b.Navigation("Products");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Province", b =>
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.CardsRegion", b =>
+                {
+                    b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>
+                {
+                    b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", b =>
+                {
+                    b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Province", b =>
                 {
                     b.Navigation("Regions");
                 });
