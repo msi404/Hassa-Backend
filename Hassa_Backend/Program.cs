@@ -33,7 +33,6 @@ builder.WebHost.ConfigureKestrel(serverOptions =>
 
 var app = builder.Build();
 
-
 app.UseHsts();
 app.UseHttpsRedirection();
 app.UseStaticFiles();
@@ -41,9 +40,8 @@ app.UseRouting();
 app.UseCors("AllowAll");
 await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
 app.UseAuth();
-app.UseFirbase();
+//app.UseFirbase();
 await app.UseSeeder();
-
 
 app.UseCustomScalar();
 //app.UseContentSecurityPolicy();
@@ -56,8 +54,6 @@ app.Use(async (context, next) =>
 });
 
 app.MapControllers();
-
-
 
 // edit from github codespaces
 app.MapFallbackToFile("index.html");

@@ -18,6 +18,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
+using Hassa_Backend.Interfaces;
+using Hassa_Backend.Repositories;
+using Mapster;
+using Hassa_Backend.Models.Entities.UserManagment;
 
 namespace Hassa_Backend.Extensions;
 
@@ -184,7 +188,9 @@ public static class AppServicesExtensions
     {
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
-        services.AddScoped<IRepositoryManger, RepositoryManger>();
+        services.AddScoped<IRepositoryManger, RepositoryManager>();
+        services.AddScoped<IOrderService, OrderServices>();
+        services.AddScoped<IServiceManger, ServiceManger>();
         services.AddMapster();
 
         services.Configure<WhatsAppOptions>(ConfigProvider.config.GetSection("WhatsApp"));
