@@ -1,4 +1,4 @@
-using Hassa_Backend.ActionFilter;
+using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Services.Interfaces;
 
