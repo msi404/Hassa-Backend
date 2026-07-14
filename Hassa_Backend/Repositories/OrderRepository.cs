@@ -14,4 +14,11 @@ public class OrderRepository(AppData repositoryContext) : RepositoryBase<Order>(
             .ToListAsync();
         return order;
     }
+
+    public async Task<Order?> GetOrderById(Guid orderId, bool trackChanges)
+    {
+        var order = await FindByCondition(order => order.Id.Equals(orderId), trackChanges).SingleOrDefaultAsync();
+        if (order is not null) return order;
+        return null;
+    }
 }

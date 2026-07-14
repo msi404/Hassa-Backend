@@ -4,7 +4,6 @@ using Npgsql.Replication.PgOutput.Messages;
 
 namespace Hassa_Backend.Models.Entities.Store;
 
-
 public class Product : BaseEntity
 {
     public string Title { get; set; } = string.Empty;
