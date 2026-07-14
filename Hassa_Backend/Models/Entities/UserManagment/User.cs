@@ -9,6 +9,6 @@ namespace Hassa_Backend.Models.Entities.UserManagment
         public string FullName { get; set; } = string.Empty;
         public UserState State { get; set; } = UserState.InActive;
         public string? FcmToken { get; set; }
-        public bool isOTPActivated { get; set; } = false;
+        public bool IsOTPActivated { get; set; } = false;
     }
 }

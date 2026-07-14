@@ -1,7 +1,15 @@
-﻿using Hassa_Backend.ActionFilter;
+﻿using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Data;
 using Hassa_Backend.Helpers;
+using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Common;
+using Hassa_Backend.Models.Entities.UserManagment;
+using Hassa_Backend.Models.Sms;
+using Hassa_Backend.Models.Whatsapp;
+using Hassa_Backend.Repositories;
+using Hassa_Backend.Services;
+using Hassa_Backend.Services.Auth;
+using Mapster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -10,10 +18,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
-using Hassa_Backend.Interfaces;
-using Hassa_Backend.Repositories;
-using Mapster;
-using Hassa_Backend.Models.Entities.UserManagment;
 
 namespace Hassa_Backend.Extensions;
 
@@ -182,7 +186,19 @@ public static class AppServicesExtensions
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IRepositoryManger, RepositoryManger>();
         services.AddMapster();
-        
+
+        services.Configure<WhatsAppOptions>(ConfigProvider.config.GetSection("WhatsApp"));
+
+        services.Configure<SmsOptions>(ConfigProvider.config.GetSection("Sms"));
+
+        services.AddHttpClient<ISmsService, SmsService>();
+
+        services.AddHttpClient<IWhatsAppService, WhatsAppService>();
+
+        services.AddScoped<IOTPServices, OTPService>();
+        services.AddScoped<IAuthServices, AuthService>();
+        services.AddScoped<IRolePermissionService, RolePermissionService>();
+
         return services;
     }
 

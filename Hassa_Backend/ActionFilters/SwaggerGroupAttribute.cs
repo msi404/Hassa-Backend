@@ -1,4 +1,4 @@
-﻿namespace Hassa_Backend.ActionFilter
+﻿namespace Hassa_Backend.ActionFilters
 {
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false)]
     public class SwaggerGroupAttribute : Attribute
