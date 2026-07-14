@@ -1,5 +1,4 @@
-﻿using Hassa_Backend.Models.Entities.Store;
-
+﻿
 namespace Hassa_Backend.Models.DTOs.Store
 {
     public class BrandDTO : BaseDTO

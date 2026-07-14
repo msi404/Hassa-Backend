@@ -1,6 +1,4 @@
-﻿using Hassa_Backend.Models.Entities.Store;
-using Hassa_Backend.Models.Entities.UserManagment;
-using Hassa_Backend.Models.Enums;
+﻿using Hassa_Backend.Models.Enums;
 
 namespace Hassa_Backend.Models.DTOs.Store
 {

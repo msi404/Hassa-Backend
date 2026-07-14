@@ -1,6 +1,4 @@
-﻿using Hassa_Backend.Models.Entities.UserManagment;
-
-namespace Hassa_Backend.Models.DTOs.UserManagment
+﻿namespace Hassa_Backend.Models.DTOs.UserManagment
 {
     public class RegionDTO : BaseDTO
     {

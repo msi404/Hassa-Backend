@@ -209,6 +209,8 @@ public static class AppServicesExtensions
 
         services.AddScoped<IServiceManger, ServiceManger>();
 
+        services.AddScoped<DynamicAuthActionFilter>();
+
         services.AddValidatorsFromAssembly(typeof(AppServicesExtensions).Assembly);
         services.AddFluentValidationAutoValidation();
 
