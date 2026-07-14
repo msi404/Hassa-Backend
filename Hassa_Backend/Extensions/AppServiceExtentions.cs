@@ -18,10 +18,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
-using Hassa_Backend.Interfaces;
-using Hassa_Backend.Repositories;
-using Mapster;
-using Hassa_Backend.Models.Entities.UserManagment;
+using Hassa_Backend.Services.Interfaces;
 
 namespace Hassa_Backend.Extensions;
 
