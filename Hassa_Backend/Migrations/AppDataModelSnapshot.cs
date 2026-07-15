@@ -721,6 +721,9 @@ namespace Hassa_Backend.Migrations
                     b.Property<string>("ImagePath")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsOTPActivated")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("boolean");
 
@@ -756,9 +759,6 @@ namespace Hassa_Backend.Migrations
                     b.Property<string>("UserName")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
-
-                    b.Property<bool>("isOTPActivated")
-                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 

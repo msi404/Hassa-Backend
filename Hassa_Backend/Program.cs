@@ -1,7 +1,8 @@
-using System.Text.Json.Serialization;
 using Hassa_Backend.Extensions;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.Entities.UserManagment;
+using Microsoft.AspNetCore.HttpOverrides;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,12 +16,21 @@ builder.Services.AddDbConnection();
 AppServicesExtensions.AddCors(builder.Services);
 builder.Services.AddIdentityConfig();
 builder.Services.AddAuthConfig();
-builder.Services.AddScalarOpenApiConfig();
 builder.Services.CentralizeAPiRespose();
 builder.Services.AddServices();
+// 1. Configure Forwarded Headers
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
+    // Clear default loopback network restrictions so it trusts your tunnel proxy
+    options.KnownProxies.Clear();
+    options.KnownNetworks.Clear();
+});
+
+builder.Services.AddScalarOpenApiConfig();
 var app = builder.Build();
-
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 
 app.UseHsts();
@@ -28,6 +38,8 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseCors("AllowAll");
+
+
 await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
 app.UseAuth();
 await app.UseSeeder();
