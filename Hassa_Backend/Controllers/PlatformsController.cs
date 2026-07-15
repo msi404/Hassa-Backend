@@ -5,5 +5,5 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Controllers;
 
 [SwaggerGroup("app", "dashboard")]
-public sealed class PlatformsController(IPlatformService service)
-    : CrudControllerBase<PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>(service);
+public sealed class PlatformsController(IServiceManger services)
+    : CrudControllerBase<PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>(services.PlatformService);

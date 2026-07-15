@@ -7,11 +7,11 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Services;
 
 public sealed class CardsRegionService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<CardRegionCreateDTO> createValidator,
     IValidator<CardRegionUpdateDTO> updateValidator)
     : ServiceBase<CardsRegion, CardsRegionDTO, CardRegionCreateDTO, CardRegionUpdateDTO, CardRegionFilterDTO>(
-        repository, repository.CardsRegion, createValidator, updateValidator), ICardsRegionService
+        unitOfWork, createValidator, updateValidator), ICardsRegionService
 {
     protected override IQueryable<CardsRegion> ApplyFilter(IQueryable<CardsRegion> query, CardRegionFilterDTO filter)
     {

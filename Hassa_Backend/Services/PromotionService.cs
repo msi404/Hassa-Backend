@@ -7,11 +7,11 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Services;
 
 public sealed class PromotionService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<PromotionCreateDTO> createValidator,
     IValidator<PromotionUpdateDTO> updateValidator)
     : ServiceBase<Promotion, PromotionDTO, PromotionCreateDTO, PromotionUpdateDTO, PromotionFilterDTO>(
-        repository, repository.Promotion, createValidator, updateValidator), IPromotionService
+        unitOfWork, createValidator, updateValidator), IPromotionService
 {
     protected override IQueryable<Promotion> ApplyFilter(IQueryable<Promotion> query, PromotionFilterDTO filter)
     {

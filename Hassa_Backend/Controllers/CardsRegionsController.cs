@@ -5,5 +5,5 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Controllers;
 
 [SwaggerGroup("app", "dashboard")]
-public sealed class CardsRegionsController(ICardsRegionService service)
-    : CrudControllerBase<CardsRegionDTO, CardRegionCreateDTO, CardRegionUpdateDTO, CardRegionFilterDTO>(service);
+public sealed class CardsRegionsController(IServiceManger services)
+    : CrudControllerBase<CardsRegionDTO, CardRegionCreateDTO, CardRegionUpdateDTO, CardRegionFilterDTO>(services.CardsRegionService);

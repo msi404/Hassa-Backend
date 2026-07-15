@@ -5,5 +5,5 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Controllers;
 
 [SwaggerGroup("app", "dashboard")]
-public sealed class BrandsController(IBrandService service)
-    : CrudControllerBase<BrandDTO, BrandCreateDTO, BrandUpdateDTO, BrandFilterDTO>(service);
+public sealed class BrandsController(IServiceManger services)
+    : CrudControllerBase<BrandDTO, BrandCreateDTO, BrandUpdateDTO, BrandFilterDTO>(services.BrandService);

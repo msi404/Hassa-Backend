@@ -8,11 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Hassa_Backend.Services;
 
 public sealed class OrderItemService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<OrderItemCreateDTO> createValidator,
     IValidator<OrderItemUpdateDTO> updateValidator)
     : ServiceBase<OrderItem, OrderItemDTO, OrderItemCreateDTO, OrderItemUpdateDTO, OrderItemFilterDTO>(
-        repository, repository.OrderItem, createValidator, updateValidator), IOrderItemService
+        unitOfWork, createValidator, updateValidator), IOrderItemService
 {
     protected override IQueryable<OrderItem> Query(bool trackChanges)
         => Repository.FindAll(trackChanges)

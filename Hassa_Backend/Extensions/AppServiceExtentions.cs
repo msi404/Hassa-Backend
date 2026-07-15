@@ -109,9 +109,9 @@ public static class AppServicesExtensions
             {
                 document.Info = new OpenApiInfo
                 {
-                    Title = "A3mal App API",
+                    Title = "Hassa App API",
                     Version = "v1",
-                    Description = "Endpoints for the A3mal mobile app."
+                    Description = "Endpoints for the Hassa mobile app."
                 };
                 return Task.CompletedTask;
             });
@@ -125,7 +125,7 @@ public static class AppServicesExtensions
             {
                 document.Info = new OpenApiInfo
                 {
-                    Title = "A3mal Dashboard API",
+                    Title = "Hassa Dashboard API",
                     Version = "v1",
                     Description = "Endpoints used by the admin dashboard."
                 };
@@ -191,7 +191,7 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IRegionRepository>(provider.GetRequiredService<IRegionRepository>));
         services.AddScoped(provider => new Lazy<IClientAddressRepository>(provider.GetRequiredService<IClientAddressRepository>));
 
-        services.AddScoped<IRepositoryManger, RepositoryManager>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IBrandService, BrandService>();
@@ -206,6 +206,20 @@ public static class AppServicesExtensions
         services.AddScoped<IProvinceService, ProvinceService>();
         services.AddScoped<IRegionService, RegionService>();
         services.AddScoped<IClientAddressService, ClientAddressService>();
+
+        services.AddScoped(provider => new Lazy<IProductService>(provider.GetRequiredService<IProductService>));
+        services.AddScoped(provider => new Lazy<IBrandService>(provider.GetRequiredService<IBrandService>));
+        services.AddScoped(provider => new Lazy<IPlatformService>(provider.GetRequiredService<IPlatformService>));
+        services.AddScoped(provider => new Lazy<ICardsRegionService>(provider.GetRequiredService<ICardsRegionService>));
+        services.AddScoped(provider => new Lazy<IPricingService>(provider.GetRequiredService<IPricingService>));
+        services.AddScoped(provider => new Lazy<IPromotionService>(provider.GetRequiredService<IPromotionService>));
+        services.AddScoped(provider => new Lazy<IOrderService>(provider.GetRequiredService<IOrderService>));
+        services.AddScoped(provider => new Lazy<IOrderItemService>(provider.GetRequiredService<IOrderItemService>));
+        services.AddScoped(provider => new Lazy<IPaymentService>(provider.GetRequiredService<IPaymentService>));
+        services.AddScoped(provider => new Lazy<IDeliveryService>(provider.GetRequiredService<IDeliveryService>));
+        services.AddScoped(provider => new Lazy<IProvinceService>(provider.GetRequiredService<IProvinceService>));
+        services.AddScoped(provider => new Lazy<IRegionService>(provider.GetRequiredService<IRegionService>));
+        services.AddScoped(provider => new Lazy<IClientAddressService>(provider.GetRequiredService<IClientAddressService>));
 
         services.AddScoped<IServiceManger, ServiceManger>();
 
@@ -246,9 +260,9 @@ public static class AppServicesExtensions
                     .Select(e => e.ErrorMessage)
                     .ToList();
 
-                var response = ApiResponse<object>.Fail(
+                var response = BaseResponse<object>.Fail(
                     string.Join("; ", errors),
-                    statusCode: StatusCodes.Status400BadRequest
+                    stateCode: StatusCodes.Status400BadRequest
                 );
 
                 return new BadRequestObjectResult(response);

@@ -8,8 +8,8 @@ namespace Hassa_Backend.Services.Auth
 {
     public interface IOTPServices
     {
-        Task<ApiResponse<string>> GenerateAndSendOtpAsync(string phoneNumber, CancellationToken cancellationToken = default);
-        Task<ApiResponse<bool>> VerifyOtpAsync(string phoneNumber, string code);
+        Task<BaseResponse<string>> GenerateAndSendOtpAsync(string phoneNumber, CancellationToken cancellationToken = default);
+        Task<BaseResponse<bool>> VerifyOtpAsync(string phoneNumber, string code);
     }
 
     public class OTPService : IOTPServices
@@ -34,13 +34,13 @@ namespace Hassa_Backend.Services.Auth
             _logger = logger;
         }
 
-        public async Task<ApiResponse<string>> GenerateAndSendOtpAsync(string phoneNumber, CancellationToken cancellationToken = default)
+        public async Task<BaseResponse<string>> GenerateAndSendOtpAsync(string phoneNumber, CancellationToken cancellationToken = default)
         {
             var code = RandomNumericCode(CodeLength);
 
             var channel = await TrySendAsync(phoneNumber, code, cancellationToken);
             if (channel is null)
-                return ApiResponse<string>.Fail("Failed to send verification code. Please try again later.", 503);
+                return BaseResponse<string>.Fail("Failed to send verification code. Please try again later.", 503);
 
             var salt = RandomNumberGenerator.GetBytes(16);
             var entry = new OtpEntry
@@ -54,26 +54,26 @@ namespace Hassa_Backend.Services.Auth
 
             _cache.Set(CacheKey(phoneNumber), entry, Ttl);
 
-            return ApiResponse<string>.Success(phoneNumber, $"Verification code sent via {channel}");
+            return BaseResponse<string>.Success(phoneNumber, $"Verification code sent via {channel}");
         }
 
-        public Task<ApiResponse<bool>> VerifyOtpAsync(string phoneNumber, string code)
+        public Task<BaseResponse<bool>> VerifyOtpAsync(string phoneNumber, string code)
         {
             var key = CacheKey(phoneNumber);
 
             if (!_cache.TryGetValue(key, out OtpEntry? entry) || entry is null)
-                return Task.FromResult(ApiResponse<bool>.Fail("Verification code expired or not found.", 400));
+                return Task.FromResult(BaseResponse<bool>.Fail("Verification code expired or not found.", 400));
 
             if (entry.ExpiresAt < DateTimeOffset.UtcNow)
             {
                 _cache.Remove(key);
-                return Task.FromResult(ApiResponse<bool>.Fail("Verification code has expired.", 400));
+                return Task.FromResult(BaseResponse<bool>.Fail("Verification code has expired.", 400));
             }
 
             if (entry.RemainingAttempts <= 0)
             {
                 _cache.Remove(key);
-                return Task.FromResult(ApiResponse<bool>.Fail("Too many failed attempts. Request a new code.", 429));
+                return Task.FromResult(BaseResponse<bool>.Fail("Too many failed attempts. Request a new code.", 429));
             }
 
             var candidateHash = HashCode(code, entry.Salt);
@@ -85,11 +85,11 @@ namespace Hassa_Backend.Services.Auth
             {
                 entry.RemainingAttempts--;
                 _cache.Set(key, entry, entry.ExpiresAt - DateTimeOffset.UtcNow);
-                return Task.FromResult(ApiResponse<bool>.Fail("Invalid verification code.", 400));
+                return Task.FromResult(BaseResponse<bool>.Fail("Invalid verification code.", 400));
             }
 
             _cache.Remove(key);
-            return Task.FromResult(ApiResponse<bool>.Success(true, "Verification successful"));
+            return Task.FromResult(BaseResponse<bool>.Success(true, "Verification successful"));
         }
 
         private async Task<string?> TrySendAsync(string phoneNumber, string code, CancellationToken cancellationToken)

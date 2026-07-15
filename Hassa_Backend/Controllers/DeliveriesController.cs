@@ -5,5 +5,5 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Controllers;
 
 [SwaggerGroup("dashboard")]
-public sealed class DeliveriesController(IDeliveryService service)
-    : CrudControllerBase<DeliveryDTO, DeliveryCreateDTO, DeliveryUpdateDTO, DeliveryFilterDTO>(service);
+public sealed class DeliveriesController(IServiceManger services)
+    : CrudControllerBase<DeliveryDTO, DeliveryCreateDTO, DeliveryUpdateDTO, DeliveryFilterDTO>(services.DeliveryService);

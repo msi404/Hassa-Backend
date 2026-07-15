@@ -15,7 +15,7 @@ public sealed class ValidationExceptionHandler : IExceptionHandler
             return false;
 
         var message = string.Join("; ", validationException.Errors.Select(e => e.ErrorMessage));
-        var response = ApiResponse<object>.Fail(message, StatusCodes.Status400BadRequest);
+        var response = BaseResponse<object>.Fail(message, StatusCodes.Status400BadRequest);
 
         httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
         await httpContext.Response.WriteAsJsonAsync(response, cancellationToken);

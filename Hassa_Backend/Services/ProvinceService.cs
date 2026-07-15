@@ -8,11 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Hassa_Backend.Services;
 
 public sealed class ProvinceService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<ProvinceCreateDTO> createValidator,
     IValidator<ProvinceUpdateDTO> updateValidator)
     : ServiceBase<Province, ProvinceDTO, ProvinceCreateDTO, ProvinceUpdateDTO, ProvinceFilterDTO>(
-        repository, repository.Province, createValidator, updateValidator), IProvinceService
+        unitOfWork, createValidator, updateValidator), IProvinceService
 {
     protected override IQueryable<Province> Query(bool trackChanges)
         => Repository.FindAll(trackChanges)

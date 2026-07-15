@@ -11,14 +11,14 @@ namespace Hassa_Backend.Services.Auth
 {
     public interface IAuthServices
     {
-        Task<ApiResponse<LoginResDTO>> Login(LoginReqDTO form);
-        Task<ApiResponse<string>> Register(RegisterDTO form);
-        Task<ApiResponse<LoginResDTO>> VerifyOTP(OTPVerificationDTO form);
-        Task<ApiResponse<string>> SendOTP(string phoneNumber);
+        Task<BaseResponse<LoginResDTO>> Login(LoginReqDTO form);
+        Task<BaseResponse<string>> Register(RegisterDTO form);
+        Task<BaseResponse<LoginResDTO>> VerifyOTP(OTPVerificationDTO form);
+        Task<BaseResponse<string>> SendOTP(string phoneNumber);
 
-        Task<ApiResponse<string>> ForgetPassword(ForgetPasswordDTO dto);
-        Task<ApiResponse<string>> VerifyForgetPassword(ForgetPasswordVerifyDTO dto);
-        Task<ApiResponse<Guid>> InternalRegister(RegisterDTO form, string role);
+        Task<BaseResponse<string>> ForgetPassword(ForgetPasswordDTO dto);
+        Task<BaseResponse<string>> VerifyForgetPassword(ForgetPasswordVerifyDTO dto);
+        Task<BaseResponse<Guid>> InternalRegister(RegisterDTO form, string role);
     }
 
     public class AuthService : IAuthServices
@@ -44,10 +44,10 @@ namespace Hassa_Backend.Services.Auth
             _otp = otp;
         }
 
-        public async Task<ApiResponse<LoginResDTO>> Login(LoginReqDTO form)
+        public async Task<BaseResponse<LoginResDTO>> Login(LoginReqDTO form)
         {
             if (form is null || (string.IsNullOrWhiteSpace(form.Username) && string.IsNullOrWhiteSpace(form.phoneNumber)))
-                return ApiResponse<LoginResDTO>.Fail("Username or phone number is required.", 400);
+                return BaseResponse<LoginResDTO>.Fail("Username or phone number is required.", 400);
 
             var user = await _userManager.Users
                 .FirstOrDefaultAsync(u =>
@@ -57,17 +57,17 @@ namespace Hassa_Backend.Services.Auth
             // Validate credentials before disclosing anything about the account's OTP state,
             // otherwise this endpoint leaks phone numbers / account existence pre-auth.
             if (user is null || !await _userManager.CheckPasswordAsync(user, form.Password))
-                return ApiResponse<LoginResDTO>.Fail("Invalid Credentials", 401);
+                return BaseResponse<LoginResDTO>.Fail("Invalid Credentials", 401);
 
             if (!user.IsOTPActivated)
-                return ApiResponse<LoginResDTO>.Fail(user.PhoneNumber ?? string.Empty, AccountNotVerifiedCode);
+                return BaseResponse<LoginResDTO>.Fail(user.PhoneNumber ?? string.Empty, AccountNotVerifiedCode);
 
             var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? Roles.User;
 
             return await IssueLoginResponseAsync(user, role, "Login Successful");
         }
 
-        public async Task<ApiResponse<string>> Register(RegisterDTO form)
+        public async Task<BaseResponse<string>> Register(RegisterDTO form)
         {
             var user = new User
             {
@@ -79,25 +79,25 @@ namespace Hassa_Backend.Services.Auth
 
             var createError = await TryCreateUserAsync(user, form.Password, Roles.User);
             if (createError is not null)
-                return ApiResponse<string>.Fail(createError, 400);
+                return BaseResponse<string>.Fail(createError, 400);
 
             var otpResult = await _otp.GenerateAndSendOtpAsync(user.PhoneNumber);
             var message = otpResult.IsSuccess
                 ? $"Registration complete. {otpResult.Message}"
                 : "Registration complete, but we couldn't send a verification code. Please request a new one.";
 
-            return ApiResponse<string>.Success(user.PhoneNumber, message);
+            return BaseResponse<string>.Success(user.PhoneNumber, message);
         }
 
-        public async Task<ApiResponse<LoginResDTO>> VerifyOTP(OTPVerificationDTO form)
+        public async Task<BaseResponse<LoginResDTO>> VerifyOTP(OTPVerificationDTO form)
         {
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == form.PhoneNumber);
             if (user == null)
-                return ApiResponse<LoginResDTO>.Fail("User not found", 404);
+                return BaseResponse<LoginResDTO>.Fail("User not found", 404);
 
             var verification = await _otp.VerifyOtpAsync(form.PhoneNumber, form.OTPCode);
             if (!verification.IsSuccess)
-                return ApiResponse<LoginResDTO>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StatusCode);
+                return BaseResponse<LoginResDTO>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
 
             if (!user.IsOTPActivated)
             {
@@ -106,7 +106,7 @@ namespace Hassa_Backend.Services.Auth
                 if (!result.Succeeded)
                 {
                     var errorMsg = "Failed to update user: " + string.Join(", ", result.Errors.Select(e => e.Description));
-                    return ApiResponse<LoginResDTO>.Fail(errorMsg, 400);
+                    return BaseResponse<LoginResDTO>.Fail(errorMsg, 400);
                 }
             }
 
@@ -115,36 +115,36 @@ namespace Hassa_Backend.Services.Auth
             return await IssueLoginResponseAsync(user, role, "Verification complete");
         }
 
-        public async Task<ApiResponse<string>> SendOTP(string phoneNumber)
+        public async Task<BaseResponse<string>> SendOTP(string phoneNumber)
         {
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == phoneNumber);
             if (user == null)
-                return ApiResponse<string>.Fail("User not found", 404);
+                return BaseResponse<string>.Fail("User not found", 404);
 
             if (user.IsOTPActivated)
-                return ApiResponse<string>.Fail("OTP is already activated for this user", 400);
+                return BaseResponse<string>.Fail("OTP is already activated for this user", 400);
 
             return await _otp.GenerateAndSendOtpAsync(phoneNumber);
         }
 
-        public async Task<ApiResponse<string>> ForgetPassword(ForgetPasswordDTO dto)
+        public async Task<BaseResponse<string>> ForgetPassword(ForgetPasswordDTO dto)
         {
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == dto.PhoneNumber);
             if (user == null)
-                return ApiResponse<string>.Fail("User not found", 404);
+                return BaseResponse<string>.Fail("User not found", 404);
 
             return await _otp.GenerateAndSendOtpAsync(dto.PhoneNumber);
         }
 
-        public async Task<ApiResponse<string>> VerifyForgetPassword(ForgetPasswordVerifyDTO dto)
+        public async Task<BaseResponse<string>> VerifyForgetPassword(ForgetPasswordVerifyDTO dto)
         {
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == dto.PhoneNumber);
             if (user == null)
-                return ApiResponse<string>.Fail("User not found", 404);
+                return BaseResponse<string>.Fail("User not found", 404);
 
             var verification = await _otp.VerifyOtpAsync(dto.PhoneNumber, dto.OTPCode);
             if (!verification.IsSuccess)
-                return ApiResponse<string>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StatusCode);
+                return BaseResponse<string>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
 
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
             var resetResult = await _userManager.ResetPasswordAsync(user, token, dto.NewPassword);
@@ -152,13 +152,13 @@ namespace Hassa_Backend.Services.Auth
             if (!resetResult.Succeeded)
             {
                 var errors = string.Join(", ", resetResult.Errors.Select(e => e.Description));
-                return ApiResponse<string>.Fail("Password reset failed: " + errors, 400);
+                return BaseResponse<string>.Fail("Password reset failed: " + errors, 400);
             }
 
-            return ApiResponse<string>.Success("Password updated successfully", "Success", 200);
+            return BaseResponse<string>.Success("Password updated successfully", "Success", 200);
         }
 
-        public async Task<ApiResponse<Guid>> InternalRegister(RegisterDTO form, string role)
+        public async Task<BaseResponse<Guid>> InternalRegister(RegisterDTO form, string role)
         {
             var user = new User
             {
@@ -170,11 +170,11 @@ namespace Hassa_Backend.Services.Auth
 
             var createError = await TryCreateUserAsync(user, form.Password, role);
             if (createError is not null)
-                return ApiResponse<Guid>.Fail(createError, 400);
+                return BaseResponse<Guid>.Fail(createError, 400);
 
             await _otp.GenerateAndSendOtpAsync(user.PhoneNumber);
 
-            return ApiResponse<Guid>.Success(user.Id, "Registration complete", 200);
+            return BaseResponse<Guid>.Success(user.Id, "Registration complete", 200);
         }
 
         private async Task<string?> TryCreateUserAsync(User user, string password, string role)
@@ -201,11 +201,11 @@ namespace Hassa_Backend.Services.Auth
             return null;
         }
 
-        private async Task<ApiResponse<LoginResDTO>> IssueLoginResponseAsync(User user, string role, string successMessage)
+        private async Task<BaseResponse<LoginResDTO>> IssueLoginResponseAsync(User user, string role, string successMessage)
         {
             var secretKey = ConfigProvider.config["Jwt:SecretKey"];
             if (string.IsNullOrWhiteSpace(secretKey))
-                return ApiResponse<LoginResDTO>.Fail("Server configuration error", 500);
+                return BaseResponse<LoginResDTO>.Fail("Server configuration error", 500);
 
             var token = JwtToken.GenToken(user.Id, role, JwtIssuer, JwtExpiryDays, secretKey);
             var permissions = await GetPermissionsAsync(role);
@@ -221,7 +221,7 @@ namespace Hassa_Backend.Services.Auth
                 Permissions = permissions
             };
 
-            return ApiResponse<LoginResDTO>.Success(response, successMessage);
+            return BaseResponse<LoginResDTO>.Success(response, successMessage);
         }
 
         private async Task<List<string>> GetPermissionsAsync(string role)

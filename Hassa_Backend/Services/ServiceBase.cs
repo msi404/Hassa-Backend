@@ -15,19 +15,18 @@ public abstract class ServiceBase<TEntity, TDto, TCreateDto, TUpdateDto, TFilter
     where TEntity : BaseEntity
     where TFilterDto : BaseFilter
 {
-    protected readonly IRepositoryBase<TEntity> Repository;
-    protected readonly IRepositoryManger RepositoryManager;
+    protected readonly IUnitOfWork UnitOfWork;
     private readonly IValidator<TCreateDto>? _createValidator;
     private readonly IValidator<TUpdateDto>? _updateValidator;
 
+    protected IRepositoryBase<TEntity> Repository => UnitOfWork.Repository<TEntity>();
+
     protected ServiceBase(
-        IRepositoryManger repositoryManager,
-        IRepositoryBase<TEntity> repository,
+        IUnitOfWork unitOfWork,
         IValidator<TCreateDto>? createValidator = null,
         IValidator<TUpdateDto>? updateValidator = null)
     {
-        RepositoryManager = repositoryManager;
-        Repository = repository;
+        UnitOfWork = unitOfWork;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -85,8 +84,11 @@ public abstract class ServiceBase<TEntity, TDto, TCreateDto, TUpdateDto, TFilter
         entity.IsDeleted = false;
         entity.DeletedAt = null;
 
-        Repository.Create(entity);
-        RepositoryManager.Save();
+        await UnitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            Repository.Create(entity);
+            return Task.CompletedTask;
+        });
         return entity.Adapt<TDto>();
     }
 
@@ -104,8 +106,11 @@ public abstract class ServiceBase<TEntity, TDto, TCreateDto, TUpdateDto, TFilter
         entity.Id = id;
         entity.UpdatedAt = DateTime.UtcNow;
 
-        Repository.Update(entity);
-        RepositoryManager.Save();
+        await UnitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            Repository.Update(entity);
+            return Task.CompletedTask;
+        });
         return entity.Adapt<TDto>();
     }
 
@@ -119,8 +124,11 @@ public abstract class ServiceBase<TEntity, TDto, TCreateDto, TUpdateDto, TFilter
         entity.IsDeleted = true;
         entity.DeletedAt = DateTime.UtcNow;
 
-        Repository.Update(entity);
-        RepositoryManager.Save();
+        await UnitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            Repository.Update(entity);
+            return Task.CompletedTask;
+        });
         return true;
     }
 }

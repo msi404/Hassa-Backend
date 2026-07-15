@@ -7,11 +7,11 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Services;
 
 public sealed class PaymentService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<PaymentCreateDTO> createValidator,
     IValidator<PaymentUpdateDTO> updateValidator)
     : ServiceBase<Payment, PaymentDTO, PaymentCreateDTO, PaymentUpdateDTO, PaymentFilterDTO>(
-        repository, repository.Payment, createValidator, updateValidator), IPaymentService
+        unitOfWork, createValidator, updateValidator), IPaymentService
 {
     protected override IQueryable<Payment> ApplyFilter(IQueryable<Payment> query, PaymentFilterDTO filter)
     {

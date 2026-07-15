@@ -7,11 +7,11 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Services;
 
 public sealed class PlatformService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<PlatformCreateDTO> createValidator,
     IValidator<PlatformUpdateDTO> updateValidator)
     : ServiceBase<Platform, PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>(
-        repository, repository.Platform, createValidator, updateValidator), IPlatformService
+        unitOfWork, createValidator, updateValidator), IPlatformService
 {
     protected override IQueryable<Platform> ApplyFilter(IQueryable<Platform> query, PlatformFilterDTO filter)
     {

@@ -16,42 +16,45 @@ public abstract class CrudControllerBase<TDto, TCreateDto, TUpdateDto, TFilterDt
     public async Task<IActionResult> GetAll([FromQuery] TFilterDto filter)
     {
         var result = await Service.GetAll(filter);
-        return Ok(ApiResponse<PagedList<object>>.Success(result));
+        var response = BaseResponse<PagedList<object>>.Success(result);
+        return StatusCode(response.StateCode, response);
     }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
     {
         var dto = await Service.GetById(id);
-        return dto is null
-            ? NotFound(ApiResponse<TDto>.Fail("Resource not found.", StatusCodes.Status404NotFound))
-            : Ok(ApiResponse<TDto>.Success(dto));
+        var response = dto is null
+            ? BaseResponse<TDto>.Fail("Resource not found.", StatusCodes.Status404NotFound)
+            : BaseResponse<TDto>.Success(dto);
+        return StatusCode(response.StateCode, response);
     }
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] TCreateDto dto)
     {
         var created = await Service.Create(dto);
-        return StatusCode(
-            StatusCodes.Status201Created,
-            ApiResponse<TDto>.Success(created, "Created successfully.", StatusCodes.Status201Created));
+        var response = BaseResponse<TDto>.Success(created, "Created successfully.", StatusCodes.Status201Created);
+        return StatusCode(response.StateCode, response);
     }
 
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] TUpdateDto dto)
     {
         var updated = await Service.Update(id, dto);
-        return updated is null
-            ? NotFound(ApiResponse<TDto>.Fail("Resource not found.", StatusCodes.Status404NotFound))
-            : Ok(ApiResponse<TDto>.Success(updated, "Updated successfully."));
+        var response = updated is null
+            ? BaseResponse<TDto>.Fail("Resource not found.", StatusCodes.Status404NotFound)
+            : BaseResponse<TDto>.Success(updated, "Updated successfully.");
+        return StatusCode(response.StateCode, response);
     }
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
         var deleted = await Service.Delete(id);
-        return deleted
-            ? Ok(ApiResponse<bool>.Success(true, "Deleted successfully."))
-            : NotFound(ApiResponse<bool>.Fail("Resource not found.", StatusCodes.Status404NotFound));
+        var response = deleted
+            ? BaseResponse<bool>.Success(true, "Deleted successfully.")
+            : BaseResponse<bool>.Fail("Resource not found.", StatusCodes.Status404NotFound);
+        return StatusCode(response.StateCode, response);
     }
 }

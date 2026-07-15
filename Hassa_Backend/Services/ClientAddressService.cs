@@ -8,11 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Hassa_Backend.Services;
 
 public sealed class ClientAddressService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<ClientAddressCreateDTO> createValidator,
     IValidator<ClientAddressUpdateDTO> updateValidator)
     : ServiceBase<ClientAddress, ClientAddressDTO, ClientAddressCreateDTO, ClientAddressUpdateDTO, ClientAddressFilterDTO>(
-        repository, repository.ClientAddress, createValidator, updateValidator), IClientAddressService
+        unitOfWork, createValidator, updateValidator), IClientAddressService
 {
     protected override IQueryable<ClientAddress> Query(bool trackChanges)
         => Repository.FindAll(trackChanges)

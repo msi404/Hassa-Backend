@@ -8,11 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Hassa_Backend.Services;
 
 public sealed class ProductService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<ProductCreateDTO> createValidator,
     IValidator<ProductUpdateDTO> updateValidator)
     : ServiceBase<Product, ProductDTO, ProductCreateDTO, ProductUpdateDTO, ProductFilterDTO>(
-        repository, repository.Product, createValidator, updateValidator), IProductService
+        unitOfWork, createValidator, updateValidator), IProductService
 {
     protected override IQueryable<Product> Query(bool trackChanges)
         => Repository.FindAll(trackChanges)

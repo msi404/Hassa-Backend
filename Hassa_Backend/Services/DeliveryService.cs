@@ -7,11 +7,11 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Services;
 
 public sealed class DeliveryService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<DeliveryCreateDTO> createValidator,
     IValidator<DeliveryUpdateDTO> updateValidator)
     : ServiceBase<Delivery, DeliveryDTO, DeliveryCreateDTO, DeliveryUpdateDTO, DeliveryFilterDTO>(
-        repository, repository.Delivery, createValidator, updateValidator), IDeliveryService
+        unitOfWork, createValidator, updateValidator), IDeliveryService
 {
     protected override IQueryable<Delivery> ApplyFilter(IQueryable<Delivery> query, DeliveryFilterDTO filter)
     {

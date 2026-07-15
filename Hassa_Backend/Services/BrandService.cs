@@ -7,11 +7,11 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Services;
 
 public sealed class BrandService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<BrandCreateDTO> createValidator,
     IValidator<BrandUpdateDTO> updateValidator)
     : ServiceBase<Brand, BrandDTO, BrandCreateDTO, BrandUpdateDTO, BrandFilterDTO>(
-        repository, repository.Brand, createValidator, updateValidator), IBrandService
+        unitOfWork, createValidator, updateValidator), IBrandService
 {
     protected override IQueryable<Brand> ApplyFilter(IQueryable<Brand> query, BrandFilterDTO filter)
     {

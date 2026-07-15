@@ -7,11 +7,11 @@ using Hassa_Backend.Services.Interfaces;
 namespace Hassa_Backend.Services;
 
 public sealed class PricingService(
-    IRepositoryManger repository,
+    IUnitOfWork unitOfWork,
     IValidator<PricingCreateDTO> createValidator,
     IValidator<PricingUpdateDTO> updateValidator)
     : ServiceBase<Pricing, PricingDTO, PricingCreateDTO, PricingUpdateDTO, PricingFilterDTO>(
-        repository, repository.Pricing, createValidator, updateValidator), IPricingService
+        unitOfWork, createValidator, updateValidator), IPricingService
 {
     protected override IQueryable<Pricing> ApplyFilter(IQueryable<Pricing> query, PricingFilterDTO filter)
     {

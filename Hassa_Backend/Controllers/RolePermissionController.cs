@@ -1,7 +1,6 @@
 ﻿using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Services.Auth;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
