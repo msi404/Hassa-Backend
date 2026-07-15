@@ -53,7 +53,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Deliveries");
+                    b.ToTable("Deliveries", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Order", b =>
@@ -110,7 +110,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("PromotionId");
 
-                    b.ToTable("Orders");
+                    b.ToTable("Orders", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.OrderItem", b =>
@@ -149,7 +149,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("PricingId");
 
-                    b.ToTable("OrderItems");
+                    b.ToTable("OrderItems", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Payment", b =>
@@ -158,8 +158,15 @@ namespace Hassa_Backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric");
+
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
@@ -189,12 +196,23 @@ namespace Hassa_Backend.Migrations
                     b.Property<int>("PaymentType")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Provider")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ProviderReference")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RedirectUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.ToTable("Payments");
+                    b.ToTable("Payments", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Brand", b =>
@@ -229,7 +247,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Brands");
+                    b.ToTable("Brands", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.CardsRegion", b =>
@@ -264,7 +282,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("CardsRegions");
+                    b.ToTable("CardsRegions", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>
@@ -299,7 +317,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Platforms");
+                    b.ToTable("Platforms", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Pricing", b =>
@@ -337,7 +355,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Pricings");
+                    b.ToTable("Pricings", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Product", b =>
@@ -435,7 +453,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("PricingId");
 
-                    b.ToTable("Products");
+                    b.ToTable("Products", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Promotion", b =>
@@ -468,7 +486,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Promotions");
+                    b.ToTable("Promotions", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", b =>
@@ -549,7 +567,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ClientAddresses");
+                    b.ToTable("ClientAddresses", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Permission", b =>
@@ -584,7 +602,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Permissions");
+                    b.ToTable("Permissions", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Province", b =>
@@ -611,7 +629,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Provinces");
+                    b.ToTable("Provinces", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Region", b =>
@@ -655,7 +673,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("ProvinceId");
 
-                    b.ToTable("Regions");
+                    b.ToTable("Regions", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.RolePermission", b =>
@@ -688,7 +706,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("RoleId");
 
-                    b.ToTable("RolePermissions");
+                    b.ToTable("RolePermissions", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.User", b =>
@@ -720,6 +738,9 @@ namespace Hassa_Backend.Migrations
 
                     b.Property<string>("ImagePath")
                         .HasColumnType("text");
+
+                    b.Property<bool>("IsOTPActivated")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("boolean");
@@ -756,9 +777,6 @@ namespace Hassa_Backend.Migrations
                     b.Property<string>("UserName")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
-
-                    b.Property<bool>("isOTPActivated")
-                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -802,7 +820,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("UserRoles");
+                    b.ToTable("UserRoles", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

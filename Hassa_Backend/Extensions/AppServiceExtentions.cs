@@ -7,8 +7,11 @@ using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Entities.UserManagment;
+using Hassa_Backend.Models.Payments.QiCard;
+using Hassa_Backend.Models.Payments.ZainCash;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
+using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Repositories;
 using Hassa_Backend.Services;
 using Hassa_Backend.Services.Auth;
@@ -241,6 +244,18 @@ public static class AppServicesExtensions
         services.AddHttpClient<ISmsService, SmsService>();
 
         services.AddHttpClient<IWhatsAppService, WhatsAppService>();
+
+        services.Configure<ZainCashOptions>(ConfigProvider.config.GetSection("ZainCash"));
+        services.Configure<QiCardOptions>(ConfigProvider.config.GetSection("QiCard"));
+
+        services.AddHttpClient<ZainCashGateway>();
+        services.AddHttpClient<QiCardGateway>();
+
+        services.AddScoped<IPaymentGateway>(provider => provider.GetRequiredService<ZainCashGateway>());
+        services.AddScoped<IPaymentGateway>(provider => provider.GetRequiredService<QiCardGateway>());
+
+        services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
+        services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();

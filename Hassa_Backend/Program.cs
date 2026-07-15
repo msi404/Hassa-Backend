@@ -5,6 +5,8 @@ using Hassa_Backend.Models.Entities.UserManagment;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+
 ConfigProvider.config = builder.Configuration;
 
 builder.Services.AddControllersWithViews()
