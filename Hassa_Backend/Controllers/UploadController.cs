@@ -42,4 +42,14 @@ public sealed class UploadController(IFileStorageService storage) : ControllerBa
             return StatusCode(response.StateCode, response);
         }
     }
+
+    [HttpDelete]
+    public IActionResult Delete([FromQuery] string path)
+    {
+        var deleted = storage.Delete(path);
+        var response = deleted
+            ? BaseResponse<bool>.Success(true, "Deleted successfully.")
+            : BaseResponse<bool>.Fail("File not found.", StatusCodes.Status404NotFound);
+        return StatusCode(response.StateCode, response);
+    }
 }
