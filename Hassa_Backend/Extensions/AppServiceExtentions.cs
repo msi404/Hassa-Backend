@@ -7,6 +7,7 @@ using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Entities.UserManagment;
+using Hassa_Backend.Models.Nojoom;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
 using Hassa_Backend.Repositories;
@@ -238,9 +239,15 @@ public static class AppServicesExtensions
 
         services.Configure<SmsOptions>(ConfigProvider.config.GetSection("Sms"));
 
+        services.Configure<NojoomOptions>(ConfigProvider.config.GetSection("Nojoom"));
+
         services.AddHttpClient<ISmsService, SmsService>();
 
         services.AddHttpClient<IWhatsAppService, WhatsAppService>();
+
+        services.AddHttpClient<INojoomService, NojoomService>();
+
+        services.AddScoped<INojoomFulfillmentService, NojoomFulfillmentService>();
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();

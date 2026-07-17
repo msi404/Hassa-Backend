@@ -2,6 +2,7 @@ using FluentValidation;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,10 +11,30 @@ namespace Hassa_Backend.Services;
 public sealed class OrderService(
     IUnitOfWork unitOfWork,
     IValidator<OrderCreateDTO> createValidator,
-    IValidator<OrderUpdateDTO> updateValidator)
+    IValidator<OrderUpdateDTO> updateValidator,
+    INojoomFulfillmentService nojoomFulfillmentService)
     : ServiceBase<Order, OrderDTO, OrderCreateDTO, OrderUpdateDTO, OrderFilterDTO>(
         unitOfWork, createValidator, updateValidator), IOrderService
 {
+    public override async Task<OrderDTO?> Update(Guid id, OrderUpdateDTO dto)
+    {
+        var previousStatus = await Repository
+            .FindByCondition(o => o.Id == id, trackChanges: false)
+            .Select(o => (OrderStatus?)o.Status)
+            .FirstOrDefaultAsync();
+
+        var result = await base.Update(id, dto);
+
+        if (result is not null
+            && dto.Status == OrderStatus.Confirmed
+            && previousStatus != OrderStatus.Confirmed)
+        {
+            await nojoomFulfillmentService.FulfillOrderAsync(id);
+        }
+
+        return result;
+    }
+
     protected override IQueryable<Order> Query(bool trackChanges)
         => Repository.FindAll(trackChanges)
             .Include(o => o.Payment)

@@ -10,19 +10,31 @@ namespace Hassa_Backend.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.RenameColumn(
-                name: "isOTPActivated",
-                table: "AspNetUsers",
-                newName: "IsOTPActivated");
+            migrationBuilder.Sql(@"
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'AspNetUsers' AND column_name = 'isOTPActivated'
+    ) THEN
+        ALTER TABLE ""AspNetUsers"" RENAME COLUMN ""isOTPActivated"" TO ""IsOTPActivated"";
+    END IF;
+END $$;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.RenameColumn(
-                name: "IsOTPActivated",
-                table: "AspNetUsers",
-                newName: "isOTPActivated");
+            migrationBuilder.Sql(@"
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'AspNetUsers' AND column_name = 'IsOTPActivated'
+    ) THEN
+        ALTER TABLE ""AspNetUsers"" RENAME COLUMN ""IsOTPActivated"" TO ""isOTPActivated"";
+    END IF;
+END $$;");
         }
     }
 }
