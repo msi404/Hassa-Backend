@@ -15,6 +15,8 @@ namespace Hassa_Backend.Models.DTOs.UserManagment
         public string Email { get; set; } = string.Empty;
         public string PhoneNumber { get; set; } = string.Empty;
 
+        public ICollection<ClientAddressDTO> Addresses { get; set; } = new List<ClientAddressDTO>();
+
 
 
     }
