@@ -1,0 +1,133 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Models.Payments;
+using Hassa_Backend.Models.Payments.QiCard;
+using Microsoft.Extensions.Options;
+
+namespace Hassa_Backend.Services.Payments;
+
+public sealed class QiCardGateway : IPaymentGateway
+{
+    private readonly HttpClient _httpClient;
+    private readonly QiCardOptions _options;
+    private readonly ILogger<QiCardGateway> _logger;
+
+    public QiCardGateway(
+        HttpClient httpClient,
+        IOptions<QiCardOptions> options,
+        ILogger<QiCardGateway> logger)
+    {
+        _httpClient = httpClient;
+        _options = options.Value;
+        _logger = logger;
+
+        _httpClient.BaseAddress = new Uri(_options.BaseUrl);
+        _httpClient.DefaultRequestHeaders.Add("X-Terminal-Id", _options.TerminalId);
+
+        var credentials = Convert.ToBase64String(
+            Encoding.UTF8.GetBytes($"{_options.Username}:{_options.Password}"));
+        _httpClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Basic", credentials);
+    }
+
+    public PaymentProvider Provider => PaymentProvider.QiCard;
+
+    public async Task<InitiatePaymentResult> InitiateAsync(InitiatePaymentRequest request, CancellationToken cancellationToken = default)
+    {
+        var body = new QiCardCreatePaymentRequest
+        {
+            RequestId = Guid.NewGuid().ToString(),
+            Amount = request.Amount,
+            Currency = request.Currency,
+            FinishPaymentUrl = _options.FinishPaymentUrl,
+            NotificationUrl = _options.NotificationUrl,
+            AppChannel = false
+        };
+
+        var response = await _httpClient.PostAsJsonAsync("payment", body, cancellationToken);
+        var content = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("QiCard create payment error: {Error}", content);
+            throw new HttpRequestException($"QiCard returned {(int)response.StatusCode}: {content}");
+        }
+
+        var payment = JsonSerializer.Deserialize<QiCardPaymentResponse>(content);
+
+        if (payment?.PaymentId is null || string.IsNullOrWhiteSpace(payment.FormUrl))
+        {
+            _logger.LogError("QiCard create payment missing paymentId/formUrl: {Response}", content);
+            return new InitiatePaymentResult
+            {
+                Status = PaymentStatus.Failed,
+                RawResponse = content
+            };
+        }
+
+        return new InitiatePaymentResult
+        {
+            ProviderReference = payment.PaymentId,
+            RedirectUrl = payment.FormUrl,
+            Status = MapStatus(payment.Status, payment.Canceled),
+            RawResponse = content
+        };
+    }
+
+    public async Task<PaymentVerificationResult> VerifyAsync(string providerReference, CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.GetAsync($"payment/{providerReference}/status", cancellationToken);
+        var content = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("QiCard status error: {Error}", content);
+            throw new HttpRequestException($"QiCard returned {(int)response.StatusCode}: {content}");
+        }
+
+        var payment = JsonSerializer.Deserialize<QiCardPaymentResponse>(content);
+
+        return new PaymentVerificationResult
+        {
+            Status = MapStatus(payment?.Status, payment?.Canceled ?? false),
+            ProviderReference = providerReference,
+            RawResponse = content
+        };
+    }
+
+    public async Task<PaymentVerificationResult> HandleCallbackAsync(PaymentCallbackData data, CancellationToken cancellationToken = default)
+    {
+        var payload = string.IsNullOrWhiteSpace(data.RawBody)
+            ? null
+            : JsonSerializer.Deserialize<QiCardWebhookPayload>(data.RawBody);
+
+        if (payload?.PaymentId is null)
+        {
+            return new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                Error = "Missing QiCard paymentId in webhook payload.",
+                RawResponse = data.RawBody
+            };
+        }
+
+        return await VerifyAsync(payload.PaymentId, cancellationToken);
+    }
+
+    private static PaymentStatus MapStatus(string? status, bool canceled)
+    {
+        if (canceled)
+            return PaymentStatus.Failed;
+
+        return status?.ToUpperInvariant() switch
+        {
+            "SUCCESS" => PaymentStatus.Paid,
+            "FAILED" => PaymentStatus.Failed,
+            "AUTHENTICATION_FAILED" => PaymentStatus.Failed,
+            _ => PaymentStatus.Pending
+        };
+    }
+}
