@@ -119,11 +119,29 @@ namespace Hassa_Backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CardCode")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("CardId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CardStatus")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FulfillmentError")
+                        .HasColumnType("text");
+
+                    b.Property<string>("HoldId")
+                        .HasColumnType("text");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -134,8 +152,17 @@ namespace Hassa_Backend.Migrations
                     b.Property<Guid>("PricingId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProductionType")
+                        .HasColumnType("text");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ReceivedDate")
+                        .HasColumnType("text");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -149,7 +176,9 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("PricingId");
 
-                    b.ToTable("OrderItems", (string)null);
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("OrderItems");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Payment", b =>
@@ -973,7 +1002,15 @@ namespace Hassa_Backend.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Pricing");
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Product", b =>
@@ -1020,7 +1057,7 @@ namespace Hassa_Backend.Migrations
                         .IsRequired();
 
                     b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", "User")
-                        .WithMany()
+                        .WithMany("Address")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1158,6 +1195,11 @@ namespace Hassa_Backend.Migrations
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Province", b =>
                 {
                     b.Navigation("Regions");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.User", b =>
+                {
+                    b.Navigation("Address");
                 });
 #pragma warning restore 612, 618
         }

@@ -9,6 +9,7 @@ using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Payments.QiCard;
 using Hassa_Backend.Models.Payments.ZainCash;
+using Hassa_Backend.Models.Nojoom;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
 using Hassa_Backend.Services.Payments;
@@ -226,6 +227,8 @@ public static class AppServicesExtensions
 
         services.AddScoped<IServiceManger, ServiceManger>();
 
+        services.AddScoped<IFileStorageService, FileStorageService>();
+
         services.AddScoped<DynamicAuthActionFilter>();
 
         services.AddValidatorsFromAssembly(typeof(AppServicesExtensions).Assembly);
@@ -240,6 +243,8 @@ public static class AppServicesExtensions
         services.Configure<WhatsAppOptions>(ConfigProvider.config.GetSection("WhatsApp"));
 
         services.Configure<SmsOptions>(ConfigProvider.config.GetSection("Sms"));
+
+        services.Configure<NojoomOptions>(ConfigProvider.config.GetSection("Nojoom"));
 
         services.AddHttpClient<ISmsService, SmsService>();
 
@@ -256,6 +261,9 @@ public static class AppServicesExtensions
 
         services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
         services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
+        services.AddHttpClient<INojoomService, NojoomService>();
+
+        services.AddScoped<INojoomFulfillmentService, NojoomFulfillmentService>();
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();
