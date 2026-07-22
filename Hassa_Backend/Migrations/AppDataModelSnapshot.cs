@@ -214,6 +214,17 @@ namespace Hassa_Backend.Migrations
                     b.Property<int>("PaymentType")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Provider")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ProviderReference")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RedirectUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -370,7 +381,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ClientAddresses");
+                    b.ToTable("ClientAddresses", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Permission", b =>
@@ -405,7 +416,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Permissions");
+                    b.ToTable("Permissions", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Province", b =>
@@ -432,7 +443,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Provinces");
+                    b.ToTable("Provinces", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Region", b =>
@@ -472,7 +483,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("ProvinceId");
 
-                    b.ToTable("Regions");
+                    b.ToTable("Regions", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.RolePermission", b =>
@@ -505,7 +516,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("RoleId");
 
-                    b.ToTable("RolePermissions");
+                    b.ToTable("RolePermissions", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.User", b =>

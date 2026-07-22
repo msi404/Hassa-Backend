@@ -12,6 +12,7 @@ using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
+using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Repositories;
 using Hassa_Backend.Services;
 using Hassa_Backend.Services.Auth;
