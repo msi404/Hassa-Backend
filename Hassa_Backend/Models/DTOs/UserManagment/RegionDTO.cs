@@ -4,7 +4,6 @@
     {
         public string Name { get; set; } = string.Empty;
         public string NameEn { get; set; } = string.Empty;
-        public string ImagePath { get; set; } = string.Empty;
         public string Code { get; set; } = string.Empty;
         public Guid ProvinceId { get; set; }
         public ProvinceDTO Province { get; set; } = default!;
@@ -14,7 +13,6 @@
     {
         public string Name { get; set; } = string.Empty;
         public string NameEn { get; set; } = string.Empty;
-        public string ImagePath { get; set; } = string.Empty;
         public string Code { get; set; } = string.Empty;
         public Guid ProvinceId { get; set; }
     }
@@ -23,7 +21,6 @@
     {
         public string Name { get; set; } = string.Empty;
         public string NameEn { get; set; } = string.Empty;
-        public string ImagePath { get; set; } = string.Empty;
         public string Code { get; set; } = string.Empty;
         public Guid ProvinceId { get; set; }
     }
@@ -32,7 +29,6 @@
     {
         public string? Name { get; set; }
         public string? NameEn { get; set; }
-        public string? ImagePath { get; set; }
         public string? Code { get; set; }
         public Guid? ProvinceId { get; set; }
     }

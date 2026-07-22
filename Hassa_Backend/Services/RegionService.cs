@@ -26,8 +26,6 @@ public sealed class RegionService(
             query = query.Where(x => x.Name.Contains(filter.Name));
         if (!string.IsNullOrWhiteSpace(filter.NameEn))
             query = query.Where(x => x.NameEn.Contains(filter.NameEn));
-        if (!string.IsNullOrWhiteSpace(filter.ImagePath))
-            query = query.Where(x => x.ImagePath.Contains(filter.ImagePath));
         if (!string.IsNullOrWhiteSpace(filter.Code))
             query = query.Where(x => x.Code.Contains(filter.Code));
         if (filter.ProvinceId.HasValue)
