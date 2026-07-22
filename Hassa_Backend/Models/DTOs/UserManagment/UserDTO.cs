@@ -6,7 +6,6 @@ namespace Hassa_Backend.Models.DTOs.UserManagment
     {
         public Guid Id {  get; set; }
         public string UserName { get; set; } = string.Empty;
-        public string? ImagePath { get; set; }
         public string FullName { get; set; } = string.Empty;
         public UserState State { get; set; } 
         public string? FcmToken { get; set; }

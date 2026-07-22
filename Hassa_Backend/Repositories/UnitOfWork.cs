@@ -1,7 +1,6 @@
 using Hassa_Backend.Data;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.Entities.Core;
-using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -9,16 +8,10 @@ namespace Hassa_Backend.Repositories;
 
 public sealed class UnitOfWork(
     AppData context,
-    Lazy<IProductRepository> productRepository,
-    Lazy<IBrandRepository> brandRepository,
-    Lazy<IPlatformRepository> platformRepository,
-    Lazy<ICardsRegionRepository> cardsRegionRepository,
-    Lazy<IPricingRepository> pricingRepository,
-    Lazy<IPromotionRepository> promotionRepository,
     Lazy<IOrderRepository> orderRepository,
     Lazy<IOrderItemRepository> orderItemRepository,
     Lazy<IPaymentRepository> paymentRepository,
-    Lazy<IDeliveryRepository> deliveryRepository,
+    Lazy<IPaymentTransactionRepository> paymentTransactionRepository,
     Lazy<IProvinceRepository> provinceRepository,
     Lazy<IRegionRepository> regionRepository,
     Lazy<IClientAddressRepository> clientAddressRepository)
@@ -26,17 +19,10 @@ public sealed class UnitOfWork(
 {
     private IDbContextTransaction? _currentTransaction;
 
-    public IProductRepository Product => productRepository.Value;
-    public IBrandRepository Brand => brandRepository.Value;
-    public IPlatformRepository Platform => platformRepository.Value;
-    public ICardsRegionRepository CardsRegion => cardsRegionRepository.Value;
-    public IPricingRepository Pricing => pricingRepository.Value;
-    public IPromotionRepository Promotion => promotionRepository.Value;
-
     public IOrderRepository Order => orderRepository.Value;
     public IOrderItemRepository OrderItem => orderItemRepository.Value;
     public IPaymentRepository Payment => paymentRepository.Value;
-    public IDeliveryRepository Delivery => deliveryRepository.Value;
+    public IPaymentTransactionRepository PaymentTransaction => paymentTransactionRepository.Value;
 
     public IProvinceRepository Province => provinceRepository.Value;
     public IRegionRepository Region => regionRepository.Value;
@@ -46,16 +32,10 @@ public sealed class UnitOfWork(
     {
         object repository = true switch
         {
-            _ when typeof(T) == typeof(Product) => Product,
-            _ when typeof(T) == typeof(Brand) => Brand,
-            _ when typeof(T) == typeof(Platform) => Platform,
-            _ when typeof(T) == typeof(CardsRegion) => CardsRegion,
-            _ when typeof(T) == typeof(Pricing) => Pricing,
-            _ when typeof(T) == typeof(Promotion) => Promotion,
             _ when typeof(T) == typeof(Order) => Order,
             _ when typeof(T) == typeof(OrderItem) => OrderItem,
             _ when typeof(T) == typeof(Payment) => Payment,
-            _ when typeof(T) == typeof(Delivery) => Delivery,
+            _ when typeof(T) == typeof(PaymentTransaction) => PaymentTransaction,
             _ when typeof(T) == typeof(Province) => Province,
             _ when typeof(T) == typeof(Region) => Region,
             _ when typeof(T) == typeof(ClientAddress) => ClientAddress,

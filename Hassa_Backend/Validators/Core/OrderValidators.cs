@@ -7,13 +7,8 @@ public sealed class OrderCreateDTOValidator : AbstractValidator<OrderCreateDTO>
 {
     public OrderCreateDTOValidator()
     {
-        RuleFor(x => x.OrderNumber).NotEmpty().MaximumLength(100);
-        RuleFor(x => x.Status).IsInEnum();
-        RuleFor(x => x.Source).IsInEnum();
-        RuleFor(x => x.PaymentId).NotEmpty();
-        RuleFor(x => x.PricingId).NotEmpty();
-        RuleFor(x => x.DeliveryId).NotEmpty();
-        RuleForEach(x => x.OrderItems).SetValidator(new OrderItemCreateDTOValidator());
+        RuleFor(x => x.UserId).NotEmpty();
+        RuleFor(x => x.Currency).NotEmpty().Length(3);
     }
 }
 
@@ -21,11 +16,8 @@ public sealed class OrderUpdateDTOValidator : AbstractValidator<OrderUpdateDTO>
 {
     public OrderUpdateDTOValidator()
     {
-        RuleFor(x => x.OrderNumber).NotEmpty().MaximumLength(100);
         RuleFor(x => x.Status).IsInEnum();
-        RuleFor(x => x.Source).IsInEnum();
-        RuleFor(x => x.PaymentId).NotEmpty();
-        RuleFor(x => x.PricingId).NotEmpty();
-        RuleFor(x => x.DeliveryId).NotEmpty();
+        RuleFor(x => x.PaymentStatus).IsInEnum();
+        RuleFor(x => x.ExternalReference).MaximumLength(128);
     }
 }
