@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Entities.Core;
@@ -21,6 +22,56 @@ public sealed class OrderService(
     protected override IQueryable<Order> Query(bool trackChanges)
         => Repository.FindAll(trackChanges)
             .Include(o => o.OrderItems);
+
+    public override async Task<OrderDTO> Create(OrderCreateDTO dto)
+    {
+        await createValidator.ValidateAndThrowAsync(dto);
+
+        var userId = dto.UserId != Guid.Empty
+            ? dto.UserId
+            : CurrentUser.GetUserId() ?? throw new InvalidOperationException("Unable to resolve the order owner.");
+
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = DateTime.UtcNow,
+            UserId = userId,
+            Currency = dto.Currency,
+            OrderNumber = string.IsNullOrWhiteSpace(dto.OrderNumber) ? GenerateOrderNumber() : dto.OrderNumber,
+            Comments = dto.Comments ?? string.Empty,
+            PromotionId = dto.PromotionId,
+            Status = OrderStatus.Pending,
+            PaymentStatus = PaymentStatus.Pending
+        };
+
+        foreach (var item in dto.Items)
+        {
+            order.OrderItems.Add(new OrderItem(
+                item.ServiceCode,
+                item.ItemType,
+                item.ExternalItemId,
+                item.Name,
+                item.Quantity,
+                item.UnitPrice,
+                item.DiscountAmount,
+                item.TaxAmount,
+                dto.Currency,
+                item.HoldId));
+        }
+
+        order.RecalculateTotals();
+
+        await UnitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            Repository.Create(order);
+            return Task.CompletedTask;
+        });
+
+        return order.Adapt<OrderDTO>();
+    }
+
+    private static string GenerateOrderNumber()
+        => $"ORD-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..24];
 
     protected override IQueryable<Order> ApplyFilter(IQueryable<Order> query, OrderFilterDTO filter)
     {

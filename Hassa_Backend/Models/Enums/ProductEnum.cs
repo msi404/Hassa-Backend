@@ -5,7 +5,8 @@
         Card = 0,
         CardPremium = 1,
         Device = 2,
-        DevicePremium = 3
+        DevicePremium = 3,
+        Subscription = 4
     }
     public enum DiscountType
     {
