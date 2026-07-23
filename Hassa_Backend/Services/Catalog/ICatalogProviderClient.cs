@@ -8,6 +8,13 @@ public interface ICatalogProviderClient
     ProductSource Source { get; }
 
     Task<ExternalProductSnapshot> GetProductAsync(int externalProductId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Browse this provider's catalog so the dashboard can pick a product to create locally.
+    /// <paramref name="categoryId"/> is required for LikeCard (it has no "list everything" endpoint)
+    /// and ignored by Nojoom (which only exposes one flat list).
+    /// </summary>
+    Task<List<CatalogProductListItemDTO>> ListProductsAsync(int? categoryId, CancellationToken cancellationToken = default);
 }
 
 public interface ICatalogProviderFactory

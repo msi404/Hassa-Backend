@@ -16,6 +16,29 @@ public sealed class NojoomCatalogProvider(ICardsService cardsService, ILogger<No
 
     public async Task<ExternalProductSnapshot> GetProductAsync(int externalProductId, CancellationToken cancellationToken = default)
     {
+        var elements = await GetAllProductElementsAsync(cancellationToken);
+        var match = elements.FirstOrDefault(e => MatchesId(e, externalProductId));
+
+        return match.ValueKind == JsonValueKind.Undefined ? ExternalProductSnapshot.NotFound() : ToSnapshot(match);
+    }
+
+    public async Task<List<CatalogProductListItemDTO>> ListProductsAsync(int? categoryId, CancellationToken cancellationToken = default)
+    {
+        // Nojoom (companyDashboard/cards) has no category concept; categoryId is ignored.
+        var elements = await GetAllProductElementsAsync(cancellationToken);
+
+        return elements.Select(e => new CatalogProductListItemDTO
+        {
+            ExternalId = GetId(e) ?? 0,
+            Name = GetString(e, NameKeys) ?? string.Empty,
+            Available = GetBool(e, AvailableKeys) ?? true,
+            Price = GetDecimal(e, PriceKeys),
+            ImageUrl = GetString(e, ImageKeys)
+        }).ToList();
+    }
+
+    private async Task<List<JsonElement>> GetAllProductElementsAsync(CancellationToken cancellationToken)
+    {
         JsonElement root;
         try
         {
@@ -23,55 +46,53 @@ public sealed class NojoomCatalogProvider(ICardsService cardsService, ILogger<No
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to fetch Nojoom catalog while resolving product {ProductId}", externalProductId);
-            return ExternalProductSnapshot.NotFound();
+            logger.LogError(ex, "Failed to fetch Nojoom catalog.");
+            return [];
         }
 
-        return FindProduct(root, externalProductId) ?? ExternalProductSnapshot.NotFound();
+        var results = new List<JsonElement>();
+        CollectProductElements(root, results);
+        return results;
     }
 
-    private static ExternalProductSnapshot? FindProduct(JsonElement element, int externalProductId)
+    private static void CollectProductElements(JsonElement element, List<JsonElement> results)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                if (MatchesId(element, externalProductId))
-                    return ToSnapshot(element);
+                if (GetId(element) is not null)
+                {
+                    results.Add(element);
+                    return;
+                }
 
                 foreach (var property in element.EnumerateObject())
-                {
-                    var found = FindProduct(property.Value, externalProductId);
-                    if (found is not null)
-                        return found;
-                }
+                    CollectProductElements(property.Value, results);
                 break;
 
             case JsonValueKind.Array:
                 foreach (var item in element.EnumerateArray())
-                {
-                    var found = FindProduct(item, externalProductId);
-                    if (found is not null)
-                        return found;
-                }
+                    CollectProductElements(item, results);
                 break;
         }
-
-        return null;
     }
 
     private static bool MatchesId(JsonElement element, int externalProductId)
+        => GetId(element) == externalProductId;
+
+    private static int? GetId(JsonElement element)
     {
         foreach (var key in IdKeys)
         {
             if (!element.TryGetProperty(key, out var value))
                 continue;
 
-            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) && n == externalProductId)
-                return true;
-            if (value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), out var parsed) && parsed == externalProductId)
-                return true;
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n))
+                return n;
+            if (value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), out var parsed))
+                return parsed;
         }
-        return false;
+        return null;
     }
 
     private static ExternalProductSnapshot ToSnapshot(JsonElement element)

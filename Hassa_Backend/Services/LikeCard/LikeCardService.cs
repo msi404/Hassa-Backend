@@ -1,21 +1,29 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Hassa_Backend.Models.LikeCard;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace Hassa_Backend.Services.LikeCard;
 
 public sealed class LikeCardService : ILikeCardService
 {
+    private const string CategoriesCacheKey = "likecard:categories";
+    private const string AllProductsCacheKey = "likecard:all-products";
+    private const int MaxConcurrentCategoryRequests = 5;
+
     private readonly HttpClient _httpClient;
     private readonly LikeCardOptions _options;
+    private readonly IMemoryCache _cache;
     private readonly ILogger<LikeCardService> _logger;
 
-    public LikeCardService(HttpClient httpClient, IOptions<LikeCardOptions> options, ILogger<LikeCardService> logger)
+    public LikeCardService(HttpClient httpClient, IOptions<LikeCardOptions> options, IMemoryCache cache, ILogger<LikeCardService> logger)
     {
         _httpClient = httpClient;
         _options = options.Value;
+        _cache = cache;
         _logger = logger;
 
         if (!string.IsNullOrWhiteSpace(_options.BaseUrl))
@@ -28,10 +36,72 @@ public sealed class LikeCardService : ILikeCardService
         return LikeCardBalanceResult.From(root, root.GetRawText());
     }
 
-    public async Task<List<LikeCardProduct>> GetCategoriesAsync(CancellationToken cancellationToken = default)
+    public async Task<List<LikeCardCategory>> GetCategoriesAsync(CancellationToken cancellationToken = default)
     {
+        if (_cache.TryGetValue(CategoriesCacheKey, out List<LikeCardCategory>? cached) && cached is not null)
+            return cached;
+
         var root = await PostAsync("categories", additionalParameters: null, cancellationToken);
-        return ReadProductList(root);
+        var categories = root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
+            ? data.EnumerateArray().Select(LikeCardCategory.From).ToList()
+            : [];
+
+        _cache.Set(CategoriesCacheKey, categories, TimeSpan.FromMinutes(30));
+        return categories;
+    }
+
+    public async Task<List<LikeCardProduct>> GetAllProductsAsync(CancellationToken cancellationToken = default)
+    {
+        if (_cache.TryGetValue(AllProductsCacheKey, out List<LikeCardProduct>? cached) && cached is not null)
+            return cached;
+
+        var categories = await GetCategoriesAsync(cancellationToken);
+        var leafIds = new List<int>();
+        CollectLeafIds(categories, leafIds);
+
+        var results = new ConcurrentBag<LikeCardProduct>();
+        using var throttle = new SemaphoreSlim(MaxConcurrentCategoryRequests);
+
+        var tasks = leafIds.Select(async categoryId =>
+        {
+            await throttle.WaitAsync(cancellationToken);
+            try
+            {
+                var products = await GetProductsByCategoryAsync(categoryId, cancellationToken);
+                foreach (var product in products)
+                    results.Add(product);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to fetch LikeCard products for leaf category {CategoryId}", categoryId);
+            }
+            finally
+            {
+                throttle.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks);
+
+        var combined = results
+            .GroupBy(p => p.ProductId)
+            .Select(g => g.First())
+            .OrderBy(p => p.ProductId)
+            .ToList();
+
+        _cache.Set(AllProductsCacheKey, combined, TimeSpan.FromMinutes(15));
+        return combined;
+    }
+
+    private static void CollectLeafIds(List<LikeCardCategory> categories, List<int> leafIds)
+    {
+        foreach (var category in categories)
+        {
+            if (category.IsLeaf)
+                leafIds.Add(category.Id);
+            else
+                CollectLeafIds(category.Children, leafIds);
+        }
     }
 
     public async Task<List<LikeCardProduct>> GetProductsAsync(IEnumerable<int> productIds, CancellationToken cancellationToken = default)
