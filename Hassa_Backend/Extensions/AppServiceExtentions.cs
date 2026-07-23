@@ -4,14 +4,19 @@ using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Data;
 using Hassa_Backend.ExceptionHandlers;
 using Hassa_Backend.Helpers;
-using Hassa_Backend.Integrations;
-using Hassa_Backend.Integrations.Cards;
+
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Cards;
+using Hassa_Backend.Models.Catalog;
+using Hassa_Backend.Models.LikeCard;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
+using Hassa_Backend.Services.BackgroundJobs;
+using Hassa_Backend.Services.Catalog;
+using Hassa_Backend.Services.Deliveries;
+using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Repositories;
 using Hassa_Backend.Services;
@@ -201,6 +206,11 @@ public static class AppServicesExtensions
         services.AddScoped<IProvinceRepository, ProvinceRepository>();
         services.AddScoped<IRegionRepository, RegionRepository>();
         services.AddScoped<IClientAddressRepository, ClientAddressRepository>();
+        services.AddScoped<IBrandRepository, BrandRepository>();
+        services.AddScoped<IPlatformRepository, PlatformRepository>();
+        services.AddScoped<ICardsRegionRepository, CardsRegionRepository>();
+        services.AddScoped<IPromotionRepository, PromotionRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
 
         services.AddScoped(provider => new Lazy<IOrderRepository>(provider.GetRequiredService<IOrderRepository>));
         services.AddScoped(provider => new Lazy<IOrderItemRepository>(provider.GetRequiredService<IOrderItemRepository>));
@@ -209,6 +219,11 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IProvinceRepository>(provider.GetRequiredService<IProvinceRepository>));
         services.AddScoped(provider => new Lazy<IRegionRepository>(provider.GetRequiredService<IRegionRepository>));
         services.AddScoped(provider => new Lazy<IClientAddressRepository>(provider.GetRequiredService<IClientAddressRepository>));
+        services.AddScoped(provider => new Lazy<IBrandRepository>(provider.GetRequiredService<IBrandRepository>));
+        services.AddScoped(provider => new Lazy<IPlatformRepository>(provider.GetRequiredService<IPlatformRepository>));
+        services.AddScoped(provider => new Lazy<ICardsRegionRepository>(provider.GetRequiredService<ICardsRegionRepository>));
+        services.AddScoped(provider => new Lazy<IPromotionRepository>(provider.GetRequiredService<IPromotionRepository>));
+        services.AddScoped(provider => new Lazy<IProductRepository>(provider.GetRequiredService<IProductRepository>));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
@@ -218,6 +233,11 @@ public static class AppServicesExtensions
         services.AddScoped<IProvinceService, ProvinceService>();
         services.AddScoped<IRegionService, RegionService>();
         services.AddScoped<IClientAddressService, ClientAddressService>();
+        services.AddScoped<IBrandService, BrandService>();
+        services.AddScoped<IPlatformService, PlatformService>();
+        services.AddScoped<ICardsRegionService, CardsRegionService>();
+        services.AddScoped<IPromotionService, PromotionService>();
+        services.AddScoped<IProductService, ProductService>();
 
         services.AddScoped(provider => new Lazy<IOrderService>(provider.GetRequiredService<IOrderService>));
         services.AddScoped(provider => new Lazy<IPaymentService>(provider.GetRequiredService<IPaymentService>));
@@ -225,10 +245,15 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IProvinceService>(provider.GetRequiredService<IProvinceService>));
         services.AddScoped(provider => new Lazy<IRegionService>(provider.GetRequiredService<IRegionService>));
         services.AddScoped(provider => new Lazy<IClientAddressService>(provider.GetRequiredService<IClientAddressService>));
+        services.AddScoped(provider => new Lazy<IBrandService>(provider.GetRequiredService<IBrandService>));
+        services.AddScoped(provider => new Lazy<IPlatformService>(provider.GetRequiredService<IPlatformService>));
+        services.AddScoped(provider => new Lazy<ICardsRegionService>(provider.GetRequiredService<ICardsRegionService>));
+        services.AddScoped(provider => new Lazy<IPromotionService>(provider.GetRequiredService<IPromotionService>));
+        services.AddScoped(provider => new Lazy<IProductService>(provider.GetRequiredService<IProductService>));
 
         services.AddScoped<IServiceManger, ServiceManger>();
 
-        services.AddScoped<ICheckoutService, CheckoutService>();
+        services.AddScoped<IDeliveryDispatchService, PendingDeliveryDispatchService>();
 
         services.AddScoped<DynamicAuthActionFilter>();
 
@@ -245,7 +270,10 @@ public static class AppServicesExtensions
 
         services.Configure<SmsOptions>(ConfigProvider.config.GetSection("Sms"));
 
-        services.Configure<CardsOptions>(ConfigProvider.config.GetSection("Cards"));
+        // Config section was renamed "Cards" -> "nojoom"; keep this in sync with appsettings.json.
+        services.Configure<CardsOptions>(ConfigProvider.config.GetSection("nojoom"));
+        services.Configure<LikeCardOptions>(ConfigProvider.config.GetSection("LikeCard"));
+        services.Configure<ProductSyncOptions>(ConfigProvider.config.GetSection("ProductSync"));
 
         services.AddHttpClient<ISmsService, SmsService>();
 
@@ -253,8 +281,13 @@ public static class AppServicesExtensions
 
         services.AddHttpClient<ICardsService, CardsService>();
 
-        services.AddScoped<IProviderClient, CardsProviderClient>();
-        services.AddScoped<IProviderClientFactory, ProviderClientFactory>();
+        services.AddHttpClient<ILikeCardService, LikeCardService>();
+
+        services.AddScoped<ICatalogProviderClient, NojoomCatalogProvider>();
+        services.AddScoped<ICatalogProviderClient, LikeCardCatalogProvider>();
+        services.AddScoped<ICatalogProviderFactory, CatalogProviderFactory>();
+
+        services.AddHostedService<ProductStatusSyncService>();
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();

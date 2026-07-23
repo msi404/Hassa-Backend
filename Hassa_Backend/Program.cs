@@ -27,7 +27,6 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
     // Clear default loopback network restrictions so it trusts your tunnel proxy
     options.KnownProxies.Clear();
-    options.KnownNetworks.Clear();
 });
 
 builder.Services.AddScalarOpenApiConfig();

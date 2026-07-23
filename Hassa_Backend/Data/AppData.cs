@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Hassa_Backend.Models.Entities;
 using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -66,5 +67,12 @@ namespace Hassa_Backend.Data
         public DbSet<Region> Regions { get; set; } = default!;
         public DbSet<ClientAddress> ClientAddresses { get; set; } = default!;
         public DbSet<ApplicationRole> ApplicationRoles { get; set; } = default!;
+
+        public DbSet<Brand> Brands { get; set; } = default!;
+        public DbSet<Platform> Platforms { get; set; } = default!;
+        public DbSet<CardsRegion> CardsRegions { get; set; } = default!;
+        public DbSet<Promotion> Promotions { get; set; } = default!;
+        public DbSet<Product> Products { get; set; } = default!;
+        public DbSet<Delivery> Deliveries { get; set; } = default!;
     }
 }

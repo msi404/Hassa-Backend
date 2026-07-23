@@ -24,7 +24,6 @@ public sealed class PaymentGatewayService(
     {
         var order = await unitOfWork.Order
             .FindByCondition(o => o.Id == orderId, trackChanges: true)
-            .Include(o => o.Pricing)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException($"Order '{orderId}' was not found.");
 
@@ -34,7 +33,7 @@ public sealed class PaymentGatewayService(
         {
             OrderId = order.Id,
             OrderReference = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString() : order.OrderNumber,
-            Amount = order.Pricing?.TotalPrice ?? 0m,
+            Amount = order.TotalAmount,
             Currency = "IQD"
         }, cancellationToken);
 
@@ -44,7 +43,7 @@ public sealed class PaymentGatewayService(
             CreatedAt = DateTime.UtcNow,
             Provider = provider,
             Gateway = provider.ToString(),
-            Amount = order.Pricing?.TotalPrice ?? 0m,
+            Amount = order.TotalAmount,
             Currency = "IQD",
             ProviderReference = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,

@@ -20,6 +20,8 @@ public class OrderItem : BaseEntity
     public decimal TaxAmount { get; private set; }
     public decimal TotalPrice { get; private set; }
 
+    public string HoldId { get; private set; } = string.Empty;
+
     private OrderItem() { }
 
     public OrderItem(
@@ -31,7 +33,8 @@ public class OrderItem : BaseEntity
         decimal unitPrice,
         decimal discountAmount,
         decimal taxAmount,
-        string currency)
+        string currency,
+        string holdId)
     {
         Id = Guid.NewGuid();
         CreatedAt = DateTime.UtcNow;
@@ -47,5 +50,6 @@ public class OrderItem : BaseEntity
         TaxAmount = taxAmount;
         Subtotal = unitPrice * quantity;
         TotalPrice = Subtotal - discountAmount + taxAmount;
+        HoldId = holdId;
     }
 }

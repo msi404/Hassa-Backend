@@ -36,6 +36,23 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasForeignKey(t => t.OrderId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // Restrict (not Cascade) on these three: Payment already cascades from its own
+        // OrderId FK, and EF/Postgres can't have more than one cascade path onto Order.
+        builder.HasOne(o => o.Payment)
+            .WithMany()
+            .HasForeignKey(o => o.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(o => o.Promotion)
+            .WithMany()
+            .HasForeignKey(o => o.PromotionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(o => o.Delivery)
+            .WithMany()
+            .HasForeignKey(o => o.DeliveryId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(o => o.OrderNumber);
         builder.HasIndex(o => o.UserId);
     }

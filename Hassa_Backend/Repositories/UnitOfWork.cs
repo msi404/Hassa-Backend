@@ -1,6 +1,7 @@
 using Hassa_Backend.Data;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -14,7 +15,12 @@ public sealed class UnitOfWork(
     Lazy<IPaymentTransactionRepository> paymentTransactionRepository,
     Lazy<IProvinceRepository> provinceRepository,
     Lazy<IRegionRepository> regionRepository,
-    Lazy<IClientAddressRepository> clientAddressRepository)
+    Lazy<IClientAddressRepository> clientAddressRepository,
+    Lazy<IBrandRepository> brandRepository,
+    Lazy<IPlatformRepository> platformRepository,
+    Lazy<ICardsRegionRepository> cardsRegionRepository,
+    Lazy<IPromotionRepository> promotionRepository,
+    Lazy<IProductRepository> productRepository)
     : IUnitOfWork, IAsyncDisposable
 {
     private IDbContextTransaction? _currentTransaction;
@@ -28,6 +34,12 @@ public sealed class UnitOfWork(
     public IRegionRepository Region => regionRepository.Value;
     public IClientAddressRepository ClientAddress => clientAddressRepository.Value;
 
+    public IBrandRepository Brand => brandRepository.Value;
+    public IPlatformRepository Platform => platformRepository.Value;
+    public ICardsRegionRepository CardsRegion => cardsRegionRepository.Value;
+    public IPromotionRepository Promotion => promotionRepository.Value;
+    public IProductRepository Product => productRepository.Value;
+
     public IRepositoryBase<T> Repository<T>() where T : class
     {
         object repository = true switch
@@ -39,6 +51,11 @@ public sealed class UnitOfWork(
             _ when typeof(T) == typeof(Province) => Province,
             _ when typeof(T) == typeof(Region) => Region,
             _ when typeof(T) == typeof(ClientAddress) => ClientAddress,
+            _ when typeof(T) == typeof(Brand) => Brand,
+            _ when typeof(T) == typeof(Platform) => Platform,
+            _ when typeof(T) == typeof(CardsRegion) => CardsRegion,
+            _ when typeof(T) == typeof(Promotion) => Promotion,
+            _ when typeof(T) == typeof(Product) => Product,
             _ => throw new InvalidOperationException($"No repository is registered for entity type '{typeof(T).Name}'.")
         };
 

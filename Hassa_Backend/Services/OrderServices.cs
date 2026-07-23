@@ -2,7 +2,10 @@ using FluentValidation;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Services.Interfaces;
+using Mapster;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services;
@@ -10,7 +13,8 @@ namespace Hassa_Backend.Services;
 public sealed class OrderService(
     IUnitOfWork unitOfWork,
     IValidator<OrderCreateDTO> createValidator,
-    IValidator<OrderUpdateDTO> updateValidator)
+    IValidator<OrderUpdateDTO> updateValidator,
+    IDeliveryDispatchService deliveryDispatchService)
     : ServiceBase<Order, OrderDTO, OrderCreateDTO, OrderUpdateDTO, OrderFilterDTO>(
         unitOfWork, createValidator, updateValidator), IOrderService
 {
@@ -34,5 +38,37 @@ public sealed class OrderService(
             query = query.Where(x => x.Currency == filter.Currency);
 
         return query;
+    }
+
+    // Order approval (transition into OrderStatus.Confirmed) is currently driven through this
+    // generic update endpoint rather than a dedicated "approve" action; once approved, the order
+    // is handed to delivery dispatch exactly once.
+    public override async Task<OrderDTO?> Update(Guid id, OrderUpdateDTO dto)
+    {
+        var entity = await Repository
+            .FindByCondition(e => e.Id == id, trackChanges: true)
+            .FirstOrDefaultAsync();
+        if (entity is null) return default;
+
+        var wasApproved = entity.Status == OrderStatus.Confirmed;
+
+        dto.Adapt(entity);
+        entity.Id = id;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        var justApproved = !wasApproved && entity.Status == OrderStatus.Confirmed && entity.DeliveryId is null;
+
+        await UnitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            if (justApproved)
+            {
+                var delivery = await deliveryDispatchService.DispatchAsync(entity, ct);
+                entity.DeliveryId = delivery.Id;
+            }
+
+            Repository.Update(entity);
+        });
+
+        return entity.Adapt<OrderDTO>();
     }
 }

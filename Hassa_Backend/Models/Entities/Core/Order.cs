@@ -1,3 +1,4 @@
+using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 
@@ -22,6 +23,15 @@ public class Order : BaseEntity
 
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = new List<PaymentTransaction>();
+
+    public string Comments { get; set; } = string.Empty;
+    public Guid? PaymentId { get; set; }
+    public Payment? Payment { get; set; }
+
+    public Guid? PromotionId { get; set; }
+    public Promotion? Promotion { get; set; }
+    public Guid? DeliveryId { get; set; }
+    public Delivery? Delivery { get; set; }
 
     public void RecalculateTotals()
     {
