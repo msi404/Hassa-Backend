@@ -1,5 +1,9 @@
 using FluentValidation;
+using Hassa_Backend.Extensions;
+using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
+using Hassa_Backend.Models.DTOs;
+using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Services.Interfaces;
@@ -33,5 +37,26 @@ public sealed class PlatformService(
             query = query.Where(x => x.PlatformParantId == filter.PlatformParantId.Value);
 
         return query;
+    }
+
+
+    public async Task<BaseResponse<PagedList<PlatformDTO>>> GetParantPlatform(BaseFilter filter)
+    {
+        var platforms = await Repository.FindByCondition(p => p.PlatformParantId == null, true).Select(p => new PlatformDTO
+        {
+            Id = p.Id,
+            Name = p.Name,
+            NameEn = p.NameEn,
+            Color1 = p.Color1,
+            Color2 = p.Color2,
+            CreatedAt = p.CreatedAt,
+            PlatformApiId = p.PlatformApiId,
+            UpdatedAt = p.UpdatedAt,
+            ImagePath = p.ImagePath,
+
+        })
+            .Paginate(filter);
+
+        return BaseResponse<PagedList<PlatformDTO>>.Success(platforms);
     }
 }
