@@ -9,7 +9,9 @@ public sealed class ProductCreateDTOValidator : AbstractValidator<ProductCreateD
     {
         RuleFor(x => x.ApiProductId).GreaterThan(0);
         RuleFor(x => x.Currency).NotEmpty().MaximumLength(3);
-        RuleFor(x => x.Subtotal).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Price).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.CardActualPrice).GreaterThanOrEqualTo(0).When(x => x.CardActualPrice.HasValue);
+        RuleFor(x => x.CardCurrency).MaximumLength(10).When(x => x.CardCurrency is not null);
         RuleFor(x => x.BrandId).NotEmpty();
         RuleFor(x => x.PlatformId).NotEmpty();
         // CardsRegion is disabled for now - no longer required.
@@ -21,7 +23,9 @@ public sealed class ProductUpdateDTOValidator : AbstractValidator<ProductUpdateD
     public ProductUpdateDTOValidator()
     {
         RuleFor(x => x.Currency).NotEmpty().MaximumLength(3);
-        RuleFor(x => x.Subtotal).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Price).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.CardActualPrice).GreaterThanOrEqualTo(0).When(x => x.CardActualPrice.HasValue);
+        RuleFor(x => x.CardCurrency).MaximumLength(10).When(x => x.CardCurrency is not null);
         RuleFor(x => x.BrandId).NotEmpty();
         RuleFor(x => x.PlatformId).NotEmpty();
         // CardsRegion is disabled for now - no longer required.

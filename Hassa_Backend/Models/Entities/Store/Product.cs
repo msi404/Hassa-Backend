@@ -21,12 +21,13 @@ public class Product : BaseEntity
     public ProductType ProductType { get; set; }
 
     public string Currency { get; set; } = string.Empty;
-    public decimal Subtotal { get; set; }
+    public decimal Price { get; set; }
     public decimal DiscountAmount { get; set; }
     public decimal TaxAmount { get; set; }
-    public decimal TotalAmount { get; set; }
 
     public decimal CartLimit { get; set; }
+
+
     public string ImagePath { get; set; } = string.Empty;
     public string? ImageList { get; set; }
 
@@ -40,4 +41,8 @@ public class Product : BaseEntity
     // depend on it.
     public Guid? CardsRegionId { get; set; }
     public CardsRegion? CardsRegion { get; set; }
+
+
+    public decimal? CardActualPrice { get; set; }
+    public string? CardCurrency { get; set; }
 }

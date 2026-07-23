@@ -16,11 +16,13 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.Currency).HasMaxLength(3);
         builder.Property(p => p.ImagePath).HasMaxLength(512);
 
-        builder.Property(p => p.Subtotal).HasPrecision(18, 2);
+        builder.Property(p => p.Price).HasPrecision(18, 2);
         builder.Property(p => p.DiscountAmount).HasPrecision(18, 2);
         builder.Property(p => p.TaxAmount).HasPrecision(18, 2);
-        builder.Property(p => p.TotalAmount).HasPrecision(18, 2);
         builder.Property(p => p.CartLimit).HasPrecision(18, 2);
+
+        builder.Property(p => p.CardActualPrice).HasPrecision(18, 2);
+        builder.Property(p => p.CardCurrency).HasMaxLength(10);
 
         builder.HasOne(p => p.Brand)
             .WithMany(b => b.Products)

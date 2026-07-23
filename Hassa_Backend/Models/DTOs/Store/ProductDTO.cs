@@ -19,10 +19,14 @@ namespace Hassa_Backend.Models.DTOs.Store
         public ProductType ProductType { get; set; }
 
         public string Currency { get; set; } = string.Empty;
-        public decimal Subtotal { get; set; }
+        public decimal Price { get; set; }
         public decimal DiscountAmount { get; set; }
         public decimal TaxAmount { get; set; }
-        public decimal TotalAmount { get; set; }
+
+        // Face value printed on the card itself (e.g. a $50 PSN card), which can be in a
+        // different currency than what we actually charge (Price/Currency above).
+        public decimal? CardActualPrice { get; set; }
+        public string? CardCurrency { get; set; }
 
         public decimal CartLimit { get; set; }
         public string ImagePath { get; set; } = string.Empty;
@@ -46,13 +50,21 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string ImagePath { get; set; } = string.Empty;
         public bool OutOfStock { get; set; }
         public string Currency { get; set; } = string.Empty;
-        public decimal TotalAmount { get; set; }
+        public decimal Price { get; set; }
+        public decimal? CardActualPrice { get; set; }
+        public string? CardCurrency { get; set; }
     }
 
     public class ProductCreateDTO
     {
         public string Title { get; set; } = string.Empty;
         public string TitleEn { get; set; } = string.Empty;
+
+        // Everything else on the product is normally sourced from the provider (see
+        // ProductService.Create), but the admin can supply this up front - it's used if the
+        // provider doesn't return one.
+        public string? Description { get; set; }
+
         public int ApiProductId { get; set; }
         public bool IsPublished { get; set; } = false;
         public int OrderIndex { get; set; }
@@ -61,9 +73,12 @@ namespace Hassa_Backend.Models.DTOs.Store
         public ProductType ProductType { get; set; }
 
         public string Currency { get; set; } = string.Empty;
-        public decimal Subtotal { get; set; }
+        public decimal Price { get; set; }
         public decimal DiscountAmount { get; set; }
         public decimal TaxAmount { get; set; }
+
+        public decimal? CardActualPrice { get; set; }
+        public string? CardCurrency { get; set; }
 
         public decimal CartLimit { get; set; }
         public string? ImagePath { get; set; }
@@ -85,9 +100,12 @@ namespace Hassa_Backend.Models.DTOs.Store
         public ProductType ProductType { get; set; }
 
         public string Currency { get; set; } = string.Empty;
-        public decimal Subtotal { get; set; }
+        public decimal Price { get; set; }
         public decimal DiscountAmount { get; set; }
         public decimal TaxAmount { get; set; }
+
+        public decimal? CardActualPrice { get; set; }
+        public string? CardCurrency { get; set; }
 
         public decimal CartLimit { get; set; }
         public string? ImagePath { get; set; }
