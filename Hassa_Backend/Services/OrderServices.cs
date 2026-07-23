@@ -16,10 +16,6 @@ public sealed class OrderService(
 {
     protected override IQueryable<Order> Query(bool trackChanges)
         => Repository.FindAll(trackChanges)
-            .Include(o => o.Payment)
-            .Include(o => o.Pricing)
-            .Include(o => o.Promotion)
-            .Include(o => o.Delivery)
             .Include(o => o.OrderItems);
 
     protected override IQueryable<Order> ApplyFilter(IQueryable<Order> query, OrderFilterDTO filter)
@@ -28,18 +24,14 @@ public sealed class OrderService(
 
         if (!string.IsNullOrWhiteSpace(filter.OrderNumber))
             query = query.Where(x => x.OrderNumber.Contains(filter.OrderNumber));
+        if (filter.UserId.HasValue)
+            query = query.Where(x => x.UserId == filter.UserId.Value);
         if (filter.Status.HasValue)
             query = query.Where(x => x.Status == filter.Status.Value);
-        if (filter.Source.HasValue)
-            query = query.Where(x => x.Source == filter.Source.Value);
-        if (filter.PaymentId.HasValue)
-            query = query.Where(x => x.PaymentId == filter.PaymentId.Value);
-        if (filter.PricingId.HasValue)
-            query = query.Where(x => x.PricingId == filter.PricingId.Value);
-        if (filter.PromotionId.HasValue)
-            query = query.Where(x => x.PromotionId == filter.PromotionId.Value);
-        if (filter.DeliveryId.HasValue)
-            query = query.Where(x => x.DeliveryId == filter.DeliveryId.Value);
+        if (filter.PaymentStatus.HasValue)
+            query = query.Where(x => x.PaymentStatus == filter.PaymentStatus.Value);
+        if (!string.IsNullOrWhiteSpace(filter.Currency))
+            query = query.Where(x => x.Currency == filter.Currency);
 
         return query;
     }

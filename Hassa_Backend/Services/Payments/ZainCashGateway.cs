@@ -1,0 +1,191 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Text;
+using System.Text.Json;
+using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Models.Payments;
+using Hassa_Backend.Models.Payments.ZainCash;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Hassa_Backend.Services.Payments;
+
+public sealed class ZainCashGateway : IPaymentGateway
+{
+    private readonly HttpClient _httpClient;
+    private readonly ZainCashOptions _options;
+    private readonly ILogger<ZainCashGateway> _logger;
+
+    public ZainCashGateway(
+        HttpClient httpClient,
+        IOptions<ZainCashOptions> options,
+        ILogger<ZainCashGateway> logger)
+    {
+        _httpClient = httpClient;
+        _options = options.Value;
+        _logger = logger;
+
+        _httpClient.BaseAddress = new Uri(_options.BaseUrl);
+    }
+
+    public PaymentProvider Provider => PaymentProvider.ZainCash;
+
+    public async Task<InitiatePaymentResult> InitiateAsync(InitiatePaymentRequest request, CancellationToken cancellationToken = default)
+    {
+        var token = CreateToken(new Dictionary<string, object>
+        {
+            ["amount"] = (long)decimal.Round(request.Amount),
+            ["serviceType"] = _options.ServiceType,
+            ["msisdn"] = _options.Msisdn,
+            ["orderId"] = request.OrderReference,
+            ["redirectUrl"] = request.ReturnUrl
+        });
+
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["token"] = token,
+            ["merchantId"] = _options.MerchantId,
+            ["lang"] = _options.Lang
+        });
+
+        var response = await _httpClient.PostAsync("transaction/init", form, cancellationToken);
+        var content = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("ZainCash init error: {Error}", content);
+            throw new HttpRequestException($"ZainCash returned {(int)response.StatusCode}: {content}");
+        }
+
+        var init = JsonSerializer.Deserialize<ZainCashInitResponse>(content);
+
+        if (init?.Id is null)
+        {
+            var message = init?.Err?.Msg ?? "ZainCash did not return a transaction id.";
+            _logger.LogError("ZainCash init failed: {Error}", content);
+            return new InitiatePaymentResult
+            {
+                Status = PaymentStatus.Failed,
+                RawResponse = content
+            };
+        }
+
+        return new InitiatePaymentResult
+        {
+            ProviderReference = init.Id,
+            RedirectUrl = new Uri(_httpClient.BaseAddress!, $"transaction/pay?id={init.Id}").ToString(),
+            Status = PaymentStatus.Pending,
+            RawResponse = content
+        };
+    }
+
+    public async Task<PaymentVerificationResult> VerifyAsync(string providerReference, CancellationToken cancellationToken = default)
+    {
+        var token = CreateToken(new Dictionary<string, object>
+        {
+            ["id"] = providerReference,
+            ["msisdn"] = _options.Msisdn
+        });
+
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["token"] = token,
+            ["merchantId"] = _options.MerchantId
+        });
+
+        var response = await _httpClient.PostAsync("transaction/get", form, cancellationToken);
+        var content = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("ZainCash get error: {Error}", content);
+            throw new HttpRequestException($"ZainCash returned {(int)response.StatusCode}: {content}");
+        }
+
+        var status = ReadJsonProperty(content, "status");
+
+        return new PaymentVerificationResult
+        {
+            Status = MapStatus(status),
+            ProviderReference = providerReference,
+            RawResponse = content
+        };
+    }
+
+    public Task<PaymentVerificationResult> HandleCallbackAsync(PaymentCallbackData data, CancellationToken cancellationToken = default)
+    {
+        if (!data.Query.TryGetValue("token", out var token) || string.IsNullOrWhiteSpace(token))
+        {
+            return Task.FromResult(new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                Error = "Missing ZainCash callback token."
+            });
+        }
+
+        try
+        {
+            var handler = new JwtSecurityTokenHandler();
+            var parameters = new TokenValidationParameters
+            {
+                ValidateIssuer = false,
+                ValidateAudience = false,
+                ValidateLifetime = false,
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Secret))
+            };
+
+            var principal = handler.ValidateToken(token, parameters, out _);
+            var status = principal.FindFirst("status")?.Value;
+            var reference = principal.FindFirst("id")?.Value ?? string.Empty;
+
+            return Task.FromResult(new PaymentVerificationResult
+            {
+                Status = MapStatus(status),
+                ProviderReference = reference,
+                RawResponse = token
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "ZainCash callback token validation failed.");
+            return Task.FromResult(new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                Error = "Invalid ZainCash callback token."
+            });
+        }
+    }
+
+    private string CreateToken(IDictionary<string, object> claims)
+    {
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Secret));
+        var now = DateTime.UtcNow;
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Claims = claims,
+            IssuedAt = now,
+            Expires = now.AddHours(4),
+            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256)
+        };
+
+        var handler = new JwtSecurityTokenHandler();
+        var token = handler.CreateToken(descriptor);
+        return handler.WriteToken(token);
+    }
+
+    private static string? ReadJsonProperty(string json, string property)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.TryGetProperty(property, out var value)
+            ? value.ToString()
+            : null;
+    }
+
+    private static PaymentStatus MapStatus(string? status) => status?.ToLowerInvariant() switch
+    {
+        "completed" => PaymentStatus.Paid,
+        "failed" => PaymentStatus.Failed,
+        "cancel" => PaymentStatus.Failed,
+        _ => PaymentStatus.Pending
+    };
+}

@@ -7,9 +7,11 @@ public sealed class PaymentCreateDTOValidator : AbstractValidator<PaymentCreateD
 {
     public PaymentCreateDTOValidator()
     {
+        RuleFor(x => x.OrderId).NotEmpty();
         RuleFor(x => x.PaymentType).IsInEnum();
-        RuleFor(x => x.PaymentStatus).IsInEnum();
-        RuleFor(x => x.Gateway).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.Gateway).NotEmpty().MaximumLength(64);
+        RuleFor(x => x.Currency).NotEmpty().Length(3);
+        RuleFor(x => x.Amount).GreaterThanOrEqualTo(0);
     }
 }
 
@@ -17,8 +19,7 @@ public sealed class PaymentUpdateDTOValidator : AbstractValidator<PaymentUpdateD
 {
     public PaymentUpdateDTOValidator()
     {
-        RuleFor(x => x.PaymentType).IsInEnum();
         RuleFor(x => x.PaymentStatus).IsInEnum();
-        RuleFor(x => x.Gateway).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.PaymentId).MaximumLength(128);
     }
 }

@@ -17,6 +17,8 @@ public sealed class PaymentService(
     {
         query = base.ApplyFilter(query, filter);
 
+        if (filter.OrderId.HasValue)
+            query = query.Where(x => x.OrderId == filter.OrderId.Value);
         if (filter.PaymentType.HasValue)
             query = query.Where(x => x.PaymentType == filter.PaymentType.Value);
         if (filter.PaymentStatus.HasValue)

@@ -1,0 +1,55 @@
+using Hassa_Backend.ActionFilters;
+using Hassa_Backend.Models.DTOs.Common;
+using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Models.Payments;
+using Hassa_Backend.Services.Payments;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Hassa_Backend.Controllers;
+
+[ApiController]
+[Route("api/payments")]
+[SwaggerGroup("app", "dashboard")]
+public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatewayService) : ControllerBase
+{
+    [HttpPost("initiate")]
+    public async Task<IActionResult> Initiate([FromBody] InitiatePaymentDto dto, CancellationToken cancellationToken)
+    {
+        var result = await paymentGatewayService.InitiatePaymentAsync(dto.OrderId, dto.Provider, cancellationToken);
+        var response = BaseResponse<PaymentInitiationResponse>.Success(result, "Payment initiated.");
+        return StatusCode(response.StateCode, response);
+    }
+
+    [HttpGet("{paymentId:guid}/verify")]
+    public async Task<IActionResult> Verify(Guid paymentId, CancellationToken cancellationToken)
+    {
+        var result = await paymentGatewayService.VerifyPaymentAsync(paymentId, cancellationToken);
+        var response = BaseResponse<PaymentVerificationResult>.Success(result);
+        return StatusCode(response.StateCode, response);
+    }
+
+    [HttpGet("callback/zaincash")]
+    public async Task<IActionResult> ZainCashCallback([FromQuery] string token, CancellationToken cancellationToken)
+    {
+        var data = new PaymentCallbackData
+        {
+            Query = new Dictionary<string, string> { ["token"] = token ?? string.Empty }
+        };
+
+        var result = await paymentGatewayService.HandleCallbackAsync(PaymentProvider.ZainCash, data, cancellationToken);
+        var response = BaseResponse<PaymentVerificationResult>.Success(result);
+        return StatusCode(response.StateCode, response);
+    }
+
+    [HttpPost("callback/qicard")]
+    public async Task<IActionResult> QiCardCallback(CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(Request.Body);
+        var body = await reader.ReadToEndAsync(cancellationToken);
+
+        var data = new PaymentCallbackData { RawBody = body };
+        await paymentGatewayService.HandleCallbackAsync(PaymentProvider.QiCard, data, cancellationToken);
+
+        return Ok();
+    }
+}
