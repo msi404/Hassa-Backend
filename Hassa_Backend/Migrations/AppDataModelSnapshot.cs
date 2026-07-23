@@ -452,6 +452,14 @@ namespace Hassa_Backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Color1")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Color2")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -476,10 +484,21 @@ namespace Hassa_Backend.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("PlatformApiId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("PlatformParantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PlatformApiId");
+
+                    b.HasIndex("PlatformParantId");
 
                     b.ToTable("Platforms", (string)null);
                 });
@@ -496,7 +515,7 @@ namespace Hassa_Backend.Migrations
                     b.Property<Guid>("BrandId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("CardsRegionId")
+                    b.Property<Guid?>("CardsRegionId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("CartLimit")
@@ -1106,6 +1125,16 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>
+                {
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Platform", "PlatformParant")
+                        .WithMany()
+                        .HasForeignKey("PlatformParantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("PlatformParant");
+                });
+
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Product", b =>
                 {
                     b.HasOne("Hassa_Backend.Models.Entities.Store.Brand", "Brand")
@@ -1117,8 +1146,7 @@ namespace Hassa_Backend.Migrations
                     b.HasOne("Hassa_Backend.Models.Entities.Store.CardsRegion", "CardsRegion")
                         .WithMany("Products")
                         .HasForeignKey("CardsRegionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Hassa_Backend.Models.Entities.Store.Platform", "Platform")
                         .WithMany("Products")

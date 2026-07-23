@@ -293,6 +293,8 @@ public static class AppServicesExtensions
         services.AddScoped<IAuthServices, AuthService>();
         services.AddScoped<IRolePermissionService, RolePermissionService>();
 
+        services.AddScoped<IFileStorageService, FileStorageService>();
+
         return services;
     }
 

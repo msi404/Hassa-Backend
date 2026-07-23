@@ -13,12 +13,12 @@ public sealed class FileStorageService(IWebHostEnvironment env) : IFileStorageSe
 
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".webp", ".gif"
+        ".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"
     };
 
     private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "image/jpeg", "image/png", "image/webp", "image/gif"
+        "image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"
     };
 
     private string Root => env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");

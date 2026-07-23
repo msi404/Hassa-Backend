@@ -12,7 +12,7 @@ public sealed class ProductCreateDTOValidator : AbstractValidator<ProductCreateD
         RuleFor(x => x.Subtotal).GreaterThanOrEqualTo(0);
         RuleFor(x => x.BrandId).NotEmpty();
         RuleFor(x => x.PlatformId).NotEmpty();
-        RuleFor(x => x.CardsRegionId).NotEmpty();
+        // CardsRegion is disabled for now - no longer required.
     }
 }
 
@@ -24,6 +24,6 @@ public sealed class ProductUpdateDTOValidator : AbstractValidator<ProductUpdateD
         RuleFor(x => x.Subtotal).GreaterThanOrEqualTo(0);
         RuleFor(x => x.BrandId).NotEmpty();
         RuleFor(x => x.PlatformId).NotEmpty();
-        RuleFor(x => x.CardsRegionId).NotEmpty();
+        // CardsRegion is disabled for now - no longer required.
     }
 }

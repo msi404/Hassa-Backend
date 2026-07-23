@@ -35,6 +35,9 @@ public class Product : BaseEntity
 
     public Guid PlatformId { get; set; }
     public Platform Platform { get; set; } = default!;
-    public Guid CardsRegionId { get; set; }
-    public CardsRegion CardsRegion { get; set; } = default!;
+
+    // CardsRegion is disabled for now (not removed) - keep this optional so products no longer
+    // depend on it.
+    public Guid? CardsRegionId { get; set; }
+    public CardsRegion? CardsRegion { get; set; }
 }
