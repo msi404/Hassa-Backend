@@ -16,8 +16,6 @@ public class Payment : BaseEntity
     public string RedirectUrl { get; set; } = string.Empty;
     public string Gateway { get; set; } = string.Empty;
     public string PaymentId { get; set; } = string.Empty;
-    public decimal Amount { get; set; }
-    public string Currency { get; set; } = string.Empty;
     public string ErrorMessage { get; set; } = string.Empty;
     public string GatewayResponse { get; set; } = string.Empty;
 }
