@@ -317,9 +317,11 @@ public static class AppServicesExtensions
 
         services.AddHttpClient<IWhatsAppService, WhatsAppService>();
 
-        services.AddHttpClient<ICardsService, CardsService>();
+        services.AddHttpClient<ICardsService, CardsService>()
+            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));
 
-        services.AddHttpClient<ILikeCardService, LikeCardService>();
+        services.AddHttpClient<ILikeCardService, LikeCardService>()
+            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));
 
         services.AddScoped<ICatalogProviderClient, NojoomCatalogProvider>();
         services.AddScoped<ICatalogProviderClient, LikeCardCatalogProvider>();
