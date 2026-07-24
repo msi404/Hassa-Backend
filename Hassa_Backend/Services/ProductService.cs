@@ -1,4 +1,5 @@
 using FluentValidation;
+using FluentValidation.Results;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Entities.Store;
@@ -56,6 +57,23 @@ public sealed class ProductService(
     public override async Task<ProductDTO> Create(ProductCreateDTO dto)
     {
         await createValidator.ValidateAndThrowAsync(dto);
+
+        var errors = new List<ValidationFailure>();
+
+        var brandExists = await UnitOfWork.Brand
+            .FindByCondition(b => b.Id == dto.BrandId, trackChanges: false)
+            .AnyAsync();
+        if (!brandExists)
+            errors.Add(new ValidationFailure(nameof(dto.BrandId), "Brand not found."));
+
+        var platformExists = await UnitOfWork.Platform
+            .FindByCondition(p => p.Id == dto.PlatformId, trackChanges: false)
+            .AnyAsync();
+        if (!platformExists)
+            errors.Add(new ValidationFailure(nameof(dto.PlatformId), "Platform not found."));
+
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
 
         var snapshot = await catalogProviderFactory.Resolve(dto.Source).GetProductAsync(dto.ApiProductId);
         if (!snapshot.Found)
