@@ -24,6 +24,14 @@ public sealed class OfferService(
     private static bool IsWithinWindow(Offer offer, DateTime now)
         => offer.IsActive && now >= offer.StartDate && now <= offer.EndDate;
 
+    private static DateTime ToUtc(DateTime value)
+        => value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        };
+
     public async Task<PagedList<object>> GetAll(OfferFilterDTO filter)
     {
         var now = DateTime.UtcNow;
@@ -33,10 +41,16 @@ public sealed class OfferService(
             query = query.Where(o => o.Id == filter.Id.Value);
 
         if (filter.FromDate.HasValue)
-            query = query.Where(o => o.EndDate >= filter.FromDate.Value);
+        {
+            var fromDate = ToUtc(filter.FromDate.Value);
+            query = query.Where(o => o.EndDate >= fromDate);
+        }
 
         if (filter.ToDate.HasValue)
-            query = query.Where(o => o.StartDate <= filter.ToDate.Value);
+        {
+            var toDate = ToUtc(filter.ToDate.Value);
+            query = query.Where(o => o.StartDate <= toDate);
+        }
 
         if (filter.IsActive.HasValue)
         {
@@ -110,8 +124,8 @@ public sealed class OfferService(
             ImagePath = request.ImagePath,
             DiscountPrice = request.DiscountPrice,
             IsActive = request.IsActive,
-            StartDate = request.StartDate,
-            EndDate = request.EndDate,
+            StartDate = ToUtc(request.StartDate),
+            EndDate = ToUtc(request.EndDate),
             CreatedAt = now,
             Items = request.Items
                 .Select(i => new OfferItem
@@ -153,8 +167,8 @@ public sealed class OfferService(
         offer.ImagePath = request.ImagePath;
         offer.DiscountPrice = request.DiscountPrice;
         offer.IsActive = request.IsActive;
-        offer.StartDate = request.StartDate;
-        offer.EndDate = request.EndDate;
+        offer.StartDate = ToUtc(request.StartDate);
+        offer.EndDate = ToUtc(request.EndDate);
         offer.UpdatedAt = now;
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
