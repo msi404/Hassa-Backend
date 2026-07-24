@@ -6,9 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
-  <ItemGroup>
-    <Content Include="..\..\..\..\OneDrive\سطح المكتب\SuperNovaTeamCV\Hassa-Dashboard\dist\index.html" Link="wwwroot\index.html" />
-  </ItemGroup>
+
 
   <ItemGroup>
     <PackageReference Include="FirebaseAdmin" Version="3.5.0" />
