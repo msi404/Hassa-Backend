@@ -77,7 +77,7 @@ public sealed class FulfillmentService(
             return Task.CompletedTask;
         }, cancellationToken);
 
-        var issuances = await IssueCardsAsync(order, cancellationToken);
+        var (issuances, issuanceError) = await IssueCardsAsync(order, cancellationToken);
 
         var likeCardUnits = order.OrderItems
             .Where(i => i.Product is not null && i.Product.Source == ProductSource.LikeCard)
@@ -94,12 +94,17 @@ public sealed class FulfillmentService(
 
         var names = order.OrderItems.ToDictionary(i => i.Id, i => i.Name);
 
+        var error = fulfilled
+            ? null
+            : issuanceError
+              ?? "Some cards are still being issued. Try confirming again shortly.";
+
         return new FulfillmentResponse
         {
             Order = order.Adapt<OrderDTO>(),
             PaymentStatus = PaymentStatus.Paid,
             Fulfilled = fulfilled,
-            Error = fulfilled ? null : "Some cards are still being issued. Try confirming again shortly.",
+            Error = error,
             Cards = issuances.Select(c => new IssuedCardDTO
             {
                 OrderItemId = c.OrderItemId,
@@ -112,14 +117,14 @@ public sealed class FulfillmentService(
         };
     }
 
-    private async Task<List<CardIssuance>> IssueCardsAsync(Order order, CancellationToken cancellationToken)
+    private async Task<(List<CardIssuance> Rows, string? Error)> IssueCardsAsync(Order order, CancellationToken cancellationToken)
     {
         var likeCardItems = order.OrderItems
             .Where(i => i.Product is not null && i.Product.Source == ProductSource.LikeCard)
             .ToList();
 
         if (likeCardItems.Count == 0)
-            return [];
+            return ([], null);
 
         var existing = await unitOfWork.CardIssuance
             .FindByCondition(c => c.OrderId == order.Id, trackChanges: true)
@@ -140,13 +145,13 @@ public sealed class FulfillmentService(
             catch (Exception ex)
             {
                 logger.LogError(ex, "LikeCard bulk order failed for order {OrderNumber}", order.OrderNumber);
-                return [];
+                return ([], $"LikeCard issuance failed: {ex.Message}");
             }
 
             if (!bulk.IsSuccess || string.IsNullOrWhiteSpace(bulk.BulkOrderId))
             {
                 logger.LogError("LikeCard bulk order returned no id for order {OrderNumber}", order.OrderNumber);
-                return [];
+                return ([], "LikeCard did not accept the order (no bulk order id returned).");
             }
 
             bulkOrderId = bulk.BulkOrderId;
@@ -179,15 +184,16 @@ public sealed class FulfillmentService(
         }
 
         if (existing.All(c => c.Status == CardIssuanceStatus.Issued))
-            return existing;
+            return (existing, null);
 
-        await FillSerialsAsync(existing, bulkOrderId, cancellationToken);
-        return existing;
+        var fillError = await FillSerialsAsync(existing, bulkOrderId, cancellationToken);
+        return (existing, fillError);
     }
 
-    private async Task FillSerialsAsync(List<CardIssuance> rows, string bulkOrderId, CancellationToken cancellationToken)
+    private async Task<string?> FillSerialsAsync(List<CardIssuance> rows, string bulkOrderId, CancellationToken cancellationToken)
     {
         LikeCardBulkOrderDetailsResult? details = null;
+        string? lastError = null;
 
         for (var attempt = 0; attempt < MaxSerialPolls; attempt++)
         {
@@ -197,6 +203,7 @@ public sealed class FulfillmentService(
             }
             catch (Exception ex)
             {
+                lastError = ex.Message;
                 logger.LogWarning(ex, "LikeCard get_bulk_order failed for {BulkOrderId} (attempt {Attempt})", bulkOrderId, attempt + 1);
             }
 
@@ -208,7 +215,9 @@ public sealed class FulfillmentService(
         }
 
         if (details is null || !details.IsSuccess)
-            return;
+            return lastError is null
+                ? "Cards were ordered but serials are not ready yet."
+                : $"Could not retrieve issued cards: {lastError}";
 
         foreach (var detail in details.Orders)
         {
@@ -242,5 +251,8 @@ public sealed class FulfillmentService(
                 unitOfWork.CardIssuance.Update(row);
             return Task.CompletedTask;
         }, cancellationToken);
+
+        var stillPending = rows.Any(r => r.Status == CardIssuanceStatus.Pending);
+        return stillPending ? "Some cards are still being issued. Try confirming again shortly." : null;
     }
 }
