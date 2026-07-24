@@ -21,7 +21,9 @@ public sealed class UnitOfWork(
     Lazy<ICardsRegionRepository> cardsRegionRepository,
     Lazy<IPromotionRepository> promotionRepository,
     Lazy<IProductRepository> productRepository,
-    Lazy<ICardIssuanceRepository> cardIssuanceRepository)
+    Lazy<ICardIssuanceRepository> cardIssuanceRepository,
+    Lazy<IOfferRepository> offerRepository,
+    Lazy<IOfferItemRepository> offerItemRepository)
     : IUnitOfWork, IAsyncDisposable
 {
     private IDbContextTransaction? _currentTransaction;
@@ -42,6 +44,9 @@ public sealed class UnitOfWork(
     public IProductRepository Product => productRepository.Value;
     public ICardIssuanceRepository CardIssuance => cardIssuanceRepository.Value;
 
+    public IOfferRepository Offer => offerRepository.Value;
+    public IOfferItemRepository OfferItem => offerItemRepository.Value;
+
     public IRepositoryBase<T> Repository<T>() where T : class
     {
         object repository = true switch
@@ -59,6 +64,8 @@ public sealed class UnitOfWork(
             _ when typeof(T) == typeof(Promotion) => Promotion,
             _ when typeof(T) == typeof(Product) => Product,
             _ when typeof(T) == typeof(CardIssuance) => CardIssuance,
+            _ when typeof(T) == typeof(Offer) => Offer,
+            _ when typeof(T) == typeof(OfferItem) => OfferItem,
             _ => throw new InvalidOperationException($"No repository is registered for entity type '{typeof(T).Name}'.")
         };
 

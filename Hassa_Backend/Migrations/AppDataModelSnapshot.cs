@@ -510,6 +510,97 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("CardsRegions", (string)null);
                 });
 
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Offer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<decimal>("DiscountPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("StartDate", "EndDate");
+
+                    b.ToTable("Offers", (string)null);
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.OfferItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("OfferId", "ProductId")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("OfferItems", (string)null);
+                });
+
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1212,6 +1303,25 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("OrderItem");
                 });
 
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.OfferItem", b =>
+                {
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Offer", "Offer")
+                        .WithMany("Items")
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Offer");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>
                 {
                     b.HasOne("Hassa_Backend.Models.Entities.Store.Platform", "PlatformParant")
@@ -1363,6 +1473,11 @@ namespace Hassa_Backend.Migrations
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.CardsRegion", b =>
                 {
                     b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Offer", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>

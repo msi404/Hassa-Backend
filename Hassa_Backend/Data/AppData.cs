@@ -74,5 +74,8 @@ namespace Hassa_Backend.Data
         public DbSet<Promotion> Promotions { get; set; } = default!;
         public DbSet<Product> Products { get; set; } = default!;
         public DbSet<Delivery> Deliveries { get; set; } = default!;
+
+        public DbSet<Offer> Offers { get; set; } = default!;
+        public DbSet<OfferItem> OfferItems { get; set; } = default!;
     }
 }

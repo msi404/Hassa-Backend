@@ -18,6 +18,9 @@ public interface IUnitOfWork
     IProductRepository Product { get; }
     ICardIssuanceRepository CardIssuance { get; }
 
+    IOfferRepository Offer { get; }
+    IOfferItemRepository OfferItem { get; }
+
     IRepositoryBase<T> Repository<T>() where T : class;
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

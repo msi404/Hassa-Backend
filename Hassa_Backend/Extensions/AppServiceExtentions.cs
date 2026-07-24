@@ -242,6 +242,8 @@ public static class AppServicesExtensions
         services.AddScoped<IPromotionRepository, PromotionRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<ICardIssuanceRepository, CardIssuanceRepository>();
+        services.AddScoped<IOfferRepository, OfferRepository>();
+        services.AddScoped<IOfferItemRepository, OfferItemRepository>();
 
         services.AddScoped(provider => new Lazy<IOrderRepository>(provider.GetRequiredService<IOrderRepository>));
         services.AddScoped(provider => new Lazy<IOrderItemRepository>(provider.GetRequiredService<IOrderItemRepository>));
@@ -256,6 +258,8 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IPromotionRepository>(provider.GetRequiredService<IPromotionRepository>));
         services.AddScoped(provider => new Lazy<IProductRepository>(provider.GetRequiredService<IProductRepository>));
         services.AddScoped(provider => new Lazy<ICardIssuanceRepository>(provider.GetRequiredService<ICardIssuanceRepository>));
+        services.AddScoped(provider => new Lazy<IOfferRepository>(provider.GetRequiredService<IOfferRepository>));
+        services.AddScoped(provider => new Lazy<IOfferItemRepository>(provider.GetRequiredService<IOfferItemRepository>));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
@@ -290,6 +294,7 @@ public static class AppServicesExtensions
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IFulfillmentService, FulfillmentService>();
+        services.AddScoped<IOfferService, OfferService>();
 
         services.AddScoped<IDeliveryDispatchService, PendingDeliveryDispatchService>();
 
