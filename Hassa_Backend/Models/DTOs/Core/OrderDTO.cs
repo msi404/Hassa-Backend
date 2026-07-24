@@ -27,22 +27,6 @@ namespace Hassa_Backend.Models.DTOs.Core
         public Guid UserId { get; set; }
         public string Currency { get; set; } = string.Empty;
         public string OrderNumber { get; set; } = string.Empty;
-        public string? Comments { get; set; }
-        public Guid? PromotionId { get; set; }
-        public List<OrderItemCreateDTO> Items { get; set; } = new();
-    }
-
-    public class OrderItemCreateDTO
-    {
-        public string ServiceCode { get; set; } = string.Empty;
-        public ItemType ItemType { get; set; }
-        public string ExternalItemId { get; set; } = string.Empty;
-        public string Name { get; set; } = string.Empty;
-        public int Quantity { get; set; }
-        public decimal UnitPrice { get; set; }
-        public decimal DiscountAmount { get; set; }
-        public decimal TaxAmount { get; set; }
-        public string HoldId { get; set; } = string.Empty;
     }
 
     public class OrderUpdateDTO

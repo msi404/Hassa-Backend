@@ -16,6 +16,7 @@ public interface IUnitOfWork
     ICardsRegionRepository CardsRegion { get; }
     IPromotionRepository Promotion { get; }
     IProductRepository Product { get; }
+    ICardIssuanceRepository CardIssuance { get; }
 
     IRepositoryBase<T> Repository<T>() where T : class;
 

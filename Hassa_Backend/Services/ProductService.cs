@@ -63,6 +63,16 @@ public sealed class ProductService(
                 "Product {ApiProductId} from {Source} was not found upstream; creating with admin-supplied data only.",
                 dto.ApiProductId, dto.Source);
 
+        Guid? cardsRegionId = null;
+        if (dto.CardsRegionId is { } regionId && regionId != Guid.Empty)
+        {
+            var regionExists = await UnitOfWork.CardsRegion
+                .FindByCondition(r => r.Id == regionId, trackChanges: false)
+                .AnyAsync();
+            if (regionExists)
+                cardsRegionId = regionId;
+        }
+
         var entity = new Product
         {
             Id = Guid.NewGuid(),
@@ -88,7 +98,7 @@ public sealed class ProductService(
             CartLimit = dto.CartLimit,
             BrandId = dto.BrandId,
             PlatformId = dto.PlatformId,
-            CardsRegionId = dto.CardsRegionId
+            CardsRegionId = cardsRegionId
         };
 
         await UnitOfWork.ExecuteInTransactionAsync(_ =>

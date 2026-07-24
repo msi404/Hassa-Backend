@@ -32,6 +32,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 builder.Services.AddScalarOpenApiConfig();
 var app = builder.Build();
+
+CurrentUser.Configure(app.Services.GetRequiredService<IHttpContextAccessor>());
+
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 

@@ -32,14 +32,6 @@ public sealed class OrdersController(IServiceManger services) : ControllerBase
         return StatusCode(response.StateCode, response);
     }
 
-    [HttpPost]
-    public async Task<IActionResult> Create([FromBody] OrderCreateDTO dto)
-    {
-        var created = await Orders.Create(dto);
-        var response = BaseResponse<OrderDTO>.Success(created, "Created successfully.");
-        return StatusCode(response.StateCode, response);
-    }
-
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] OrderUpdateDTO dto)
     {

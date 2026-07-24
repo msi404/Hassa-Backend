@@ -41,6 +41,7 @@ public sealed class PaymentGatewayService(
         {
             Id = Guid.NewGuid(),
             CreatedAt = DateTime.UtcNow,
+            OrderId = order.Id,
             Provider = provider,
             Gateway = provider.ToString(),
             Amount = order.TotalAmount,

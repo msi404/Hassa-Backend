@@ -11,11 +11,14 @@ using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.Catalog;
 using Hassa_Backend.Models.LikeCard;
+using Hassa_Backend.Models.Payments.QiCard;
+using Hassa_Backend.Models.Payments.ZainCash;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
 using Hassa_Backend.Services.BackgroundJobs;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Deliveries;
+using Hassa_Backend.Services.Fulfillment;
 using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Repositories;
@@ -100,7 +103,7 @@ public static class AppServicesExtensions
                 ValidateIssuer = true,
                 ValidateLifetime = true,
                 ValidateIssuerSigningKey = true,
-                ValidIssuer = "plus.a3mal.com",
+                ValidIssuer = "store.hassa.net",
                 ValidateAudience = false,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSignInKey))
             };
@@ -126,6 +129,7 @@ public static class AppServicesExtensions
                 return Task.CompletedTask;
             });
 
+            options.AddDocumentTransformer(AddBearerScheme);
             options.AddSchemaTransformer(DescribeEnums);
             options.ShouldInclude = (apiDesc) => IsInGroup(apiDesc, "app");
         });
@@ -143,11 +147,37 @@ public static class AppServicesExtensions
                 return Task.CompletedTask;
             });
 
+            options.AddDocumentTransformer(AddBearerScheme);
             options.AddSchemaTransformer(DescribeEnums);
             options.ShouldInclude = (apiDesc) => IsInGroup(apiDesc, "dashboard");
         });
 
         return services;
+    }
+
+    private static Task AddBearerScheme(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    {
+        var scheme = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            In = ParameterLocation.Header,
+            Name = "Authorization",
+            Description = "Paste your JWT access token (without the \"Bearer \" prefix)."
+        };
+
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes["Bearer"] = scheme;
+
+        document.Security ??= new List<OpenApiSecurityRequirement>();
+        document.Security.Add(new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
+        });
+
+        return Task.CompletedTask;
     }
 
     private static Task DescribeEnums(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
@@ -211,6 +241,7 @@ public static class AppServicesExtensions
         services.AddScoped<ICardsRegionRepository, CardsRegionRepository>();
         services.AddScoped<IPromotionRepository, PromotionRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ICardIssuanceRepository, CardIssuanceRepository>();
 
         services.AddScoped(provider => new Lazy<IOrderRepository>(provider.GetRequiredService<IOrderRepository>));
         services.AddScoped(provider => new Lazy<IOrderItemRepository>(provider.GetRequiredService<IOrderItemRepository>));
@@ -224,6 +255,7 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<ICardsRegionRepository>(provider.GetRequiredService<ICardsRegionRepository>));
         services.AddScoped(provider => new Lazy<IPromotionRepository>(provider.GetRequiredService<IPromotionRepository>));
         services.AddScoped(provider => new Lazy<IProductRepository>(provider.GetRequiredService<IProductRepository>));
+        services.AddScoped(provider => new Lazy<ICardIssuanceRepository>(provider.GetRequiredService<ICardIssuanceRepository>));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
@@ -251,7 +283,13 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IPromotionService>(provider.GetRequiredService<IPromotionService>));
         services.AddScoped(provider => new Lazy<IProductService>(provider.GetRequiredService<IProductService>));
 
+        services.AddHttpContextAccessor();
+
         services.AddScoped<IServiceManger, ServiceManger>();
+
+        services.AddScoped<ICartService, CartService>();
+        services.AddScoped<ICheckoutService, CheckoutService>();
+        services.AddScoped<IFulfillmentService, FulfillmentService>();
 
         services.AddScoped<IDeliveryDispatchService, PendingDeliveryDispatchService>();
 
@@ -286,6 +324,15 @@ public static class AppServicesExtensions
         services.AddScoped<ICatalogProviderClient, NojoomCatalogProvider>();
         services.AddScoped<ICatalogProviderClient, LikeCardCatalogProvider>();
         services.AddScoped<ICatalogProviderFactory, CatalogProviderFactory>();
+
+        services.Configure<QiCardOptions>(ConfigProvider.config.GetSection("QiCard"));
+        services.Configure<ZainCashOptions>(ConfigProvider.config.GetSection("ZainCash"));
+        services.AddHttpClient<QiCardGateway>();
+        services.AddHttpClient<ZainCashGateway>();
+        services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<QiCardGateway>());
+        services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<ZainCashGateway>());
+        services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
+        services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
 
         services.AddHostedService<ProductStatusSyncService>();
 
