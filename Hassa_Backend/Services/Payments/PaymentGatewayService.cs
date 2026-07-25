@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Enums;
@@ -29,13 +30,15 @@ public sealed class PaymentGatewayService(
 
         var gateway = gatewayFactory.Resolve(provider);
 
-        var result = await gateway.InitiateAsync(new InitiatePaymentRequest
+        var request = new InitiatePaymentRequest
         {
             OrderId = order.Id,
             OrderReference = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString() : order.OrderNumber,
             Amount = order.TotalAmount,
             Currency = "IQD"
-        }, cancellationToken);
+        };
+
+        var result = await gateway.InitiateAsync(request, cancellationToken);
 
         var payment = new Payment
         {
@@ -52,9 +55,25 @@ public sealed class PaymentGatewayService(
             GatewayResponse = result.RawResponse
         };
 
+        var transaction = new PaymentTransaction
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = DateTime.UtcNow,
+            OrderId = order.Id,
+            Provider = provider.ToString(),
+            TransactionId = string.IsNullOrWhiteSpace(result.ProviderReference) ? payment.Id.ToString() : result.ProviderReference,
+            ProviderReference = result.ProviderReference,
+            Status = PaymentTransactionStatus.Initiated,
+            Amount = order.TotalAmount,
+            Currency = "IQD",
+            RequestPayload = JsonSerializer.Serialize(request),
+            ResponsePayload = result.RawResponse
+        };
+
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             unitOfWork.Payment.Create(payment);
+            unitOfWork.PaymentTransaction.Create(transaction);
             order.PaymentId = payment.Id;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
@@ -111,6 +130,23 @@ public sealed class PaymentGatewayService(
             .FindByCondition(o => o.PaymentId == payment.Id, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken);
 
+        var transaction = new PaymentTransaction
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = DateTime.UtcNow,
+            OrderId = payment.OrderId,
+            Provider = payment.Provider.ToString(),
+            TransactionId = string.IsNullOrWhiteSpace(result.ProviderReference)
+                ? (string.IsNullOrWhiteSpace(payment.ProviderReference) ? payment.Id.ToString() : payment.ProviderReference)
+                : result.ProviderReference,
+            ProviderReference = string.IsNullOrWhiteSpace(result.ProviderReference) ? payment.ProviderReference : result.ProviderReference,
+            Status = MapStatus(result.Status),
+            Amount = payment.Amount,
+            Currency = payment.Currency,
+            ResponsePayload = result.RawResponse,
+            FailureReason = result.Error
+        };
+
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             payment.PaymentStatus = result.Status;
@@ -118,6 +154,7 @@ public sealed class PaymentGatewayService(
             payment.ErrorMessage = result.Error ?? string.Empty;
             payment.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Payment.Update(payment);
+            unitOfWork.PaymentTransaction.Create(transaction);
 
             if (order is not null)
             {
@@ -135,4 +172,12 @@ public sealed class PaymentGatewayService(
             return Task.CompletedTask;
         }, cancellationToken);
     }
+
+    private static PaymentTransactionStatus MapStatus(PaymentStatus status) => status switch
+    {
+        PaymentStatus.Paid => PaymentTransactionStatus.Succeeded,
+        PaymentStatus.Failed => PaymentTransactionStatus.Failed,
+        PaymentStatus.Refunded => PaymentTransactionStatus.Refunded,
+        _ => PaymentTransactionStatus.Pending
+    };
 }
