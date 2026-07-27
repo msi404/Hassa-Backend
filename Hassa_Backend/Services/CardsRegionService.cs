@@ -3,7 +3,6 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Services.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services;
 
@@ -14,10 +13,6 @@ public sealed class CardsRegionService(
     : ServiceBase<CardsRegion, CardsRegionDTO, CardRegionCreateDTO, CardRegionUpdateDTO, CardRegionFilterDTO>(
         unitOfWork, createValidator, updateValidator), ICardsRegionService
 {
-    protected override IQueryable<CardsRegion> Query(bool trackChanges)
-        => Repository.FindAll(trackChanges)
-            .Include(c => c.Products);
-
     protected override IQueryable<CardsRegion> ApplyFilter(IQueryable<CardsRegion> query, CardRegionFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);

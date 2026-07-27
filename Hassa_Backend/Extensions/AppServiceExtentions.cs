@@ -307,6 +307,7 @@ public static class AppServicesExtensions
         services.AddProblemDetails();
 
         TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
+        TypeAdapterConfig.GlobalSettings.Default.MaxDepth(2);
         services.AddMapster();
 
         services.Configure<WhatsAppOptions>(ConfigProvider.config.GetSection("WhatsApp"));
