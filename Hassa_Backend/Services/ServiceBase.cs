@@ -59,17 +59,17 @@ public abstract class ServiceBase<TEntity, TDto, TCreateDto, TUpdateDto, TFilter
         query = ApplySearch(query, filter.Search);
         query = ApplySort(query, filter.SortBy, filter.SortDir);
 
-        var paged = await PagedList<TEntity>.Create(query, filter.PageNumber, filter.PageSize);
-        var items = paged.Items.Adapt<List<TDto>>();
-        var shaped = items.ShapeData(filter.Fields).ToList();
+        var projected = query.ProjectToType<TDto>();
+        var paged = await PagedList<TDto>.Create(projected, filter.PageNumber, filter.PageSize);
+        var shaped = paged.Items.ShapeData(filter.Fields).ToList();
         return new PagedList<object>(shaped, paged.PageNumber, paged.PageSize, paged.TotalCount);
     }
 
     public virtual async Task<TDto?> GetById(Guid id)
-    {
-        var entity = await Query(trackChanges: false).FirstOrDefaultAsync(e => e.Id == id);
-        return entity is null ? default : entity.Adapt<TDto>();
-    }
+        => await Query(trackChanges: false)
+            .Where(e => e.Id == id)
+            .ProjectToType<TDto>()
+            .FirstOrDefaultAsync();
 
     public virtual async Task<TDto> Create(TCreateDto dto)
     {

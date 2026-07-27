@@ -3,7 +3,6 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Services.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services;
 
@@ -14,10 +13,6 @@ public sealed class BrandService(
     : ServiceBase<Brand, BrandDTO, BrandCreateDTO, BrandUpdateDTO, BrandFilterDTO>(
         unitOfWork, createValidator, updateValidator), IBrandService
 {
-    protected override IQueryable<Brand> Query(bool trackChanges)
-        => Repository.FindAll(trackChanges)
-            .Include(b => b.Products);
-
     protected override IQueryable<Brand> ApplyFilter(IQueryable<Brand> query, BrandFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);
