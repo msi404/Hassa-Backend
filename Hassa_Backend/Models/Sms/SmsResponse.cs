@@ -49,7 +49,7 @@ namespace Hassa_Backend.Models.Sms
         public string Language { get; set; } = "";
 
         [JsonPropertyName("created_at")]
-        public DateTime CreatedAt { get; set; }
+        public string CreatedAt { get; set; } = "";
 
         [JsonPropertyName("id")]
         public string Id { get; set; } = "";

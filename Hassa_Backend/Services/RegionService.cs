@@ -3,7 +3,6 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Services.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services;
 
@@ -14,10 +13,6 @@ public sealed class RegionService(
     : ServiceBase<Region, RegionDTO, RegionCreateDTO, RegionUpdateDTO, RegionFilterDTO>(
         unitOfWork, createValidator, updateValidator), IRegionService
 {
-    protected override IQueryable<Region> Query(bool trackChanges)
-        => Repository.FindAll(trackChanges)
-            .Include(r => r.Province);
-
     protected override IQueryable<Region> ApplyFilter(IQueryable<Region> query, RegionFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);

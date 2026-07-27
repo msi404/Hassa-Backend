@@ -1,6 +1,8 @@
 ﻿using Hassa_Backend.Models.Sms;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 
 namespace Hassa_Backend.Services
 {
@@ -46,12 +48,16 @@ namespace Hassa_Backend.Services
                 SenderId = _options.SenderId,
                 Message = otp,
                 Language = language
+
+            };
+            var json = JsonSerializer.Serialize(request);
+            using var requestMessage = new HttpRequestMessage(HttpMethod.Post, "api/v5/otp/send")
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
             };
 
-            var response = await _httpClient.PostAsJsonAsync(
-                "api/v5/otp/send",
-                request,
-                cancellationToken);
+
+            using var response = await _httpClient.SendAsync(requestMessage, cancellationToken);
 
             var content = await response.Content.ReadAsStringAsync(cancellationToken);
 

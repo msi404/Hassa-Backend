@@ -1,14 +1,11 @@
-using Hassa_Backend.Models.Enums;
-
 namespace Hassa_Backend.Models.DTOs.Core
 {
     public class OrderItemDTO : BaseDTO
     {
         public Guid OrderId { get; set; }
-        public string ServiceCode { get; set; } = string.Empty;
-        public ItemType ItemType { get; set; }
-        public string ExternalItemId { get; set; } = string.Empty;
+        public Guid ProductId { get; set; }
         public string Name { get; set; } = string.Empty;
+        public string? ProductImagePath { get; set; }
         public int Quantity { get; set; }
         public string Currency { get; set; } = string.Empty;
         public decimal UnitPrice { get; set; }

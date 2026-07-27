@@ -3,7 +3,6 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Services.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services;
 
@@ -14,11 +13,6 @@ public sealed class ClientAddressService(
     : ServiceBase<ClientAddress, ClientAddressDTO, ClientAddressCreateDTO, ClientAddressUpdateDTO, ClientAddressFilterDTO>(
         unitOfWork, createValidator, updateValidator), IClientAddressService
 {
-    protected override IQueryable<ClientAddress> Query(bool trackChanges)
-        => Repository.FindAll(trackChanges)
-            .Include(a => a.User)
-            .Include(a => a.Region);
-
     protected override IQueryable<ClientAddress> ApplyFilter(IQueryable<ClientAddress> query, ClientAddressFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);

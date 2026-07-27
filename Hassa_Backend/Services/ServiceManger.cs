@@ -8,7 +8,12 @@ internal sealed class ServiceManger(
     Lazy<IPaymentTransactionService> paymentTransactionService,
     Lazy<IProvinceService> provinceService,
     Lazy<IRegionService> regionService,
-    Lazy<IClientAddressService> clientAddressService) : IServiceManger
+    Lazy<IClientAddressService> clientAddressService,
+    Lazy<IBrandService> brandService,
+    Lazy<IPlatformService> platformService,
+    Lazy<ICardsRegionService> cardsRegionService,
+    Lazy<IPromotionService> promotionService,
+    Lazy<IProductService> productService) : IServiceManger
 {
     public IOrderService OrderService => orderService.Value;
     public IPaymentService PaymentService => paymentService.Value;
@@ -17,4 +22,10 @@ internal sealed class ServiceManger(
     public IProvinceService ProvinceService => provinceService.Value;
     public IRegionService RegionService => regionService.Value;
     public IClientAddressService ClientAddressService => clientAddressService.Value;
+
+    public IBrandService BrandService => brandService.Value;
+    public IPlatformService PlatformService => platformService.Value;
+    public ICardsRegionService CardsRegionService => cardsRegionService.Value;
+    public IPromotionService PromotionService => promotionService.Value;
+    public IProductService ProductService => productService.Value;
 }
