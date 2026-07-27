@@ -4,14 +4,22 @@ using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Data;
 using Hassa_Backend.ExceptionHandlers;
 using Hassa_Backend.Helpers;
-using Hassa_Backend.Integrations;
-using Hassa_Backend.Integrations.Cards;
+
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Cards;
+using Hassa_Backend.Models.Catalog;
+using Hassa_Backend.Models.LikeCard;
+using Hassa_Backend.Models.Payments.QiCard;
+using Hassa_Backend.Models.Payments.ZainCash;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
+using Hassa_Backend.Services.BackgroundJobs;
+using Hassa_Backend.Services.Catalog;
+using Hassa_Backend.Services.Deliveries;
+using Hassa_Backend.Services.Fulfillment;
+using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Repositories;
 using Hassa_Backend.Services;
@@ -95,7 +103,7 @@ public static class AppServicesExtensions
                 ValidateIssuer = true,
                 ValidateLifetime = true,
                 ValidateIssuerSigningKey = true,
-                ValidIssuer = "plus.a3mal.com",
+                ValidIssuer = "store.hassa.net",
                 ValidateAudience = false,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSignInKey))
             };
@@ -121,6 +129,7 @@ public static class AppServicesExtensions
                 return Task.CompletedTask;
             });
 
+            options.AddDocumentTransformer(AddBearerScheme);
             options.AddSchemaTransformer(DescribeEnums);
             options.ShouldInclude = (apiDesc) => IsInGroup(apiDesc, "app");
         });
@@ -138,11 +147,37 @@ public static class AppServicesExtensions
                 return Task.CompletedTask;
             });
 
+            options.AddDocumentTransformer(AddBearerScheme);
             options.AddSchemaTransformer(DescribeEnums);
             options.ShouldInclude = (apiDesc) => IsInGroup(apiDesc, "dashboard");
         });
 
         return services;
+    }
+
+    private static Task AddBearerScheme(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    {
+        var scheme = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            In = ParameterLocation.Header,
+            Name = "Authorization",
+            Description = "Paste your JWT access token (without the \"Bearer \" prefix)."
+        };
+
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes["Bearer"] = scheme;
+
+        document.Security ??= new List<OpenApiSecurityRequirement>();
+        document.Security.Add(new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
+        });
+
+        return Task.CompletedTask;
     }
 
     private static Task DescribeEnums(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
@@ -201,6 +236,14 @@ public static class AppServicesExtensions
         services.AddScoped<IProvinceRepository, ProvinceRepository>();
         services.AddScoped<IRegionRepository, RegionRepository>();
         services.AddScoped<IClientAddressRepository, ClientAddressRepository>();
+        services.AddScoped<IBrandRepository, BrandRepository>();
+        services.AddScoped<IPlatformRepository, PlatformRepository>();
+        services.AddScoped<ICardsRegionRepository, CardsRegionRepository>();
+        services.AddScoped<IPromotionRepository, PromotionRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ICardIssuanceRepository, CardIssuanceRepository>();
+        services.AddScoped<IOfferRepository, OfferRepository>();
+        services.AddScoped<IOfferItemRepository, OfferItemRepository>();
 
         services.AddScoped(provider => new Lazy<IOrderRepository>(provider.GetRequiredService<IOrderRepository>));
         services.AddScoped(provider => new Lazy<IOrderItemRepository>(provider.GetRequiredService<IOrderItemRepository>));
@@ -209,6 +252,14 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IProvinceRepository>(provider.GetRequiredService<IProvinceRepository>));
         services.AddScoped(provider => new Lazy<IRegionRepository>(provider.GetRequiredService<IRegionRepository>));
         services.AddScoped(provider => new Lazy<IClientAddressRepository>(provider.GetRequiredService<IClientAddressRepository>));
+        services.AddScoped(provider => new Lazy<IBrandRepository>(provider.GetRequiredService<IBrandRepository>));
+        services.AddScoped(provider => new Lazy<IPlatformRepository>(provider.GetRequiredService<IPlatformRepository>));
+        services.AddScoped(provider => new Lazy<ICardsRegionRepository>(provider.GetRequiredService<ICardsRegionRepository>));
+        services.AddScoped(provider => new Lazy<IPromotionRepository>(provider.GetRequiredService<IPromotionRepository>));
+        services.AddScoped(provider => new Lazy<IProductRepository>(provider.GetRequiredService<IProductRepository>));
+        services.AddScoped(provider => new Lazy<ICardIssuanceRepository>(provider.GetRequiredService<ICardIssuanceRepository>));
+        services.AddScoped(provider => new Lazy<IOfferRepository>(provider.GetRequiredService<IOfferRepository>));
+        services.AddScoped(provider => new Lazy<IOfferItemRepository>(provider.GetRequiredService<IOfferItemRepository>));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
@@ -218,6 +269,11 @@ public static class AppServicesExtensions
         services.AddScoped<IProvinceService, ProvinceService>();
         services.AddScoped<IRegionService, RegionService>();
         services.AddScoped<IClientAddressService, ClientAddressService>();
+        services.AddScoped<IBrandService, BrandService>();
+        services.AddScoped<IPlatformService, PlatformService>();
+        services.AddScoped<ICardsRegionService, CardsRegionService>();
+        services.AddScoped<IPromotionService, PromotionService>();
+        services.AddScoped<IProductService, ProductService>();
 
         services.AddScoped(provider => new Lazy<IOrderService>(provider.GetRequiredService<IOrderService>));
         services.AddScoped(provider => new Lazy<IPaymentService>(provider.GetRequiredService<IPaymentService>));
@@ -225,10 +281,22 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IProvinceService>(provider.GetRequiredService<IProvinceService>));
         services.AddScoped(provider => new Lazy<IRegionService>(provider.GetRequiredService<IRegionService>));
         services.AddScoped(provider => new Lazy<IClientAddressService>(provider.GetRequiredService<IClientAddressService>));
+        services.AddScoped(provider => new Lazy<IBrandService>(provider.GetRequiredService<IBrandService>));
+        services.AddScoped(provider => new Lazy<IPlatformService>(provider.GetRequiredService<IPlatformService>));
+        services.AddScoped(provider => new Lazy<ICardsRegionService>(provider.GetRequiredService<ICardsRegionService>));
+        services.AddScoped(provider => new Lazy<IPromotionService>(provider.GetRequiredService<IPromotionService>));
+        services.AddScoped(provider => new Lazy<IProductService>(provider.GetRequiredService<IProductService>));
+
+        services.AddHttpContextAccessor();
 
         services.AddScoped<IServiceManger, ServiceManger>();
 
+        services.AddScoped<ICartService, CartService>();
         services.AddScoped<ICheckoutService, CheckoutService>();
+        services.AddScoped<IFulfillmentService, FulfillmentService>();
+        services.AddScoped<IOfferService, OfferService>();
+
+        services.AddScoped<IDeliveryDispatchService, PendingDeliveryDispatchService>();
 
         services.AddScoped<DynamicAuthActionFilter>();
 
@@ -245,20 +313,41 @@ public static class AppServicesExtensions
 
         services.Configure<SmsOptions>(ConfigProvider.config.GetSection("Sms"));
 
-        services.Configure<CardsOptions>(ConfigProvider.config.GetSection("Cards"));
+        // Config section was renamed "Cards" -> "nojoom"; keep this in sync with appsettings.json.
+        services.Configure<CardsOptions>(ConfigProvider.config.GetSection("nojoom"));
+        services.Configure<LikeCardOptions>(ConfigProvider.config.GetSection("LikeCard"));
+        services.Configure<ProductSyncOptions>(ConfigProvider.config.GetSection("ProductSync"));
 
         services.AddHttpClient<ISmsService, SmsService>();
 
         services.AddHttpClient<IWhatsAppService, WhatsAppService>();
 
-        services.AddHttpClient<ICardsService, CardsService>();
+        services.AddHttpClient<ICardsService, CardsService>()
+            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));
 
-        services.AddScoped<IProviderClient, CardsProviderClient>();
-        services.AddScoped<IProviderClientFactory, ProviderClientFactory>();
+        services.AddHttpClient<ILikeCardService, LikeCardService>()
+            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));
+
+        services.AddScoped<ICatalogProviderClient, NojoomCatalogProvider>();
+        services.AddScoped<ICatalogProviderClient, LikeCardCatalogProvider>();
+        services.AddScoped<ICatalogProviderFactory, CatalogProviderFactory>();
+
+        services.Configure<QiCardOptions>(ConfigProvider.config.GetSection("QiCard"));
+        services.Configure<ZainCashOptions>(ConfigProvider.config.GetSection("ZainCash"));
+        services.AddHttpClient<QiCardGateway>();
+        services.AddHttpClient<ZainCashGateway>();
+        services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<QiCardGateway>());
+        services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<ZainCashGateway>());
+        services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
+        services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
+
+        services.AddHostedService<ProductStatusSyncService>();
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();
         services.AddScoped<IRolePermissionService, RolePermissionService>();
+
+        services.AddScoped<IFileStorageService, FileStorageService>();
 
         return services;
     }

@@ -11,6 +11,16 @@ public interface IUnitOfWork
     IRegionRepository Region { get; }
     IClientAddressRepository ClientAddress { get; }
 
+    IBrandRepository Brand { get; }
+    IPlatformRepository Platform { get; }
+    ICardsRegionRepository CardsRegion { get; }
+    IPromotionRepository Promotion { get; }
+    IProductRepository Product { get; }
+    ICardIssuanceRepository CardIssuance { get; }
+
+    IOfferRepository Offer { get; }
+    IOfferItemRepository OfferItem { get; }
+
     IRepositoryBase<T> Repository<T>() where T : class;
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

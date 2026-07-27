@@ -17,7 +17,7 @@ namespace Hassa_Backend.Services.Auth
         private const int CodeLength = 6;
         private const int MaxAttempts = 3;
         private const int Pbkdf2Iterations = 100_000;
-        private const string WhatsAppTemplateName = "otp_code";
+        private const string WhatsAppTemplateName = "auth";
         private const string WhatsAppTemplateLanguage = "ar";
         private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
 
@@ -94,6 +94,7 @@ namespace Hassa_Backend.Services.Auth
 
         private async Task<string?> TrySendAsync(string phoneNumber, string code, CancellationToken cancellationToken)
         {
+          
             try
             {
                 await _whatsApp.SendAuthCodeAsync(phoneNumber, WhatsAppTemplateName, WhatsAppTemplateLanguage, code, cancellationToken);
@@ -103,7 +104,6 @@ namespace Hassa_Backend.Services.Auth
             {
                 _logger.LogWarning(ex, "WhatsApp OTP delivery failed for {Phone}, falling back to SMS", phoneNumber);
             }
-
             try
             {
                 await _sms.SendOtpAsync(phoneNumber, code, "en", cancellationToken);
@@ -114,6 +114,8 @@ namespace Hassa_Backend.Services.Auth
                 _logger.LogError(ex, "SMS OTP delivery failed for {Phone}", phoneNumber);
                 return null;
             }
+
+
         }
 
         private static string RandomNumericCode(int length)

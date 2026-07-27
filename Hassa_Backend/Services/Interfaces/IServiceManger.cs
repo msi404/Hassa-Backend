@@ -9,4 +9,10 @@ public interface IServiceManger
     IProvinceService ProvinceService { get; }
     IRegionService RegionService { get; }
     IClientAddressService ClientAddressService { get; }
+
+    IBrandService BrandService { get; }
+    IPlatformService PlatformService { get; }
+    ICardsRegionService CardsRegionService { get; }
+    IPromotionService PromotionService { get; }
+    IProductService ProductService { get; }
 }

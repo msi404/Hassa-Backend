@@ -5,8 +5,8 @@ namespace Hassa_Backend.Models.DTOs.Auth.OTP
     public class OTPVerificationDTO
     {
 
-        public string PhoneNumber { get; set; }
-        public string OTPCode { get; set; }
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string OTPCode { get; set; } = string.Empty;
     }
 
     public class OtpEntry
