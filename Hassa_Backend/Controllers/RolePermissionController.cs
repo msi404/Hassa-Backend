@@ -9,6 +9,7 @@ namespace Hassa_Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [SwaggerGroup("dashboard")]
     public class RolePermissionController : ControllerBase
     {
         private readonly IRolePermissionService _rolePermissionService;
@@ -20,7 +21,6 @@ namespace Hassa_Backend.Controllers
             _rolePermissionService = rolePermissionService;
             _actionDescriptorCollectionProvider = actionDescriptorCollectionProvider;
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpPost("create-role")]
@@ -36,7 +36,6 @@ namespace Hassa_Backend.Controllers
                 return BadRequest(new { error = ex.Message });
             }
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpPost("create-permission")]
@@ -52,7 +51,6 @@ namespace Hassa_Backend.Controllers
                 return BadRequest(new { error = ex.Message });
             }
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpPost("assign-permission")]
@@ -63,7 +61,6 @@ namespace Hassa_Backend.Controllers
                 return Ok(new { message = "Permission assigned to role" });
             return BadRequest(new { error = "Failed to assign permission to role" });
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpDelete("remove-permission")]
@@ -74,7 +71,6 @@ namespace Hassa_Backend.Controllers
                 return Ok(new { message = "Permission removed from role" });
             return BadRequest(new { error = "Failed to remove permission from role" });
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpGet("get-roles")]
@@ -83,7 +79,6 @@ namespace Hassa_Backend.Controllers
             var roles = await _rolePermissionService.GetRoles();
             return Ok(roles);
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpGet("get-permissions")]
@@ -92,7 +87,6 @@ namespace Hassa_Backend.Controllers
             var permissions = await _rolePermissionService.GetPermissions();
             return Ok(permissions);
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpPost("AddUserRole")]
@@ -105,7 +99,6 @@ namespace Hassa_Backend.Controllers
 
             return Ok("Role assigned successfully.");
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpPost("RemoveUserRole")]
@@ -118,7 +111,6 @@ namespace Hassa_Backend.Controllers
 
             return Ok("Role removed successfully.");
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [HttpGet("GetAllActions")]
         public IActionResult GetAllActions()
@@ -137,7 +129,6 @@ namespace Hassa_Backend.Controllers
 
             return Ok(actions);
         }
-        [SwaggerGroup("Dashboard", "App")]
 
         [HttpPost("AllPermsToAdmin")]
         public async Task<IActionResult> AllPermsToAdmin()

@@ -9,7 +9,7 @@ namespace Hassa_Backend.Controllers;
 
 [ApiController]
 [Route("api/payments")]
-[SwaggerGroup("app", "dashboard")]
+[SwaggerGroup("dashboard")]
 public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatewayService) : ControllerBase
 {
     [HttpPost("initiate")]
@@ -37,6 +37,23 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
         };
 
         var result = await paymentGatewayService.HandleCallbackAsync(PaymentProvider.ZainCash, data, cancellationToken);
+        var response = BaseResponse<PaymentVerificationResult>.Success(result);
+        return StatusCode(response.StateCode, response);
+    }
+
+    [HttpGet("callback/tabadul")]
+    public async Task<IActionResult> TabadulCallback([FromQuery] string? orderId, [FromQuery] string? mdOrder, CancellationToken cancellationToken)
+    {
+        var data = new PaymentCallbackData
+        {
+            Query = new Dictionary<string, string>
+            {
+                ["orderId"] = orderId ?? string.Empty,
+                ["mdOrder"] = mdOrder ?? string.Empty
+            }
+        };
+
+        var result = await paymentGatewayService.HandleCallbackAsync(PaymentProvider.Tabadul, data, cancellationToken);
         var response = BaseResponse<PaymentVerificationResult>.Success(result);
         return StatusCode(response.StateCode, response);
     }

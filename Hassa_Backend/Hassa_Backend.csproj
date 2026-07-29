@@ -38,10 +38,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include=".dev\tabadul\EPG - Merchant(2).postman_collection" />
-    <Content Include=".dev\tabadul\getorderstatus-1.pdf" />
-    <Content Include=".dev\tabadul\register.do.pdf" />
-    <Content Include=".dev\tabadul\Tabadul User Guide On How To Call API-1.pdf.pdf" />
+    <Content Include=".dev\getorderstatus.pdf" />
+    <Content Include=".dev\register.do.pdf" />
+    <Content Include=".dev\Tabadul User Guide On How To Call API.pdf" />
+    <Content Include=".dev\tabadul\EPG - Merchant.postman_collection" />
   </ItemGroup>
 
 </Project>

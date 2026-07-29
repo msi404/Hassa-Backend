@@ -49,6 +49,11 @@ await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
 app.UseAuth();
 await app.UseSeeder();
 await app.UseDomainSeeder();
+await app.UseSeedRolePermissions(Roles.SuperAdmin);
+
+// Demo catalog, customers, orders and payments - local development only.
+if (app.Environment.IsDevelopment())
+    await app.UseDemoDataSeeder();
 
 app.UseCustomScalar();
 
