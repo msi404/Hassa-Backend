@@ -52,7 +52,8 @@ public sealed class PaymentGatewayService(
             ProviderReference = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
             PaymentStatus = result.Status,
-            GatewayResponse = result.RawResponse
+            GatewayResponse = result.RawResponse,
+            ErrorMessage = result.Error ?? string.Empty
         };
 
         var transaction = new PaymentTransaction
@@ -63,11 +64,14 @@ public sealed class PaymentGatewayService(
             Provider = provider.ToString(),
             TransactionId = string.IsNullOrWhiteSpace(result.ProviderReference) ? payment.Id.ToString() : result.ProviderReference,
             ProviderReference = result.ProviderReference,
-            Status = PaymentTransactionStatus.Initiated,
+            Status = result.Status == PaymentStatus.Failed
+                ? PaymentTransactionStatus.Failed
+                : PaymentTransactionStatus.Initiated,
             Amount = order.TotalAmount,
             Currency = "IQD",
             RequestPayload = JsonSerializer.Serialize(request),
-            ResponsePayload = result.RawResponse
+            ResponsePayload = result.RawResponse,
+            FailureReason = result.Error
         };
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
@@ -85,7 +89,8 @@ public sealed class PaymentGatewayService(
             PaymentId = payment.Id,
             ProviderReference = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
-            Status = result.Status
+            Status = result.Status,
+            Error = result.Error
         };
     }
 

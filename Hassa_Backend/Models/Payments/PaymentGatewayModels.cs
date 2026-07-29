@@ -17,6 +17,9 @@ public sealed class InitiatePaymentResult
     public string RedirectUrl { get; set; } = string.Empty;
     public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
     public string RawResponse { get; set; } = string.Empty;
+
+    /// Why the provider refused to start the payment. Null on success.
+    public string? Error { get; set; }
 }
 
 public sealed class PaymentVerificationResult
@@ -40,6 +43,9 @@ public sealed class PaymentInitiationResponse
     public string ProviderReference { get; set; } = string.Empty;
     public string RedirectUrl { get; set; } = string.Empty;
     public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
+
+    /// Why the provider refused to start the payment. Null on success.
+    public string? Error { get; set; }
 }
 
 public sealed class InitiatePaymentDto

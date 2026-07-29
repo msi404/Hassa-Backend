@@ -64,7 +64,10 @@ public sealed class TabadulGateway : IPaymentGateway
             return new InitiatePaymentResult
             {
                 Status = PaymentStatus.Failed,
-                RawResponse = content
+                RawResponse = content,
+                Error = registration?.ErrorMessage is { Length: > 0 } message
+                    ? $"Tabadul error {registration.ErrorCode}: {message}"
+                    : "Tabadul did not return a payment URL."
             };
         }
 

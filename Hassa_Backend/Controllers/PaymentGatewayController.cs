@@ -16,7 +16,15 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
     public async Task<IActionResult> Initiate([FromBody] InitiatePaymentDto dto, CancellationToken cancellationToken)
     {
         var result = await paymentGatewayService.InitiatePaymentAsync(dto.OrderId, dto.Provider, cancellationToken);
-        var response = BaseResponse<PaymentInitiationResponse>.Success(result, "Payment initiated.");
+
+        // A provider that refuses to start the payment returns no redirect URL; reporting that
+        // as a success leaves the caller with an empty redirectUrl and no reason for it.
+        var response = result.Status == PaymentStatus.Failed
+            ? BaseResponse<PaymentInitiationResponse>.Fail(
+                result.Error ?? "The payment provider did not return a payment URL.",
+                StatusCodes.Status502BadGateway)
+            : BaseResponse<PaymentInitiationResponse>.Success(result, "Payment initiated.");
+
         return StatusCode(response.StateCode, response);
     }
 
