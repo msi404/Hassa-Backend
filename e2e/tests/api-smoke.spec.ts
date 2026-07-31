@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { expect, request, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 
 type ApiEnvelope<T> = {
@@ -32,6 +33,24 @@ type Cart = {
 
 const baseURL = 'http://127.0.0.1:5192';
 const fixtureProductTitle = 'E2E Test Product';
+const testJwtSecret = 'e2e-only-jwt-secret-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789';
+
+function base64Url(value: string) {
+  return Buffer.from(value).toString('base64url');
+}
+
+function tokenForDeletedUser() {
+  const now = Math.floor(Date.now() / 1_000);
+  const header = base64Url(JSON.stringify({ alg: 'HS512', typ: 'JWT' }));
+  const payload = base64Url(JSON.stringify({
+    iss: 'store.hassa.net',
+    exp: now + 60,
+    'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier': '00000000-0000-0000-0000-000000000001',
+    'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': 'User'
+  }));
+  const signature = createHmac('sha512', testJwtSecret).update(`${header}.${payload}`).digest('base64url');
+  return `${header}.${payload}.${signature}`;
+}
 
 async function body<T>(response: APIResponse) {
   return (await response.json()) as ApiEnvelope<T>;
@@ -100,6 +119,41 @@ test.describe('Hassa customer API smoke tests', () => {
     await api.dispose();
   });
 
+  test('a token for a deleted user returns 401 instead of causing a cart write failure', async () => {
+    const publicApi = await request.newContext({ baseURL });
+    const products = await publicApi.get('/api/Products');
+    expect(products.status()).toBe(200);
+    const product = (await body<Paged<Product>>(products)).data.items.find((item) => item.titleEn === fixtureProductTitle);
+    expect(product).toBeDefined();
+    await publicApi.dispose();
+
+    const api = await request.newContext({
+      baseURL,
+      extraHTTPHeaders: { Authorization: `Bearer ${tokenForDeletedUser()}` }
+    });
+    const response = await api.post('/api/Cart/items', { data: { productId: product!.id, quantity: 1 } });
+    expect(response.status()).toBe(401);
+    expect(await body<unknown>(response)).toMatchObject({
+      isSuccess: false,
+      stateCode: 401,
+      message: 'Your session is no longer valid. Please sign in again.'
+    });
+    await api.dispose();
+  });
+
+  test('payment initiation and verification routes require a valid bearer token', async () => {
+    const api = await request.newContext({ baseURL });
+
+    const initiated = await api.post('/api/payments/initiate', {
+      data: { orderId: '00000000-0000-0000-0000-000000000000', provider: 1 }
+    });
+    expect(initiated.status()).toBe(401);
+
+    const verified = await api.get('/api/payments/00000000-0000-0000-0000-000000000000/verify');
+    expect(verified.status()).toBe(401);
+    await api.dispose();
+  });
+
   test('customer can manage a cart and receives standard validation failures', async () => {
     const api = await login();
     await clearCart(api);
@@ -139,6 +193,32 @@ test.describe('Hassa customer API smoke tests', () => {
     const cleared = await api.delete('/api/Cart');
     expect(cleared.status()).toBe(200);
     await api.dispose();
+  });
+
+  test('checkout returns a controlled error when ZainCash is not configured', async () => {
+    const api = await login();
+    await clearCart(api);
+
+    try {
+      const products = await api.get('/api/Products');
+      expect(products.status()).toBe(200);
+      const product = (await body<Paged<Product>>(products)).data.items.find((item) => item.titleEn === fixtureProductTitle);
+      expect(product).toBeDefined();
+
+      const added = await api.post('/api/Cart/items', { data: { productId: product!.id, quantity: 1 } });
+      expect(added.status()).toBe(200);
+
+      const checkout = await api.post('/api/Checkout', { data: { provider: 0 } });
+      expect(checkout.status()).toBe(400);
+      expect(await body<unknown>(checkout)).toMatchObject({
+        isSuccess: false,
+        stateCode: 400,
+        message: 'ZainCash is not configured. Please contact support or choose another payment method.'
+      });
+    } finally {
+      await clearCart(api);
+      await api.dispose();
+    }
   });
 
   test('checkout refuses an empty cart before any payment gateway call', async () => {
