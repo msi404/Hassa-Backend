@@ -4,6 +4,6 @@ using Hassa_Backend.Services.Interfaces;
 
 namespace Hassa_Backend.Controllers;
 
-[SwaggerGroup("app", "dashboard")]
+[SwaggerGroup("dashboard")]
 public sealed class PaymentsController(IServiceManger services)
     : CrudControllerBase<PaymentDTO, PaymentCreateDTO, PaymentUpdateDTO, PaymentFilterDTO>(services.PaymentService);

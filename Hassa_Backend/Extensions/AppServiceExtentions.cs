@@ -12,6 +12,7 @@ using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.Catalog;
 using Hassa_Backend.Models.LikeCard;
 using Hassa_Backend.Models.Payments.QiCard;
+using Hassa_Backend.Models.Payments.Tabadul;
 using Hassa_Backend.Models.Payments.ZainCash;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
@@ -33,6 +34,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using System.Security.Claims;
 using System.Text;
 using Hassa_Backend.Services.Interfaces;
 
@@ -106,6 +108,34 @@ public static class AppServicesExtensions
                 ValidIssuer = "store.hassa.net",
                 ValidateAudience = false,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSignInKey))
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = async context =>
+                {
+                    var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                    if (!Guid.TryParse(userId, out var parsedUserId))
+                    {
+                        context.Fail("The access token does not contain a valid user identifier.");
+                        return;
+                    }
+
+                    var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<User>>();
+                    if (await userManager.FindByIdAsync(parsedUserId.ToString()) is null)
+                        context.Fail("The user for this access token no longer exists.");
+                },
+                OnChallenge = context =>
+                {
+                    // A JWT can remain cryptographically valid after its account has
+                    // been deleted or the application switches databases. Return a
+                    // controlled 401 rather than allowing a later FK failure to leak
+                    // out as a 500 while creating user-owned records.
+                    context.HandleResponse();
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return context.Response.WriteAsJsonAsync(
+                        BaseResponse<object>.Fail("Your session is no longer valid. Please sign in again.", StatusCodes.Status401Unauthorized),
+                        context.HttpContext.RequestAborted);
+                }
             };
         });
 
@@ -204,27 +234,44 @@ public static class AppServicesExtensions
         return Task.CompletedTask;
     }
 
+    private static readonly string[] WriteHttpMethods = ["POST", "PUT", "PATCH", "DELETE"];
+
     private static bool IsInGroup(Microsoft.AspNetCore.Mvc.ApiExplorer.ApiDescription apiDesc, string targetGroup)
     {
         if (apiDesc.ActionDescriptor is not Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor controllerActionDescriptor)
             return false;
 
-        var groupAttr = controllerActionDescriptor.MethodInfo
+        var target = targetGroup.ToLower();
+
+        // A group declared on the action itself is the most specific and always wins.
+        var methodAttr = controllerActionDescriptor.MethodInfo
             .GetCustomAttributes(typeof(SwaggerGroupAttribute), false)
             .Cast<SwaggerGroupAttribute>()
             .FirstOrDefault();
 
-        if (groupAttr == null)
+        if (methodAttr != null)
+            return methodAttr.GroupNames.Contains(target);
+
+        // Write verbs can be narrowed at the class level, which is the only way to reach the
+        // CRUD actions inherited from CrudControllerBase without overriding each one.
+        if (WriteHttpMethods.Contains(apiDesc.HttpMethod?.ToUpperInvariant()))
         {
-            groupAttr = controllerActionDescriptor.ControllerTypeInfo
-                .GetCustomAttributes(typeof(SwaggerGroupAttribute), false)
-                .Cast<SwaggerGroupAttribute>()
+            var writeAttr = controllerActionDescriptor.ControllerTypeInfo
+                .GetCustomAttributes(typeof(SwaggerWriteGroupAttribute), false)
+                .Cast<SwaggerWriteGroupAttribute>()
                 .FirstOrDefault();
+
+            if (writeAttr != null)
+                return writeAttr.GroupNames.Contains(target);
         }
 
-        if (groupAttr == null) return true;
+        var classAttr = controllerActionDescriptor.ControllerTypeInfo
+            .GetCustomAttributes(typeof(SwaggerGroupAttribute), false)
+            .Cast<SwaggerGroupAttribute>()
+            .FirstOrDefault();
 
-        return groupAttr.GroupNames.Contains(targetGroup.ToLower());
+        // No attribute anywhere means "include in every document".
+        return classAttr == null || classAttr.GroupNames.Contains(target);
     }
 
     public static IServiceCollection AddServices(this IServiceCollection services)
@@ -307,6 +354,7 @@ public static class AppServicesExtensions
         services.AddProblemDetails();
 
         TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
+        TypeAdapterConfig.GlobalSettings.Default.MaxDepth(2);
         services.AddMapster();
 
         services.Configure<WhatsAppOptions>(ConfigProvider.config.GetSection("WhatsApp"));
@@ -334,14 +382,20 @@ public static class AppServicesExtensions
 
         services.Configure<QiCardOptions>(ConfigProvider.config.GetSection("QiCard"));
         services.Configure<ZainCashOptions>(ConfigProvider.config.GetSection("ZainCash"));
+        services.Configure<TabadulOptions>(ConfigProvider.config.GetSection("Tabadul"));
         services.AddHttpClient<QiCardGateway>();
         services.AddHttpClient<ZainCashGateway>();
+        services.AddHttpClient<TabadulGateway>();
         services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<QiCardGateway>());
         services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<ZainCashGateway>());
+        services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<TabadulGateway>());
         services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
         services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
 
-        services.AddHostedService<ProductStatusSyncService>();
+        // The e2e suite uses a disposable database and must never contact upstream
+        // catalog providers while it is running.
+        if (!ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs"))
+            services.AddHostedService<ProductStatusSyncService>();
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();

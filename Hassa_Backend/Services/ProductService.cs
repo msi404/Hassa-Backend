@@ -19,12 +19,6 @@ public sealed class ProductService(
     : ServiceBase<Product, ProductDTO, ProductCreateDTO, ProductUpdateDTO, ProductFilterDTO>(
         unitOfWork, createValidator, updateValidator), IProductService
 {
-    protected override IQueryable<Product> Query(bool trackChanges)
-        => Repository.FindAll(trackChanges)
-            .Include(p => p.Brand)
-            .Include(p => p.Platform)
-            .Include(p => p.CardsRegion);
-
     protected override IQueryable<Product> ApplyFilter(IQueryable<Product> query, ProductFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);

@@ -68,5 +68,5 @@ Mirrors by domain area: `Core` (Order, OrderItem, Payment, PaymentTransaction), 
 
 ### Config & secrets
 
-- `appsettings.json` currently holds live-looking secrets (DB password, JWT signing key, WhatsApp/SMS/Cards API tokens) committed directly and is tracked in git, alongside `appsettings.Local.json` (loaded optionally on top in `Program.cs` for local overrides) and `appsettings.Development.json`. Don't add new secrets here — flag it if asked to touch this file, and prefer not to print/log its contents.
+- `appsettings.json` is the single config file — there is no `appsettings.Development.json` or `appsettings.Local.json`, and `Program.cs` adds no extra JSON sources, so every environment reads the same values. It holds live-looking secrets (DB password, JWT signing key, WhatsApp/SMS/Cards/QiCard API tokens) committed directly and tracked in git. Don't add new secrets here — flag it if asked to touch this file, and prefer not to print/log its contents.
 - `ConfigProvider.config` (`Helpers/ConfigProvider.cs`) is a static accessor to `IConfiguration`, used in places (extension methods) that run before DI is fully built.

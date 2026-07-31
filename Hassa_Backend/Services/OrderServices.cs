@@ -18,10 +18,6 @@ public sealed class OrderService(
     : ServiceBase<Order, OrderDTO, OrderCreateDTO, OrderUpdateDTO, OrderFilterDTO>(
         unitOfWork, createValidator, updateValidator), IOrderService
 {
-    protected override IQueryable<Order> Query(bool trackChanges)
-        => Repository.FindAll(trackChanges)
-            .Include(o => o.OrderItems);
-
     protected override IQueryable<Order> ApplyFilter(IQueryable<Order> query, OrderFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);

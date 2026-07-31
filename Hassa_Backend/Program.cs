@@ -6,8 +6,6 @@ using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
-
 ConfigProvider.config = builder.Configuration;
 
 builder.Services.AddControllersWithViews()
@@ -49,6 +47,15 @@ await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
 app.UseAuth();
 await app.UseSeeder();
 await app.UseDomainSeeder();
+await app.UseSeedRolePermissions(Roles.SuperAdmin);
+
+// Small, deterministic fixture set used only by the isolated Playwright suite.
+if (app.Environment.IsEnvironment("Testing"))
+    await app.UseE2eDataSeeder();
+
+// Demo catalog, customers, orders and payments - local development only.
+if (app.Environment.IsDevelopment())
+    await app.UseDemoDataSeeder();
 
 app.UseCustomScalar();
 
