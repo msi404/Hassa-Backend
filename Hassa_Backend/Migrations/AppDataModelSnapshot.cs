@@ -1065,6 +1065,9 @@ namespace Hassa_Backend.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("Gender")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsOTPActivated")
                         .HasColumnType("boolean");
 
