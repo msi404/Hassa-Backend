@@ -11,7 +11,13 @@ namespace Hassa_Backend.Models.Entities.UserManagment
         public string? FcmToken { get; set; }
         public bool IsOTPActivated { get; set; } = false;
 
+        public Gender Gender {  get; set; }
 
         public ICollection<ClientAddress> Address { get; set; } = new List<ClientAddress>();
+    }
+
+    public enum Gender
+    {
+        Male, Female
     }
 }

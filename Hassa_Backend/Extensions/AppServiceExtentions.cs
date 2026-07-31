@@ -371,6 +371,8 @@ public static class AppServicesExtensions
 
         services.AddScoped<IFileStorageService, FileStorageService>();
 
+        services.AddScoped<ICustomerAuthServices, CustomerAuthService>();
+
         return services;
     }
 
