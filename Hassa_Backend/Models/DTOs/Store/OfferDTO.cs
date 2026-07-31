@@ -72,6 +72,8 @@ namespace Hassa_Backend.Models.DTOs.Store
         public DateTime EndDate { get; set; }
 
         public int ItemCount { get; set; }
+
+        public List<OfferItemResponse> Items { get; set; } = new();
     }
 
     public class OfferFilterDTO : BaseFilter

@@ -363,7 +363,10 @@ public static class AppServicesExtensions
         services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
         services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
 
-        services.AddHostedService<ProductStatusSyncService>();
+        // The e2e suite uses a disposable database and must never contact upstream
+        // catalog providers while it is running.
+        if (!ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs"))
+            services.AddHostedService<ProductStatusSyncService>();
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();

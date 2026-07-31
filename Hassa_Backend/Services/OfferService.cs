@@ -68,8 +68,20 @@ public sealed class OfferService(
         var projected = query.Select(o => new OfferProjection
         {
             Offer = o,
-            OriginalPrice = o.Items.Sum(i => (decimal?)i.Product.Price) ?? 0m,
-            ItemCount = o.Items.Count()
+            OriginalPrice = o.Items.Where(i => i.Product != null).Sum(i => (decimal?)i.Product.Price) ?? 0m,
+            ItemCount = o.Items.Count(i => i.Product != null),
+            Items = o.Items
+                .Where(i => i.Product != null)
+                .OrderBy(i => i.DisplayOrder)
+                .Select(i => new OfferItemResponse
+                {
+                    ProductId = i.ProductId,
+                    ProductName = i.Product.Title,
+                    ProductImage = i.Product.ImagePath,
+                    Price = i.Product.Price,
+                    DisplayOrder = i.DisplayOrder
+                })
+                .ToList()
         });
 
         projected = ApplySort(projected, filter.SortBy, filter.SortDir);
@@ -91,7 +103,8 @@ public sealed class OfferService(
                     FinalPrice = CalculateFinalPrice(p.OriginalPrice, discount),
                     StartDate = p.Offer.StartDate,
                     EndDate = p.Offer.EndDate,
-                    ItemCount = p.ItemCount
+                    ItemCount = p.ItemCount,
+                    Items = p.Items
                 };
             })
             .ToList();
@@ -304,5 +317,6 @@ public sealed class OfferService(
         public Offer Offer { get; set; } = default!;
         public decimal OriginalPrice { get; set; }
         public int ItemCount { get; set; }
+        public List<OfferItemResponse> Items { get; set; } = new();
     }
 }
