@@ -31,51 +31,61 @@ public sealed class ZainCashGateway : IPaymentGateway
 
     public async Task<InitiatePaymentResult> InitiateAsync(InitiatePaymentRequest request, CancellationToken cancellationToken = default)
     {
-        var token = CreateToken(new Dictionary<string, object>
+        if (GetConfigurationError() is { } configurationError)
+            return FailedInitiation(configurationError);
+
+        try
         {
-            ["amount"] = (long)decimal.Round(request.Amount),
-            ["serviceType"] = _options.ServiceType,
-            ["msisdn"] = _options.Msisdn,
-            ["orderId"] = request.OrderReference,
-            ["redirectUrl"] = request.ReturnUrl
-        });
+            var returnUrl = string.IsNullOrWhiteSpace(request.ReturnUrl)
+                ? _options.ReturnUrl
+                : request.ReturnUrl;
+            var token = CreateToken(new Dictionary<string, object>
+            {
+                ["amount"] = (long)decimal.Round(request.Amount),
+                ["serviceType"] = _options.ServiceType,
+                ["msisdn"] = _options.Msisdn,
+                ["orderId"] = request.OrderReference,
+                ["redirectUrl"] = returnUrl
+            });
 
-        var form = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["token"] = token,
-            ["merchantId"] = _options.MerchantId,
-            ["lang"] = _options.Lang
-        });
+            using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["token"] = token,
+                ["merchantId"] = _options.MerchantId,
+                ["lang"] = _options.Lang
+            });
 
-        var response = await _httpClient.PostAsync("transaction/init", form, cancellationToken);
-        var content = await response.Content.ReadAsStringAsync(cancellationToken);
+            var response = await _httpClient.PostAsync("transaction/init", form, cancellationToken);
+            var content = await response.Content.ReadAsStringAsync(cancellationToken);
 
-        if (!response.IsSuccessStatusCode)
-        {
-            _logger.LogError("ZainCash init error: {Error}", content);
-            throw new HttpRequestException($"ZainCash returned {(int)response.StatusCode}: {content}");
-        }
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogError("ZainCash init error: {StatusCode} {Error}", (int)response.StatusCode, content);
+                return FailedInitiation("ZainCash is temporarily unavailable. Please try again later.", content);
+            }
 
-        var init = JsonSerializer.Deserialize<ZainCashInitResponse>(content);
+            var init = JsonSerializer.Deserialize<ZainCashInitResponse>(content);
 
-        if (init?.Id is null)
-        {
-            var message = init?.Err?.Msg ?? "ZainCash did not return a transaction id.";
-            _logger.LogError("ZainCash init failed: {Error}", content);
+            if (init?.Id is null)
+            {
+                var message = init?.Err?.Msg ?? "ZainCash did not return a transaction id.";
+                _logger.LogError("ZainCash init failed: {Error}", content);
+                return FailedInitiation(message, content);
+            }
+
             return new InitiatePaymentResult
             {
-                Status = PaymentStatus.Failed,
+                ProviderReference = init.Id,
+                RedirectUrl = new Uri(_httpClient.BaseAddress!, $"transaction/pay?id={init.Id}").ToString(),
+                Status = PaymentStatus.Pending,
                 RawResponse = content
             };
         }
-
-        return new InitiatePaymentResult
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
         {
-            ProviderReference = init.Id,
-            RedirectUrl = new Uri(_httpClient.BaseAddress!, $"transaction/pay?id={init.Id}").ToString(),
-            Status = PaymentStatus.Pending,
-            RawResponse = content
-        };
+            _logger.LogError(ex, "ZainCash payment initiation failed.");
+            return FailedInitiation("ZainCash is temporarily unavailable. Please try again later.");
+        }
     }
 
     public async Task<PaymentVerificationResult> VerifyAsync(string providerReference, CancellationToken cancellationToken = default)
@@ -172,6 +182,26 @@ public sealed class ZainCashGateway : IPaymentGateway
         var token = handler.CreateToken(descriptor);
         return handler.WriteToken(token);
     }
+
+    private string? GetConfigurationError()
+    {
+        if (string.IsNullOrWhiteSpace(_options.MerchantId)
+            || string.IsNullOrWhiteSpace(_options.Msisdn)
+            || string.IsNullOrWhiteSpace(_options.ReturnUrl)
+            || Encoding.UTF8.GetByteCount(_options.Secret) < 32)
+        {
+            return "ZainCash is not configured. Please contact support or choose another payment method.";
+        }
+
+        return null;
+    }
+
+    private static InitiatePaymentResult FailedInitiation(string error, string rawResponse = "") => new()
+    {
+        Status = PaymentStatus.Failed,
+        RawResponse = rawResponse,
+        Error = error
+    };
 
     private static string? ReadJsonProperty(string json, string property)
     {

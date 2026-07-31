@@ -8,4 +8,5 @@ public class ZainCashOptions
     public string Msisdn { get; set; } = "";
     public string Lang { get; set; } = "en";
     public string ServiceType { get; set; } = "Hassa Store";
+    public string ReturnUrl { get; set; } = "";
 }

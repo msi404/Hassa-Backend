@@ -34,6 +34,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using System.Security.Claims;
 using System.Text;
 using Hassa_Backend.Services.Interfaces;
 
@@ -107,6 +108,34 @@ public static class AppServicesExtensions
                 ValidIssuer = "store.hassa.net",
                 ValidateAudience = false,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSignInKey))
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = async context =>
+                {
+                    var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                    if (!Guid.TryParse(userId, out var parsedUserId))
+                    {
+                        context.Fail("The access token does not contain a valid user identifier.");
+                        return;
+                    }
+
+                    var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<User>>();
+                    if (await userManager.FindByIdAsync(parsedUserId.ToString()) is null)
+                        context.Fail("The user for this access token no longer exists.");
+                },
+                OnChallenge = context =>
+                {
+                    // A JWT can remain cryptographically valid after its account has
+                    // been deleted or the application switches databases. Return a
+                    // controlled 401 rather than allowing a later FK failure to leak
+                    // out as a 500 while creating user-owned records.
+                    context.HandleResponse();
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return context.Response.WriteAsJsonAsync(
+                        BaseResponse<object>.Fail("Your session is no longer valid. Please sign in again.", StatusCodes.Status401Unauthorized),
+                        context.HttpContext.RequestAborted);
+                }
             };
         });
 
@@ -363,7 +392,10 @@ public static class AppServicesExtensions
         services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
         services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
 
-        services.AddHostedService<ProductStatusSyncService>();
+        // The e2e suite uses a disposable database and must never contact upstream
+        // catalog providers while it is running.
+        if (!ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs"))
+            services.AddHostedService<ProductStatusSyncService>();
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();

@@ -18,5 +18,5 @@ public class TabadulOptions
     /// units make up one IQD is configured gateway-side, so it is set here rather
     /// than hard-coded: 1 sends whole dinars, 1000 sends fils. Confirm with Tabadul
     /// before taking real payments - getting this wrong mis-charges every order.
-    public int AmountMultiplier { get; set; } = 1;
+    public int AmountMultiplier { get; set; } = 1000;
 }
