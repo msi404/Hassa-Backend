@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Hassa_Backend.Controllers;
 
 [SwaggerGroup("app", "dashboard")]
+[SwaggerWriteGroup("dashboard")]
 public sealed class PlatformsController(IServiceManger services)
     : CrudControllerBase<PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>(services.PlatformService)
 {

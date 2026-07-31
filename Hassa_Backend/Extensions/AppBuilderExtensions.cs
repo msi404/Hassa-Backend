@@ -3,7 +3,11 @@ using Google.Apis.Auth.OAuth2;
 using Hassa_Backend.Data;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.Entities.UserManagment;
+using Hassa_Backend.Services.Auth;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
 namespace Hassa_Backend.Extensions
@@ -33,6 +37,63 @@ namespace Hassa_Backend.Extensions
 
             var seeder = new DomainSeeder(context);
             await seeder.SeedAsync();
+
+            return app;
+        }
+
+        /// Fills every domain table with demo rows. Development only - it creates
+        /// fake users, orders and payments.
+        public static async Task<WebApplication> UseDemoDataSeeder(this WebApplication app)
+        {
+            using var scope = app.Services.CreateScope();
+
+            var context = scope.ServiceProvider.GetRequiredService<AppData>();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+
+            var seeder = new DemoDataSeeder(context, userManager);
+            await seeder.SeedAsync();
+
+            return app;
+        }
+
+        /// <summary>
+        /// Seeds only the stable fixture data needed by the API end-to-end tests.
+        /// This is deliberately limited to the Testing environment (see Program.cs).
+        /// </summary>
+        public static async Task<WebApplication> UseE2eDataSeeder(this WebApplication app)
+        {
+            using var scope = app.Services.CreateScope();
+
+            var context = scope.ServiceProvider.GetRequiredService<AppData>();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+            var seeder = new E2eDataSeeder(context, userManager);
+            await seeder.SeedAsync();
+
+            return app;
+        }
+
+        /// Grants every discovered controller/action permission to the given role -
+        /// the same work the RolePermission/AllPermsToAdmin endpoint does, run at startup.
+        /// Skipped once permissions exist so repeat startups stay cheap.
+        public static async Task<WebApplication> UseSeedRolePermissions(this WebApplication app, string roleName)
+        {
+            using var scope = app.Services.CreateScope();
+
+            var context = scope.ServiceProvider.GetRequiredService<AppData>();
+            if (await context.Permissions.AnyAsync())
+                return app;
+
+            var actionProvider = scope.ServiceProvider.GetRequiredService<IActionDescriptorCollectionProvider>();
+            var rolePermissionService = scope.ServiceProvider.GetRequiredService<IRolePermissionService>();
+
+            var actions = actionProvider.ActionDescriptors.Items
+                .OfType<ControllerActionDescriptor>()
+                .Select(a => new { a.ControllerName, a.ActionName })
+                .Distinct()
+                .ToList();
+
+            foreach (var action in actions)
+                await rolePermissionService.AssignPermissionToRoleAsync(roleName, action.ControllerName, action.ActionName);
 
             return app;
         }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Enums;
@@ -28,6 +29,8 @@ public sealed class PaymentGatewayService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException($"Order '{orderId}' was not found.");
 
+        EnsureCurrentUserOwns(order.UserId);
+
         var gateway = gatewayFactory.Resolve(provider);
 
         var request = new InitiatePaymentRequest
@@ -50,9 +53,11 @@ public sealed class PaymentGatewayService(
             Amount = order.TotalAmount,
             Currency = "IQD",
             ProviderReference = result.ProviderReference,
+            PaymentId = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
             PaymentStatus = result.Status,
-            GatewayResponse = result.RawResponse
+            GatewayResponse = result.RawResponse,
+            ErrorMessage = result.Error ?? string.Empty
         };
 
         var transaction = new PaymentTransaction
@@ -63,11 +68,14 @@ public sealed class PaymentGatewayService(
             Provider = provider.ToString(),
             TransactionId = string.IsNullOrWhiteSpace(result.ProviderReference) ? payment.Id.ToString() : result.ProviderReference,
             ProviderReference = result.ProviderReference,
-            Status = PaymentTransactionStatus.Initiated,
+            Status = result.Status == PaymentStatus.Failed
+                ? PaymentTransactionStatus.Failed
+                : PaymentTransactionStatus.Initiated,
             Amount = order.TotalAmount,
             Currency = "IQD",
             RequestPayload = JsonSerializer.Serialize(request),
-            ResponsePayload = result.RawResponse
+            ResponsePayload = result.RawResponse,
+            FailureReason = result.Error
         };
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
@@ -75,6 +83,7 @@ public sealed class PaymentGatewayService(
             unitOfWork.Payment.Create(payment);
             unitOfWork.PaymentTransaction.Create(transaction);
             order.PaymentId = payment.Id;
+            order.PaymentStatus = result.Status;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
             return Task.CompletedTask;
@@ -85,7 +94,8 @@ public sealed class PaymentGatewayService(
             PaymentId = payment.Id,
             ProviderReference = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
-            Status = result.Status
+            Status = result.Status,
+            Error = result.Error
         };
     }
 
@@ -95,6 +105,13 @@ public sealed class PaymentGatewayService(
             .FindByCondition(p => p.Id == paymentId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException($"Payment '{paymentId}' was not found.");
+
+        var order = await unitOfWork.Order
+            .FindByCondition(o => o.Id == payment.OrderId, trackChanges: false)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException($"Order '{payment.OrderId}' was not found.");
+
+        EnsureCurrentUserOwns(order.UserId);
 
         var gateway = gatewayFactory.Resolve(payment.Provider);
         var result = await gateway.VerifyAsync(payment.ProviderReference, cancellationToken);
@@ -126,8 +143,14 @@ public sealed class PaymentGatewayService(
 
     private async Task ApplyResultAsync(Payment payment, PaymentVerificationResult result, CancellationToken cancellationToken)
     {
+        // Gateway callbacks and customer retries can deliver the same state more
+        // than once. The payment row already represents that state, so recording
+        // another transaction would make the ledger misleading.
+        if (payment.PaymentStatus == result.Status)
+            return;
+
         var order = await unitOfWork.Order
-            .FindByCondition(o => o.PaymentId == payment.Id, trackChanges: true)
+            .FindByCondition(o => o.Id == payment.OrderId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken);
 
         var transaction = new PaymentTransaction
@@ -152,12 +175,18 @@ public sealed class PaymentGatewayService(
             payment.PaymentStatus = result.Status;
             payment.GatewayResponse = result.RawResponse;
             payment.ErrorMessage = result.Error ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(result.ProviderReference))
+            {
+                payment.ProviderReference = result.ProviderReference;
+                payment.PaymentId = result.ProviderReference;
+            }
             payment.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Payment.Update(payment);
             unitOfWork.PaymentTransaction.Create(transaction);
 
             if (order is not null)
             {
+                order.PaymentStatus = result.Status;
                 order.Status = result.Status switch
                 {
                     PaymentStatus.Paid => OrderStatus.Confirmed,
@@ -180,4 +209,13 @@ public sealed class PaymentGatewayService(
         PaymentStatus.Refunded => PaymentTransactionStatus.Refunded,
         _ => PaymentTransactionStatus.Pending
     };
+
+    private static void EnsureCurrentUserOwns(Guid orderUserId)
+    {
+        var currentUserId = CurrentUser.GetUserId()
+            ?? throw new UnauthorizedAccessException("Unable to resolve the current user.");
+
+        if (orderUserId != currentUserId)
+            throw new UnauthorizedAccessException("This payment does not belong to the current user.");
+    }
 }

@@ -7,7 +7,6 @@ using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Services.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services;
 
@@ -18,11 +17,6 @@ public sealed class PlatformService(
     : ServiceBase<Platform, PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>(
         unitOfWork, createValidator, updateValidator), IPlatformService
 {
-    protected override IQueryable<Platform> Query(bool trackChanges)
-        => Repository.FindAll(trackChanges)
-            .Include(p => p.Products)
-            .Include(p => p.PlatformParant);
-
     protected override IQueryable<Platform> ApplyFilter(IQueryable<Platform> query, PlatformFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);

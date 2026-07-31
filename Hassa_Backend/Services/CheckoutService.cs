@@ -42,6 +42,11 @@ public sealed class CheckoutService(
 
         var payment = await paymentGatewayService.InitiatePaymentAsync(order.Id, request.Provider, cancellationToken);
 
+        // Keep the order as a draft when the gateway declines registration so the
+        // customer can correct the issue and retry checkout without a new cart.
+        if (payment.Status == PaymentStatus.Failed)
+            throw new InvalidOperationException(payment.Error ?? "The payment provider could not initiate the payment.");
+
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             order.Status = OrderStatus.Pending;
