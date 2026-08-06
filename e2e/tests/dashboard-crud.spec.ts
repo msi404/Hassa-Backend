@@ -111,12 +111,55 @@ test.describe('Dashboard CRUD API coverage', () => {
   test('promotions support anonymous dashboard CRUD with filtering', async () => {
     const api = await request.newContext({ baseURL });
     const promoCode = `E2E-${runId}`.toUpperCase();
+    const products = await api.get('/api/Products?search=E2E%20Test%20Product');
+    const product = (await body<Paged<Product>>(products)).data.items.find((item) => item.titleEn === 'E2E Test Product');
+    expect(product).toBeDefined();
+    const startAt = new Date(Date.now() - 60_000).toISOString();
+    const endAt = new Date(Date.now() + 86_400_000).toISOString();
 
-    const created = await api.post('/api/Promotions', { data: { promoCode, discountType: 0, discountAmount: 50 } });
+    const created = await api.post('/api/Promotions', {
+      data: {
+        promoCode,
+        discountType: 0,
+        discountAmount: 50,
+        startAt,
+        endAt,
+        active: true,
+        totalUsagePerUser: 2,
+        totalUsage: 10,
+        context: { context: 0, contextIds: [product!.id], phoneNumbers: ['+964 700 000 0000'] }
+      }
+    });
     expect(created.status()).toBe(201);
-    const createdPromotion = await body<Resource & { promoCode: string; discountAmount: number }>(created);
-    expect(createdPromotion.data).toMatchObject({ promoCode, discountAmount: 50 });
+    const createdPromotion = await body<Resource & {
+      promoCode: string;
+      discountAmount: number;
+      active: boolean;
+      totalUsagePerUser: number;
+      totalUsage: number;
+      context: { id: string; promotionId: string; context: number; contextIds: string[]; phoneNumbers: string[] };
+    }>(created);
+    expect(createdPromotion.data).toMatchObject({
+      promoCode,
+      discountAmount: 50,
+      active: true,
+      totalUsagePerUser: 2,
+      totalUsage: 10,
+      context: { promotionId: expect.any(String), context: 0, contextIds: [product!.id], phoneNumbers: ['7000000000'] }
+    });
     const id = createdPromotion.data.id;
+    const contextId = createdPromotion.data.context.id;
+
+    const contexts = await api.get(`/api/Contexts?promotionId=${id}&contextId=${product!.id}`);
+    expect(contexts.status()).toBe(200);
+    expect((await body<Paged<{ id: string; promotionId: string }>>(contexts)).data.items).toEqual([
+      expect.objectContaining({ id: contextId, promotionId: id })
+    ]);
+
+    const contextByPromotion = await api.get(`/api/Contexts/by-promotion/${id}`);
+    expect(contextByPromotion.status()).toBe(200);
+    expect((await body<{ id: string; promotionId: string }>(contextByPromotion)).data)
+      .toMatchObject({ id: contextId, promotionId: id });
 
     const listed = await api.get(`/api/Promotions?promoCode=${encodeURIComponent(promoCode)}`);
     expect(listed.status()).toBe(200);
@@ -126,7 +169,17 @@ test.describe('Dashboard CRUD API coverage', () => {
 
     const updatedCode = `${promoCode}-UPDATED`;
     const updated = await api.put(`/api/Promotions/${id}`, {
-      data: { promoCode: updatedCode, discountType: 1, discountAmount: 15 }
+      data: {
+        promoCode: updatedCode,
+        discountType: 1,
+        discountAmount: 15,
+        startAt,
+        endAt,
+        active: true,
+        totalUsagePerUser: 1,
+        totalUsage: 5,
+        context: { context: 0, contextIds: [product!.id], phoneNumbers: [] }
+      }
     });
     expect(updated.status()).toBe(200);
     expect((await body<{ promoCode: string; discountType: number; discountAmount: number }>(updated)).data)

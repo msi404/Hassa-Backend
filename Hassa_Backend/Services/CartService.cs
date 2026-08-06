@@ -47,9 +47,11 @@ public sealed class CartService(IUnitOfWork unitOfWork) : ICartService
             }
             else
             {
-                cart.AddOrIncrementItem(product, dto.Quantity);
+                var itemIsNew = cart.OrderItems.All(i => i.ProductId != product.Id);
+                var item = cart.AddOrIncrementItem(product, dto.Quantity);
+                if (itemIsNew)
+                    unitOfWork.OrderItem.Create(item);
                 cart.UpdatedAt = DateTime.UtcNow;
-                unitOfWork.Order.Update(cart);
             }
 
             return Task.CompletedTask;
@@ -66,7 +68,6 @@ public sealed class CartService(IUnitOfWork unitOfWork) : ICartService
         {
             cart.SetItemQuantity(orderItemId, quantity);
             cart.UpdatedAt = DateTime.UtcNow;
-            unitOfWork.Order.Update(cart);
             return Task.CompletedTask;
         }, cancellationToken);
 
@@ -81,7 +82,6 @@ public sealed class CartService(IUnitOfWork unitOfWork) : ICartService
         {
             cart.RemoveItem(orderItemId);
             cart.UpdatedAt = DateTime.UtcNow;
-            unitOfWork.Order.Update(cart);
             return Task.CompletedTask;
         }, cancellationToken);
 
@@ -97,7 +97,6 @@ public sealed class CartService(IUnitOfWork unitOfWork) : ICartService
             foreach (var item in cart.OrderItems.ToList())
                 cart.RemoveItem(item.Id);
             cart.UpdatedAt = DateTime.UtcNow;
-            unitOfWork.Order.Update(cart);
             return Task.CompletedTask;
         }, cancellationToken);
 

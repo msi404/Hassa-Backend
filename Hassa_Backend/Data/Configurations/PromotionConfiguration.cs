@@ -13,6 +13,8 @@ public sealed class PromotionConfiguration : IEntityTypeConfiguration<Promotion>
 
         builder.Property(p => p.PromoCode).HasMaxLength(64).IsRequired();
         builder.Property(p => p.DiscountAmount).HasPrecision(18, 2);
+        builder.Property(p => p.StartAt).HasColumnType("timestamp with time zone");
+        builder.Property(p => p.EndAt).HasColumnType("timestamp with time zone");
 
         builder.HasIndex(p => p.PromoCode).IsUnique();
     }

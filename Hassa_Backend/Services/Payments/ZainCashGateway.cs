@@ -34,6 +34,7 @@ public sealed class ZainCashGateway : IPaymentGateway
         if (GetConfigurationError() is { } configurationError)
             return FailedInitiation(configurationError);
 
+        int? providerStatusCode = null;
         try
         {
             var returnUrl = string.IsNullOrWhiteSpace(request.ReturnUrl)
@@ -56,12 +57,16 @@ public sealed class ZainCashGateway : IPaymentGateway
             });
 
             var response = await _httpClient.PostAsync("transaction/init", form, cancellationToken);
+            providerStatusCode = (int)response.StatusCode;
             var content = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogError("ZainCash init error: {StatusCode} {Error}", (int)response.StatusCode, content);
-                return FailedInitiation("ZainCash is temporarily unavailable. Please try again later.", content);
+                return FailedInitiation(
+                    $"ZainCash returned HTTP {providerStatusCode}.",
+                    content,
+                    providerStatusCode);
             }
 
             var init = JsonSerializer.Deserialize<ZainCashInitResponse>(content);
@@ -70,7 +75,7 @@ public sealed class ZainCashGateway : IPaymentGateway
             {
                 var message = init?.Err?.Msg ?? "ZainCash did not return a transaction id.";
                 _logger.LogError("ZainCash init failed: {Error}", content);
-                return FailedInitiation(message, content);
+                return FailedInitiation(message, content, providerStatusCode);
             }
 
             return new InitiatePaymentResult
@@ -78,13 +83,18 @@ public sealed class ZainCashGateway : IPaymentGateway
                 ProviderReference = init.Id,
                 RedirectUrl = new Uri(_httpClient.BaseAddress!, $"transaction/pay?id={init.Id}").ToString(),
                 Status = PaymentStatus.Pending,
-                RawResponse = content
+                RawResponse = content,
+                ProviderStatusCode = providerStatusCode
             };
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
         {
             _logger.LogError(ex, "ZainCash payment initiation failed.");
-            return FailedInitiation("ZainCash is temporarily unavailable. Please try again later.");
+            return FailedInitiation(
+                "ZainCash is temporarily unavailable. Please try again later.",
+                providerStatusCode: ex is HttpRequestException httpException && httpException.StatusCode.HasValue
+                    ? (int)httpException.StatusCode.Value
+                    : providerStatusCode);
         }
     }
 
@@ -185,22 +195,27 @@ public sealed class ZainCashGateway : IPaymentGateway
 
     private string? GetConfigurationError()
     {
-        if (string.IsNullOrWhiteSpace(_options.MerchantId)
-            || string.IsNullOrWhiteSpace(_options.Msisdn)
-            || string.IsNullOrWhiteSpace(_options.ReturnUrl)
-            || Encoding.UTF8.GetByteCount(_options.Secret) < 32)
-        {
-            return "ZainCash is not configured. Please contact support or choose another payment method.";
-        }
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(_options.MerchantId)) missing.Add("MerchantId");
+        if (string.IsNullOrWhiteSpace(_options.Msisdn)) missing.Add("Msisdn");
+        if (string.IsNullOrWhiteSpace(_options.ReturnUrl)) missing.Add("ReturnUrl");
+        if (Encoding.UTF8.GetByteCount(_options.Secret) < 32) missing.Add("Secret");
+
+        if (missing.Count > 0)
+            return $"ZainCash configuration is missing: {string.Join(", ", missing)}.";
 
         return null;
     }
 
-    private static InitiatePaymentResult FailedInitiation(string error, string rawResponse = "") => new()
+    private static InitiatePaymentResult FailedInitiation(
+        string error,
+        string rawResponse = "",
+        int? providerStatusCode = null) => new()
     {
         Status = PaymentStatus.Failed,
         RawResponse = rawResponse,
-        Error = error
+        Error = error,
+        ProviderStatusCode = providerStatusCode
     };
 
     private static string? ReadJsonProperty(string json, string property)

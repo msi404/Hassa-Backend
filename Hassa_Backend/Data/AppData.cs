@@ -72,6 +72,7 @@ namespace Hassa_Backend.Data
         public DbSet<Platform> Platforms { get; set; } = default!;
         public DbSet<CardsRegion> CardsRegions { get; set; } = default!;
         public DbSet<Promotion> Promotions { get; set; } = default!;
+        public DbSet<PromotionContext> PromotionContexts { get; set; } = default!;
         public DbSet<Product> Products { get; set; } = default!;
         public DbSet<Delivery> Deliveries { get; set; } = default!;
 

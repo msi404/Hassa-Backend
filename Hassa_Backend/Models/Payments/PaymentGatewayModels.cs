@@ -20,6 +20,12 @@ public sealed class InitiatePaymentResult
 
     /// Why the provider refused to start the payment. Null on success.
     public string? Error { get; set; }
+
+    /// The HTTP status returned by the provider. Null when the request never reached it.
+    public int? ProviderStatusCode { get; set; }
+
+    /// The provider's application-level error code, when its response contains one.
+    public string? ProviderErrorCode { get; set; }
 }
 
 public sealed class PaymentVerificationResult
@@ -46,6 +52,28 @@ public sealed class PaymentInitiationResponse
 
     /// Why the provider refused to start the payment. Null on success.
     public string? Error { get; set; }
+    public int? ProviderStatusCode { get; set; }
+    public string? ProviderErrorCode { get; set; }
+}
+
+public sealed class PaymentInitiationException : InvalidOperationException
+{
+    public PaymentInitiationException(
+        PaymentProvider provider,
+        string message,
+        int? providerStatusCode,
+        string? providerErrorCode)
+        : base(message)
+    {
+        Provider = provider;
+        ProviderStatusCode = providerStatusCode;
+        ProviderErrorCode = providerErrorCode;
+    }
+
+    public PaymentProvider Provider { get; }
+    public int? ProviderStatusCode { get; }
+    public string? ProviderErrorCode { get; }
+    public bool ReachedProvider => ProviderStatusCode.HasValue;
 }
 
 public sealed class InitiatePaymentDto

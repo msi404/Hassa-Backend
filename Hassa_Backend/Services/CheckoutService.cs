@@ -1,18 +1,23 @@
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Interfaces;
 using Hassa_Backend.Services.Payments;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 
 namespace Hassa_Backend.Services;
 
 public sealed class CheckoutService(
     IUnitOfWork unitOfWork,
-    IPaymentGatewayService paymentGatewayService) : ICheckoutService
+    IPaymentGatewayService paymentGatewayService,
+    IPromotionService promotionService,
+    UserManager<User> userManager) : ICheckoutService
 {
     public async Task<CheckoutResponse> CheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default)
     {
@@ -22,20 +27,37 @@ public sealed class CheckoutService(
         var order = await unitOfWork.Order
             .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: true)
             .Include(o => o.OrderItems)
+                .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The cart is empty.");
 
         if (order.OrderItems.Count == 0)
             throw new InvalidOperationException("The cart is empty.");
 
+        PromotionEvaluation? promotion = null;
+        if (request.PromotionId.HasValue || !string.IsNullOrWhiteSpace(request.PromoCode))
+        {
+            var user = await userManager.FindByIdAsync(userId.ToString())
+                ?? throw new InvalidOperationException("The current user was not found.");
+            promotion = await promotionService.EvaluateAsync(
+                request.PromotionId,
+                request.PromoCode,
+                userId,
+                user.PhoneNumber,
+                order.OrderItems.ToList(),
+                cancellationToken);
+        }
+
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             if (string.IsNullOrWhiteSpace(order.OrderNumber))
                 order.OrderNumber = Order.GenerateNumber();
             order.Comments = request.Comments ?? order.Comments;
-            order.PromotionId = request.PromotionId ?? order.PromotionId;
             order.UpdatedAt = DateTime.UtcNow;
-            order.RecalculateTotals();
+            if (promotion is null)
+                order.ClearPromotion();
+            else
+                order.ApplyPromotion(promotion.PromotionId, promotion.DiscountAmount);
             unitOfWork.Order.Update(order);
             return Task.CompletedTask;
         }, cancellationToken);
@@ -45,7 +67,11 @@ public sealed class CheckoutService(
         // Keep the order as a draft when the gateway declines registration so the
         // customer can correct the issue and retry checkout without a new cart.
         if (payment.Status == PaymentStatus.Failed)
-            throw new InvalidOperationException(payment.Error ?? "The payment provider could not initiate the payment.");
+            throw new PaymentInitiationException(
+                request.Provider,
+                payment.Error ?? "The payment provider could not initiate the payment.",
+                payment.ProviderStatusCode,
+                payment.ProviderErrorCode);
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
@@ -61,6 +87,49 @@ public sealed class CheckoutService(
             PaymentId = payment.PaymentId,
             RedirectUrl = payment.RedirectUrl,
             PaymentStatus = payment.Status
+        };
+    }
+
+    public async Task<PromotionPreviewResponse> PreviewPromotionAsync(
+        PromotionPreviewRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = CurrentUser.GetUserId()
+            ?? throw new InvalidOperationException("Unable to resolve the current user.");
+
+        var order = await unitOfWork.Order
+            .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: false)
+            .Include(o => o.OrderItems)
+                .ThenInclude(i => i.Product)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("The cart is empty.");
+
+        if (order.OrderItems.Count == 0)
+            throw new InvalidOperationException("The cart is empty.");
+
+        var user = await userManager.FindByIdAsync(userId.ToString())
+            ?? throw new InvalidOperationException("The current user was not found.");
+        var promotion = await promotionService.EvaluateAsync(
+            null,
+            request.PromoCode,
+            userId,
+            user.PhoneNumber,
+            order.OrderItems.ToList(),
+            cancellationToken);
+
+        var subtotal = order.OrderItems.Sum(i => i.Subtotal);
+        var existingDiscount = order.OrderItems.Sum(i => i.DiscountAmount);
+        var tax = order.OrderItems.Sum(i => i.TaxAmount);
+
+        return new PromotionPreviewResponse
+        {
+            PromotionId = promotion.PromotionId,
+            PromoCode = promotion.PromoCode,
+            Subtotal = subtotal,
+            ExistingDiscountAmount = existingDiscount,
+            PromotionDiscountAmount = promotion.DiscountAmount,
+            TaxAmount = tax,
+            TotalAmount = Math.Max(0, subtotal - existingDiscount - promotion.DiscountAmount + tax)
         };
     }
 }
