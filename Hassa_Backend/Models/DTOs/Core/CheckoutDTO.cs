@@ -5,6 +5,7 @@ namespace Hassa_Backend.Models.DTOs.Core
     public class CheckoutRequest
     {
         public PaymentProvider Provider { get; set; }
+        public Guid DeliveryAddressId { get; set; }
         public string? Comments { get; set; }
         public Guid? PromotionId { get; set; }
         public string? PromoCode { get; set; }

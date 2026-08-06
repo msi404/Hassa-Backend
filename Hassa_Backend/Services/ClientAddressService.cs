@@ -3,6 +3,8 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Services.Interfaces;
+using Mapster;
+using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services;
 
@@ -13,6 +15,15 @@ public sealed class ClientAddressService(
     : ServiceBase<ClientAddress, ClientAddressDTO, ClientAddressCreateDTO, ClientAddressUpdateDTO, ClientAddressFilterDTO>(
         unitOfWork, createValidator, updateValidator), IClientAddressService
 {
+    public async Task<IReadOnlyList<ClientAddressDTO>> GetForUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+        => await Repository
+            .FindByCondition(address => address.UserId == userId, trackChanges: false)
+            .OrderByDescending(address => address.CreatedAt)
+            .ProjectToType<ClientAddressDTO>()
+            .ToListAsync(cancellationToken);
+
     protected override IQueryable<ClientAddress> ApplyFilter(IQueryable<ClientAddress> query, ClientAddressFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);

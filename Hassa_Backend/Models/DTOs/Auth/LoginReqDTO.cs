@@ -2,6 +2,8 @@
 using System.ComponentModel.DataAnnotations;
 namespace Hassa_Backend.Models.DTOs.Auth
 {
+    using Hassa_Backend.Models.Enums;
+
     public class LoginReqDTO
     {
         public string? Username { get; set; }
@@ -21,6 +23,9 @@ namespace Hassa_Backend.Models.DTOs.Auth
         [Required(ErrorMessage = "Phone number is required.")]
         [RegularExpression(@"^(78|79|75|77)\d{8}$", ErrorMessage = "Phone number must start with 78, 79, 75, or 77 and be exactly 10 digits.")]
         public string PhoneNumber { get; set; } = string.Empty;
+
+        [EnumDataType(typeof(OtpDeliveryChannel))]
+        public OtpDeliveryChannel OtpChannel { get; set; }
     }
 
     public class CustomerRegistration

@@ -16,6 +16,7 @@ using Hassa_Backend.Models.Payments.Tabadul;
 using Hassa_Backend.Models.Payments.ZainCash;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
+using Hassa_Backend.Models.Boxy;
 using Hassa_Backend.Services.BackgroundJobs;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Deliveries;
@@ -343,7 +344,7 @@ public static class AppServicesExtensions
         services.AddScoped<IFulfillmentService, FulfillmentService>();
         services.AddScoped<IOfferService, OfferService>();
 
-        services.AddScoped<IDeliveryDispatchService, PendingDeliveryDispatchService>();
+        services.AddScoped<IDeliveryDispatchService, BoxyDeliveryDispatchService>();
 
         services.AddScoped<DynamicAuthActionFilter>();
 
@@ -361,6 +362,8 @@ public static class AppServicesExtensions
 
         services.Configure<SmsOptions>(ConfigProvider.config.GetSection("Sms"));
 
+        services.Configure<BoxyOptions>(ConfigProvider.config.GetSection("Boxy"));
+
         // Config section was renamed "Cards" -> "nojoom"; keep this in sync with appsettings.json.
         services.Configure<CardsOptions>(ConfigProvider.config.GetSection("nojoom"));
         services.Configure<LikeCardOptions>(ConfigProvider.config.GetSection("LikeCard"));
@@ -369,6 +372,14 @@ public static class AppServicesExtensions
         services.AddHttpClient<ISmsService, SmsService>();
 
         services.AddHttpClient<IWhatsAppService, WhatsAppService>();
+
+        services.AddHttpClient<IBoxyClient, BoxyClient>((serviceProvider, client) =>
+        {
+            var boxyOptions = serviceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<BoxyOptions>>().Value;
+            if (Uri.TryCreate(boxyOptions.BaseUrl, UriKind.Absolute, out var baseUri))
+                client.BaseAddress = baseUri;
+            client.Timeout = TimeSpan.FromSeconds(30);
+        }).RedactLoggedHeaders(["api-key", "api-secret"]);
 
         services.AddHttpClient<ICardsService, CardsService>()
             .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));

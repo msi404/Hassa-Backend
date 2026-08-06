@@ -17,7 +17,7 @@ namespace Hassa_Backend.Controllers
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] CustomerLoginRequest form)
         {
-            var result = await _services.Login(form.PhoneNumber);
+            var result = await _services.Login(form.PhoneNumber, form.OtpChannel);
             return StatusCode(result.StateCode, result);
         }
 
