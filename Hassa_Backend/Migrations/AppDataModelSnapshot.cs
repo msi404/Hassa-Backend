@@ -87,6 +87,9 @@ namespace Hassa_Backend.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("DeliveryAddressId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("DeliveryId")
                         .HasColumnType("uuid");
 
@@ -141,6 +144,8 @@ namespace Hassa_Backend.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DeliveryAddressId");
 
                     b.HasIndex("DeliveryId");
 
@@ -1011,6 +1016,11 @@ namespace Hassa_Backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1183,6 +1193,10 @@ namespace Hassa_Backend.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
+                    b.HasIndex("PhoneNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UserPhoneNumberIndex");
+
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
@@ -1291,6 +1305,11 @@ namespace Hassa_Backend.Migrations
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.Order", b =>
                 {
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.ClientAddress", "DeliveryAddress")
+                        .WithMany()
+                        .HasForeignKey("DeliveryAddressId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Hassa_Backend.Models.Entities.Core.Delivery", "Delivery")
                         .WithMany()
                         .HasForeignKey("DeliveryId")
@@ -1313,6 +1332,8 @@ namespace Hassa_Backend.Migrations
                         .IsRequired();
 
                     b.Navigation("Delivery");
+
+                    b.Navigation("DeliveryAddress");
 
                     b.Navigation("Payment");
 

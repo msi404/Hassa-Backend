@@ -26,6 +26,8 @@ public class Order : BaseEntity
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = new List<PaymentTransaction>();
 
     public string Comments { get; set; } = string.Empty;
+    public Guid? DeliveryAddressId { get; set; }
+    public ClientAddress? DeliveryAddress { get; set; }
     public Guid? PaymentId { get; set; }
     public Payment? Payment { get; set; }
 

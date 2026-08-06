@@ -34,6 +34,14 @@ public sealed class CheckoutService(
         if (order.OrderItems.Count == 0)
             throw new InvalidOperationException("The cart is empty.");
 
+        var deliveryAddressExists = await unitOfWork.ClientAddress
+            .FindByCondition(
+                address => address.Id == request.DeliveryAddressId && address.UserId == userId,
+                trackChanges: false)
+            .AnyAsync(cancellationToken);
+        if (!deliveryAddressExists)
+            throw new InvalidOperationException("The selected delivery address was not found.");
+
         PromotionEvaluation? promotion = null;
         if (request.PromotionId.HasValue || !string.IsNullOrWhiteSpace(request.PromoCode))
         {
@@ -53,6 +61,7 @@ public sealed class CheckoutService(
             if (string.IsNullOrWhiteSpace(order.OrderNumber))
                 order.OrderNumber = Order.GenerateNumber();
             order.Comments = request.Comments ?? order.Comments;
+            order.DeliveryAddressId = request.DeliveryAddressId;
             order.UpdatedAt = DateTime.UtcNow;
             if (promotion is null)
                 order.ClearPromotion();

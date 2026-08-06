@@ -1,5 +1,6 @@
 using Hassa_Backend.Models.DTOs.Auth;
 using Hassa_Backend.Models.DTOs.Auth.OTP;
+using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 
@@ -38,9 +39,11 @@ namespace Hassa_Backend.Controllers
         }
 
         [HttpPost("send-otp")]
-        public async Task<IActionResult> SendOTP([FromQuery] string phoneNumber)
+        public async Task<IActionResult> SendOTP(
+            [FromQuery] string phoneNumber,
+            [FromQuery] OtpDeliveryChannel otpChannel)
         {
-            var response = await _authServices.SendOTP(phoneNumber);
+            var response = await _authServices.SendOTP(phoneNumber, otpChannel);
             return StatusCode(response.StateCode, response);
         }
 

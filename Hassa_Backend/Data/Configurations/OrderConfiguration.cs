@@ -27,6 +27,11 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .HasForeignKey(o => o.UserId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(o => o.DeliveryAddress)
+            .WithMany()
+            .HasForeignKey(o => o.DeliveryAddressId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasMany(o => o.OrderItems)
             .WithOne(i => i.Order)
             .HasForeignKey(i => i.OrderId)

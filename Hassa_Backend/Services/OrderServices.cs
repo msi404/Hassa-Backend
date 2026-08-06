@@ -46,20 +46,19 @@ public sealed class OrderService(
             .FirstOrDefaultAsync();
         if (entity is null) return default;
 
-        var wasApproved = entity.Status == OrderStatus.Confirmed;
-
         dto.Adapt(entity);
         entity.Id = id;
         entity.UpdatedAt = DateTime.UtcNow;
 
-        var justApproved = !wasApproved && entity.Status == OrderStatus.Confirmed && entity.DeliveryId is null;
+        var shouldDispatch = entity.Status == OrderStatus.Confirmed && entity.DeliveryId is null;
 
         await UnitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            if (justApproved)
+            if (shouldDispatch)
             {
                 var delivery = await deliveryDispatchService.DispatchAsync(entity, ct);
                 entity.DeliveryId = delivery.Id;
+                entity.Delivery = delivery;
             }
 
             Repository.Update(entity);

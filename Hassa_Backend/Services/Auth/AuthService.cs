@@ -4,6 +4,7 @@ using Hassa_Backend.Models.DTOs.Auth;
 using Hassa_Backend.Models.DTOs.Auth.OTP;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Entities.UserManagment;
+using Hassa_Backend.Models.Enums;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +15,7 @@ namespace Hassa_Backend.Services.Auth
         Task<BaseResponse<LoginResDTO>> Login(LoginReqDTO form);
         Task<BaseResponse<string>> Register(RegisterDTO form);
         Task<BaseResponse<LoginResDTO>> VerifyOTP(OTPVerificationDTO form);
-        Task<BaseResponse<string>> SendOTP(string phoneNumber);
+        Task<BaseResponse<string>> SendOTP(string phoneNumber, OtpDeliveryChannel channel);
 
         Task<BaseResponse<string>> ForgetPassword(ForgetPasswordDTO dto);
         Task<BaseResponse<string>> VerifyForgetPassword(ForgetPasswordVerifyDTO dto);
@@ -81,7 +82,7 @@ namespace Hassa_Backend.Services.Auth
             if (createError is not null)
                 return BaseResponse<string>.Fail(createError, 400);
 
-            var otpResult = await _otp.GenerateAndSendOtpAsync(user.PhoneNumber);
+            var otpResult = await _otp.GenerateAndSendOtpAsync(user.PhoneNumber, form.OtpChannel);
             var message = otpResult.IsSuccess
                 ? $"Registration complete. {otpResult.Message}"
                 : "Registration complete, but we couldn't send a verification code. Please request a new one.";
@@ -115,7 +116,7 @@ namespace Hassa_Backend.Services.Auth
             return await IssueLoginResponseAsync(user, role, "Verification complete");
         }
 
-        public async Task<BaseResponse<string>> SendOTP(string phoneNumber)
+        public async Task<BaseResponse<string>> SendOTP(string phoneNumber, OtpDeliveryChannel channel)
         {
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == phoneNumber);
             if (user == null)
@@ -124,7 +125,7 @@ namespace Hassa_Backend.Services.Auth
             if (user.IsOTPActivated)
                 return BaseResponse<string>.Fail("OTP is already activated for this user", 400);
 
-            return await _otp.GenerateAndSendOtpAsync(phoneNumber);
+            return await _otp.GenerateAndSendOtpAsync(phoneNumber, channel);
         }
 
         public async Task<BaseResponse<string>> ForgetPassword(ForgetPasswordDTO dto)
@@ -133,7 +134,7 @@ namespace Hassa_Backend.Services.Auth
             if (user == null)
                 return BaseResponse<string>.Fail("User not found", 404);
 
-            return await _otp.GenerateAndSendOtpAsync(dto.PhoneNumber);
+            return await _otp.GenerateAndSendOtpAsync(dto.PhoneNumber, dto.OtpChannel);
         }
 
         public async Task<BaseResponse<string>> VerifyForgetPassword(ForgetPasswordVerifyDTO dto)
@@ -172,13 +173,16 @@ namespace Hassa_Backend.Services.Auth
             if (createError is not null)
                 return BaseResponse<Guid>.Fail(createError, 400);
 
-            await _otp.GenerateAndSendOtpAsync(user.PhoneNumber);
+            await _otp.GenerateAndSendOtpAsync(user.PhoneNumber, form.OtpChannel);
 
             return BaseResponse<Guid>.Success(user.Id, "Registration complete", 200);
         }
 
         private async Task<string?> TryCreateUserAsync(User user, string password, string role)
         {
+            if (await _userManager.Users.AnyAsync(existingUser => existingUser.PhoneNumber == user.PhoneNumber))
+                return "Phone number already exists.";
+
             try
             {
                 var result = await _userManager.CreateAsync(user, password);
