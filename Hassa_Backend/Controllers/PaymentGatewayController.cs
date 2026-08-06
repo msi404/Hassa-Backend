@@ -24,9 +24,13 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
             // A provider that refuses to start the payment returns no redirect URL; reporting that
             // as a success leaves the caller with an empty redirectUrl and no reason for it.
             var response = result.Status == PaymentStatus.Failed
-                ? BaseResponse<PaymentInitiationResponse>.Fail(
-                    result.Error ?? "The payment provider did not return a payment URL.",
-                    StatusCodes.Status502BadGateway)
+                ? new BaseResponse<PaymentInitiationResponse>
+                {
+                    StateCode = StatusCodes.Status502BadGateway,
+                    IsSuccess = false,
+                    Message = result.Error ?? "The payment provider did not return a payment URL.",
+                    Data = result
+                }
                 : BaseResponse<PaymentInitiationResponse>.Success(result, "Payment initiated.");
 
             return StatusCode(response.StateCode, response);

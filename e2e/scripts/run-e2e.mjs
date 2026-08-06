@@ -35,7 +35,8 @@ try {
   await run('dotnet', [
     'ef', 'database', 'update',
     '--project', 'Hassa_Backend/Hassa_Backend.csproj',
-    '--startup-project', 'Hassa_Backend/Hassa_Backend.csproj'
+    '--startup-project', 'Hassa_Backend/Hassa_Backend.csproj',
+    '--configuration', 'Release'
   ]);
   // Invoke the local CLI through Node instead of npx.cmd, whose spawning behavior
   // is unreliable from Node on Windows.

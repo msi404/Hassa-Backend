@@ -112,6 +112,10 @@ namespace Hassa_Backend.Migrations
                     b.Property<int>("PaymentStatus")
                         .HasColumnType("integer");
 
+                    b.Property<decimal>("PromotionDiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<Guid?>("PromotionId")
                         .HasColumnType("uuid");
 
@@ -790,6 +794,9 @@ namespace Hassa_Backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -803,6 +810,9 @@ namespace Hassa_Backend.Migrations
                     b.Property<int>("DiscountType")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime>("EndAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -810,6 +820,15 @@ namespace Hassa_Backend.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("StartAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("TotalUsage")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TotalUsagePerUser")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -820,6 +839,54 @@ namespace Hassa_Backend.Migrations
                         .IsUnique();
 
                     b.ToTable("Promotions", (string)null);
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.PromotionContext", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Context")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<Guid[]>("ContextIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.PrimitiveCollection<string[]>("PhoneNumbers")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid>("PromotionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContextIds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("ContextIds"), "gin");
+
+                    b.HasIndex("PhoneNumbers");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("PhoneNumbers"), "gin");
+
+                    b.HasIndex("PromotionId")
+                        .IsUnique();
+
+                    b.ToTable("PromotionContexts", (string)null);
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", b =>
@@ -1235,7 +1302,7 @@ namespace Hassa_Backend.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Hassa_Backend.Models.Entities.Store.Promotion", "Promotion")
-                        .WithMany()
+                        .WithMany("Orders")
                         .HasForeignKey("PromotionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
@@ -1359,6 +1426,17 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("CardsRegion");
 
                     b.Navigation("Platform");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.PromotionContext", b =>
+                {
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Promotion", "Promotion")
+                        .WithOne("Context")
+                        .HasForeignKey("Hassa_Backend.Models.Entities.Store.PromotionContext", "PromotionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Promotion");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.ClientAddress", b =>
@@ -1486,6 +1564,14 @@ namespace Hassa_Backend.Migrations
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>
                 {
                     b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Promotion", b =>
+                {
+                    b.Navigation("Context")
+                        .IsRequired();
+
+                    b.Navigation("Orders");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.ApplicationRole", b =>

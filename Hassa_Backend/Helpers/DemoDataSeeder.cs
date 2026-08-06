@@ -236,12 +236,29 @@ public class DemoDataSeeder
         if (await _context.Set<Promotion>().AnyAsync())
             return;
 
+        var now = DateTime.UtcNow;
         _context.AddRange(
-            new Promotion { PromoCode = "WELCOME10", DiscountType = DiscountType.Percentage, DiscountAmount = 10m },
-            new Promotion { PromoCode = "HASSA5000", DiscountType = DiscountType.Fixed, DiscountAmount = 5000m },
-            new Promotion { PromoCode = "EID2026", DiscountType = DiscountType.Percentage, DiscountAmount = 15m });
+            CreatePromotion("WELCOME10", DiscountType.Percentage, 10m),
+            CreatePromotion("HASSA5000", DiscountType.Fixed, 5000m),
+            CreatePromotion("EID2026", DiscountType.Percentage, 15m));
 
         await _context.SaveChangesAsync();
+
+        Promotion CreatePromotion(string code, DiscountType type, decimal amount) => new()
+        {
+            PromoCode = code,
+            DiscountType = type,
+            DiscountAmount = amount,
+            StartAt = now.AddDays(-1),
+            EndAt = now.AddYears(1),
+            Active = true,
+            Context = new PromotionContext
+            {
+                Context = PromotionContextType.Product,
+                ContextIds = [],
+                PhoneNumbers = []
+            }
+        };
     }
 
     private async Task SeedOffersAsync(List<Product> products)
