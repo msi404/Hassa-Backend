@@ -12,7 +12,9 @@ public interface IUnitOfWork
     IClientAddressRepository ClientAddress { get; }
 
     IBrandRepository Brand { get; }
+    IBannerRepository Banner { get; }
     IPlatformRepository Platform { get; }
+    IPlatformTypeRepository PlatformType { get; }
     ICardsRegionRepository CardsRegion { get; }
     IPromotionRepository Promotion { get; }
     IProductRepository Product { get; }

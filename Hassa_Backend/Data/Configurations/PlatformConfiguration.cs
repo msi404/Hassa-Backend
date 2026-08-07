@@ -27,5 +27,12 @@ public sealed class PlatformConfiguration : IEntityTypeConfiguration<Platform>
 
         builder.HasIndex(p => p.PlatformParantId);
         builder.HasIndex(p => p.PlatformApiId);
+
+        builder.HasOne(p => p.PlatformType)
+            .WithMany(type => type.Platforms)
+            .HasForeignKey(p => p.PlatformTypeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(p => p.PlatformTypeId);
     }
 }

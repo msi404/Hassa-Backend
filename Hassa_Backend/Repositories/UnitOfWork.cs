@@ -17,7 +17,9 @@ public sealed class UnitOfWork(
     Lazy<IRegionRepository> regionRepository,
     Lazy<IClientAddressRepository> clientAddressRepository,
     Lazy<IBrandRepository> brandRepository,
+    Lazy<IBannerRepository> bannerRepository,
     Lazy<IPlatformRepository> platformRepository,
+    Lazy<IPlatformTypeRepository> platformTypeRepository,
     Lazy<ICardsRegionRepository> cardsRegionRepository,
     Lazy<IPromotionRepository> promotionRepository,
     Lazy<IProductRepository> productRepository,
@@ -38,7 +40,9 @@ public sealed class UnitOfWork(
     public IClientAddressRepository ClientAddress => clientAddressRepository.Value;
 
     public IBrandRepository Brand => brandRepository.Value;
+    public IBannerRepository Banner => bannerRepository.Value;
     public IPlatformRepository Platform => platformRepository.Value;
+    public IPlatformTypeRepository PlatformType => platformTypeRepository.Value;
     public ICardsRegionRepository CardsRegion => cardsRegionRepository.Value;
     public IPromotionRepository Promotion => promotionRepository.Value;
     public IProductRepository Product => productRepository.Value;
@@ -59,7 +63,9 @@ public sealed class UnitOfWork(
             _ when typeof(T) == typeof(Region) => Region,
             _ when typeof(T) == typeof(ClientAddress) => ClientAddress,
             _ when typeof(T) == typeof(Brand) => Brand,
+            _ when typeof(T) == typeof(Banner) => Banner,
             _ when typeof(T) == typeof(Platform) => Platform,
+            _ when typeof(T) == typeof(PlatformType) => PlatformType,
             _ when typeof(T) == typeof(CardsRegion) => CardsRegion,
             _ when typeof(T) == typeof(Promotion) => Promotion,
             _ when typeof(T) == typeof(Product) => Product,

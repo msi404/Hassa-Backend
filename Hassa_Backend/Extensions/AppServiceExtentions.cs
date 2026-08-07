@@ -285,7 +285,9 @@ public static class AppServicesExtensions
         services.AddScoped<IRegionRepository, RegionRepository>();
         services.AddScoped<IClientAddressRepository, ClientAddressRepository>();
         services.AddScoped<IBrandRepository, BrandRepository>();
+        services.AddScoped<IBannerRepository, BannerRepository>();
         services.AddScoped<IPlatformRepository, PlatformRepository>();
+        services.AddScoped<IPlatformTypeRepository, PlatformTypeRepository>();
         services.AddScoped<ICardsRegionRepository, CardsRegionRepository>();
         services.AddScoped<IPromotionRepository, PromotionRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
@@ -301,7 +303,9 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IRegionRepository>(provider.GetRequiredService<IRegionRepository>));
         services.AddScoped(provider => new Lazy<IClientAddressRepository>(provider.GetRequiredService<IClientAddressRepository>));
         services.AddScoped(provider => new Lazy<IBrandRepository>(provider.GetRequiredService<IBrandRepository>));
+        services.AddScoped(provider => new Lazy<IBannerRepository>(provider.GetRequiredService<IBannerRepository>));
         services.AddScoped(provider => new Lazy<IPlatformRepository>(provider.GetRequiredService<IPlatformRepository>));
+        services.AddScoped(provider => new Lazy<IPlatformTypeRepository>(provider.GetRequiredService<IPlatformTypeRepository>));
         services.AddScoped(provider => new Lazy<ICardsRegionRepository>(provider.GetRequiredService<ICardsRegionRepository>));
         services.AddScoped(provider => new Lazy<IPromotionRepository>(provider.GetRequiredService<IPromotionRepository>));
         services.AddScoped(provider => new Lazy<IProductRepository>(provider.GetRequiredService<IProductRepository>));
@@ -318,7 +322,9 @@ public static class AppServicesExtensions
         services.AddScoped<IRegionService, RegionService>();
         services.AddScoped<IClientAddressService, ClientAddressService>();
         services.AddScoped<IBrandService, BrandService>();
+        services.AddScoped<IBannerService, BannerService>();
         services.AddScoped<IPlatformService, PlatformService>();
+        services.AddScoped<IPlatformTypeService, PlatformTypeService>();
         services.AddScoped<ICardsRegionService, CardsRegionService>();
         services.AddScoped<IPromotionService, PromotionService>();
         services.AddScoped<IProductService, ProductService>();
@@ -331,7 +337,9 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IRegionService>(provider.GetRequiredService<IRegionService>));
         services.AddScoped(provider => new Lazy<IClientAddressService>(provider.GetRequiredService<IClientAddressService>));
         services.AddScoped(provider => new Lazy<IBrandService>(provider.GetRequiredService<IBrandService>));
+        services.AddScoped(provider => new Lazy<IBannerService>(provider.GetRequiredService<IBannerService>));
         services.AddScoped(provider => new Lazy<IPlatformService>(provider.GetRequiredService<IPlatformService>));
+        services.AddScoped(provider => new Lazy<IPlatformTypeService>(provider.GetRequiredService<IPlatformTypeService>));
         services.AddScoped(provider => new Lazy<ICardsRegionService>(provider.GetRequiredService<ICardsRegionService>));
         services.AddScoped(provider => new Lazy<IPromotionService>(provider.GetRequiredService<IPromotionService>));
         services.AddScoped(provider => new Lazy<IProductService>(provider.GetRequiredService<IProductService>));

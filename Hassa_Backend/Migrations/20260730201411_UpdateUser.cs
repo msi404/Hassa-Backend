@@ -10,20 +10,18 @@ namespace Hassa_Backend.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<int>(
-                name: "Gender",
-                table: "AspNetUsers",
-                type: "integer",
-                nullable: false,
-                defaultValue: 0);
+            // This migration replaced an older migration with a different ID in some
+            // databases. Those databases already have the column but not this history
+            // entry, so keep the operation safe for both fresh and existing schemas.
+            migrationBuilder.Sql(
+                "ALTER TABLE \"AspNetUsers\" ADD COLUMN IF NOT EXISTS \"Gender\" integer NOT NULL DEFAULT 0;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "Gender",
-                table: "AspNetUsers");
+            migrationBuilder.Sql(
+                "ALTER TABLE \"AspNetUsers\" DROP COLUMN IF EXISTS \"Gender\";");
         }
     }
 }

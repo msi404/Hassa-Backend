@@ -12,11 +12,15 @@ namespace Hassa_Backend.Models.DTOs.Store
         public Guid? PlatformParantId { get; set; }
         public PlatformSimplifiedDTO? PlatformParant { get; set; }
 
+        public Guid? PlatformTypeId { get; set; }
+        public PlatformTypeSimplifiedDTO? PlatformType { get; set; }
+
         public ICollection<ProductDTO> Products { get; set; } = new List<ProductDTO>();
     }
 
     public class PlatformSimplifiedDTO
     {
+        public Guid Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string NameEn { get; set; } = string.Empty;
         public string ImagePath { get; set; } = string.Empty;
@@ -33,6 +37,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? Color2 { get; set; }
         public string? PlatformApiId { get; set; }
         public Guid? PlatformParantId { get; set; }
+        public Guid? PlatformTypeId { get; set; }
     }
 
     public class PlatformUpdateDTO
@@ -44,6 +49,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? Color2 { get; set; }
         public string? PlatformApiId { get; set; }
         public Guid? PlatformParantId { get; set; }
+        public Guid? PlatformTypeId { get; set; }
     }
 
     public class PlatformFilterDTO : BaseFilter
@@ -53,5 +59,6 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? ImagePath { get; set; }
         public string? PlatformApiId { get; set; }
         public Guid? PlatformParantId { get; set; }
+        public Guid? PlatformTypeId { get; set; }
     }
 }

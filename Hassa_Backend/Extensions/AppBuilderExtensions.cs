@@ -66,7 +66,8 @@ namespace Hassa_Backend.Extensions
 
             var context = scope.ServiceProvider.GetRequiredService<AppData>();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
-            var seeder = new E2eDataSeeder(context, userManager);
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
+            var seeder = new E2eDataSeeder(context, userManager, roleManager);
             await seeder.SeedAsync();
 
             return app;

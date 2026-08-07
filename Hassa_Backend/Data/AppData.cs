@@ -69,6 +69,7 @@ namespace Hassa_Backend.Data
         public DbSet<ApplicationRole> ApplicationRoles { get; set; } = default!;
 
         public DbSet<Brand> Brands { get; set; } = default!;
+        public DbSet<Banner> Banners { get; set; } = default!;
         public DbSet<Platform> Platforms { get; set; } = default!;
         public DbSet<CardsRegion> CardsRegions { get; set; } = default!;
         public DbSet<Promotion> Promotions { get; set; } = default!;

@@ -29,9 +29,11 @@ public class DemoDataSeeder
 
     public async Task SeedAsync()
     {
+        var platformTypes = await SeedPlatformTypesAsync();
+        await SeedBannersAsync();
         var cardsRegions = await SeedCardsRegionsAsync();
         var brands = await SeedBrandsAsync();
-        var platforms = await SeedPlatformsAsync();
+        var platforms = await SeedPlatformsAsync(platformTypes);
         var products = await SeedProductsAsync(brands, platforms, cardsRegions);
 
         await SeedPromotionsAsync();
@@ -40,6 +42,61 @@ public class DemoDataSeeder
         var customers = await SeedCustomersAsync();
         await SeedClientAddressesAsync(customers);
         await SeedOrdersAsync(customers, products);
+    }
+
+    private async Task SeedBannersAsync()
+    {
+        if (await _context.Banners.AnyAsync())
+            return;
+
+        _context.Banners.AddRange(
+            new Banner
+            {
+                Title = "عروض البطاقات الرقمية",
+                TitleEn = "Digital Card Offers",
+                Description = "اكتشف أحدث عروض البطاقات الرقمية.",
+                DescriptionEn = "Discover the latest digital card offers.",
+                ImagePath = "/images/banners/cards.png",
+                Location = BannerLocation.Card
+            },
+            new Banner
+            {
+                Title = "أحدث الأجهزة",
+                TitleEn = "Latest Devices",
+                Description = "تصفح أحدث الأجهزة المتوفرة في المتجر.",
+                DescriptionEn = "Browse the latest devices available in the store.",
+                ImagePath = "/images/banners/devices.png",
+                Location = BannerLocation.Devices
+            });
+
+        await _context.SaveChangesAsync();
+    }
+
+    private async Task<List<PlatformType>> SeedPlatformTypesAsync()
+    {
+        var existing = await _context.PlatformTypes.ToListAsync();
+        if (existing.Count > 0)
+            return existing;
+
+        var platformTypes = new List<PlatformType>
+        {
+            new()
+            {
+                Name = "الشحن المباشر",
+                NameEn = "Direct Top-up",
+                ImagePath = "/images/platform-types/direct-top-up.png"
+            },
+            new()
+            {
+                Name = "البطاقات الرقمية",
+                NameEn = "Digital Cards",
+                ImagePath = "/images/platform-types/digital-cards.png"
+            }
+        };
+
+        _context.PlatformTypes.AddRange(platformTypes);
+        await _context.SaveChangesAsync();
+        return platformTypes;
     }
 
     private async Task<List<CardsRegion>> SeedCardsRegionsAsync()
@@ -82,15 +139,32 @@ public class DemoDataSeeder
     }
 
     /// Platforms are hierarchical: three top-level categories, each with children.
-    private async Task<List<Platform>> SeedPlatformsAsync()
+    private async Task<List<Platform>> SeedPlatformsAsync(List<PlatformType> platformTypes)
     {
+        var directTopUpTypeId = platformTypes.FirstOrDefault(type => type.NameEn == "Direct Top-up")?.Id;
+        var digitalCardsTypeId = platformTypes.FirstOrDefault(type => type.NameEn == "Digital Cards")?.Id;
+
         var existing = await _context.Set<Platform>().ToListAsync();
         if (existing.Count > 0)
-            return existing;
+        {
+            var existingGames = existing.FirstOrDefault(platform => platform.NameEn == "Games");
+            var existingSubscriptions = existing.FirstOrDefault(platform => platform.NameEn == "Subscriptions");
+            var existingStores = existing.FirstOrDefault(platform => platform.NameEn == "Stores");
 
-        var games = new Platform { Name = "الألعاب", NameEn = "Games", ImagePath = "/images/platforms/games.png", Color1 = "#7C3AED", Color2 = "#4C1D95" };
-        var subscriptions = new Platform { Name = "الاشتراكات", NameEn = "Subscriptions", ImagePath = "/images/platforms/subs.png", Color1 = "#0EA5E9", Color2 = "#075985" };
-        var stores = new Platform { Name = "المتاجر", NameEn = "Stores", ImagePath = "/images/platforms/stores.png", Color1 = "#F59E0B", Color2 = "#B45309" };
+            if (existingGames is not null && existingGames.PlatformTypeId is null)
+                existingGames.PlatformTypeId = directTopUpTypeId;
+            if (existingSubscriptions is not null && existingSubscriptions.PlatformTypeId is null)
+                existingSubscriptions.PlatformTypeId = digitalCardsTypeId;
+            if (existingStores is not null && existingStores.PlatformTypeId is null)
+                existingStores.PlatformTypeId = digitalCardsTypeId;
+
+            await _context.SaveChangesAsync();
+            return existing;
+        }
+
+        var games = new Platform { Name = "الألعاب", NameEn = "Games", ImagePath = "/images/platforms/games.png", Color1 = "#7C3AED", Color2 = "#4C1D95", PlatformTypeId = directTopUpTypeId };
+        var subscriptions = new Platform { Name = "الاشتراكات", NameEn = "Subscriptions", ImagePath = "/images/platforms/subs.png", Color1 = "#0EA5E9", Color2 = "#075985", PlatformTypeId = digitalCardsTypeId };
+        var stores = new Platform { Name = "المتاجر", NameEn = "Stores", ImagePath = "/images/platforms/stores.png", Color1 = "#F59E0B", Color2 = "#B45309", PlatformTypeId = digitalCardsTypeId };
 
         _context.AddRange(games, subscriptions, stores);
         await _context.SaveChangesAsync();

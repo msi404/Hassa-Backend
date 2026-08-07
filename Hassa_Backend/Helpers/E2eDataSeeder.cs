@@ -11,7 +11,10 @@ namespace Hassa_Backend.Helpers;
 /// Minimal data for the Playwright API suite. It is idempotent so the test server can
 /// be restarted while using the same disposable database.
 /// </summary>
-public sealed class E2eDataSeeder(AppData context, UserManager<User> userManager)
+public sealed class E2eDataSeeder(
+    AppData context,
+    UserManager<User> userManager,
+    RoleManager<ApplicationRole> roleManager)
 {
     public const string CustomerUsername = "e2e.customer";
     public const string CustomerPassword = "E2eCustomer!123";
@@ -25,6 +28,14 @@ public sealed class E2eDataSeeder(AppData context, UserManager<User> userManager
 
     private async Task SeedCustomerAsync()
     {
+        if (!await roleManager.RoleExistsAsync(Roles.User))
+        {
+            var roleResult = await roleManager.CreateAsync(new ApplicationRole { Name = Roles.User });
+            if (!roleResult.Succeeded)
+                throw new InvalidOperationException(
+                    $"Unable to create the e2e user role: {string.Join("; ", roleResult.Errors.Select(error => error.Description))}");
+        }
+
         var customer = await userManager.FindByNameAsync(CustomerUsername);
         if (customer is null)
         {
@@ -54,6 +65,47 @@ public sealed class E2eDataSeeder(AppData context, UserManager<User> userManager
 
     private async Task SeedCatalogAsync()
     {
+        if (!await context.Banners.AnyAsync())
+        {
+            context.Banners.AddRange(
+                new Banner
+                {
+                    Id = Guid.NewGuid(),
+                    CreatedAt = DateTime.UtcNow,
+                    Title = "بانر البطاقات للاختبار",
+                    TitleEn = "E2E Card Banner",
+                    Description = "بانر اختبار صفحة البطاقات.",
+                    DescriptionEn = "Card page test banner.",
+                    ImagePath = "/images/banners/e2e-card.png",
+                    Location = BannerLocation.Card
+                },
+                new Banner
+                {
+                    Id = Guid.NewGuid(),
+                    CreatedAt = DateTime.UtcNow,
+                    Title = "بانر الأجهزة للاختبار",
+                    TitleEn = "E2E Devices Banner",
+                    Description = "بانر اختبار صفحة الأجهزة.",
+                    DescriptionEn = "Devices page test banner.",
+                    ImagePath = "/images/banners/e2e-devices.png",
+                    Location = BannerLocation.Devices
+                });
+        }
+
+        var platformType = await context.PlatformTypes.FirstOrDefaultAsync(type => type.NameEn == "E2E Platform Type");
+        if (platformType is null)
+        {
+            platformType = new PlatformType
+            {
+                Id = Guid.NewGuid(),
+                CreatedAt = DateTime.UtcNow,
+                Name = "نوع منصة الاختبار",
+                NameEn = "E2E Platform Type",
+                ImagePath = "/images/platform-types/e2e.png"
+            };
+            context.PlatformTypes.Add(platformType);
+        }
+
         var brand = await context.Brands.FirstOrDefaultAsync(b => b.TitleEn == "E2E Brand");
         if (brand is null)
         {
@@ -78,9 +130,14 @@ public sealed class E2eDataSeeder(AppData context, UserManager<User> userManager
                 Name = "منصة الاختبار",
                 NameEn = "E2E Platform",
                 ImagePath = "/images/e2e-platform.png",
-                PlatformApiId = "e2e-platform"
+                PlatformApiId = "e2e-platform",
+                PlatformTypeId = platformType.Id
             };
             context.Platforms.Add(platform);
+        }
+        else if (platform.PlatformTypeId is null)
+        {
+            platform.PlatformTypeId = platformType.Id;
         }
 
         await context.SaveChangesAsync();

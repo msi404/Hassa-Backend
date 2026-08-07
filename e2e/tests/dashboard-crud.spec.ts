@@ -77,6 +77,63 @@ test.describe('Dashboard CRUD API coverage', () => {
     await api.dispose();
   });
 
+  test('banners support CRUD and location filtering', async () => {
+    const api = await request.newContext({ baseURL });
+    const title = `E2E Banner ${runId}`;
+    const titleEn = `E2E Banner EN ${runId}`;
+
+    const created = await api.post('/api/Banners', {
+      data: {
+        title,
+        titleEn,
+        description: 'وصف بانر الاختبار',
+        descriptionEn: 'E2E banner description',
+        imagePath: '/images/banners/e2e-crud.png',
+        location: 0
+      }
+    });
+    expect(created.status()).toBe(201);
+    const createdBanner = await body<Resource & { titleEn: string; location: number }>(created);
+    expect(createdBanner.data).toMatchObject({ titleEn, location: 0 });
+    const id = createdBanner.data.id;
+
+    const cardBanners = await api.get(`/api/Banners?location=0&search=${encodeURIComponent(runId)}`);
+    expect(cardBanners.status()).toBe(200);
+    expect((await body<Paged<Resource & { location: number }>>(cardBanners)).data.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id, location: 0 })])
+    );
+
+    const invalidLocation = await api.post('/api/Banners', {
+      data: {
+        title,
+        titleEn,
+        description: 'وصف غير صالح',
+        descriptionEn: 'Invalid location',
+        imagePath: '/images/banners/invalid.png',
+        location: 2
+      }
+    });
+    expect(invalidLocation.status()).toBe(400);
+
+    const updated = await api.put(`/api/Banners/${id}`, {
+      data: {
+        title: `${title} Updated`,
+        titleEn: `${titleEn} Updated`,
+        description: 'وصف بانر الأجهزة',
+        descriptionEn: 'Devices banner description',
+        imagePath: '/images/banners/e2e-crud-updated.png',
+        location: 1
+      }
+    });
+    expect(updated.status()).toBe(200);
+    expect((await body<{ location: number }>(updated)).data.location).toBe(1);
+
+    const deleted = await api.delete(`/api/Banners/${id}`);
+    expect(deleted.status()).toBe(200);
+    await expectNotFound(api, `/api/Banners/${id}`);
+    await api.dispose();
+  });
+
   test('platforms support anonymous dashboard CRUD and parent listing', async () => {
     const api = await request.newContext({ baseURL });
     const name = `E2E Platform ${runId}`;
@@ -105,6 +162,75 @@ test.describe('Dashboard CRUD API coverage', () => {
     const deleted = await api.delete(`/api/Platforms/${id}`);
     expect(deleted.status()).toBe(200);
     await expectNotFound(api, `/api/Platforms/${id}`);
+    await api.dispose();
+  });
+
+  test('platform types support CRUD and classify root platforms', async () => {
+    const api = await request.newContext({ baseURL });
+    const name = `E2E Platform Type ${runId}`;
+    const nameEn = `E2E Platform Type EN ${runId}`;
+
+    const createdTypeResponse = await api.post('/api/PlatformTypes', {
+      data: { name, nameEn, imagePath: '/images/platform-types/e2e-crud.png' }
+    });
+    expect(createdTypeResponse.status()).toBe(201);
+    const createdType = await body<Resource & { name: string; nameEn: string }>(createdTypeResponse);
+    expect(createdType.data).toMatchObject({ name, nameEn });
+    const platformTypeId = createdType.data.id;
+
+    const platformResponse = await api.post('/api/Platforms', {
+      data: {
+        name: `Typed Platform ${runId}`,
+        nameEn: `Typed Platform EN ${runId}`,
+        imagePath: '/images/platforms/e2e-typed.png',
+        platformApiId: `typed-${runId}`,
+        platformTypeId
+      }
+    });
+    expect(platformResponse.status()).toBe(201);
+    const platform = await body<Resource & { platformTypeId: string }>(platformResponse);
+    expect(platform.data.platformTypeId).toBe(platformTypeId);
+    const platformId = platform.data.id;
+
+    const loadedType = await api.get(`/api/PlatformTypes/${platformTypeId}`);
+    expect(loadedType.status()).toBe(200);
+    expect((await body<{ platforms: Array<{ id: string }> }>(loadedType)).data.platforms).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: platformId })])
+    );
+
+    const filteredPlatforms = await api.get(`/api/Platforms?platformTypeId=${platformTypeId}`);
+    expect(filteredPlatforms.status()).toBe(200);
+    expect((await body<Paged<{ id: string; platformTypeId: string }>>(filteredPlatforms)).data.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: platformId, platformTypeId })])
+    );
+
+    const invalidChild = await api.post('/api/Platforms', {
+      data: {
+        name: `Invalid Typed Child ${runId}`,
+        nameEn: `Invalid Typed Child EN ${runId}`,
+        imagePath: '/images/platforms/invalid-child.png',
+        platformParantId: platformId,
+        platformTypeId
+      }
+    });
+    expect(invalidChild.status()).toBe(400);
+
+    const deleteInUse = await api.delete(`/api/PlatformTypes/${platformTypeId}`);
+    expect(deleteInUse.status()).toBe(400);
+
+    const updatedNameEn = `${nameEn} Updated`;
+    const updatedType = await api.put(`/api/PlatformTypes/${platformTypeId}`, {
+      data: { name: `${name} Updated`, nameEn: updatedNameEn, imagePath: '/images/platform-types/e2e-updated.png' }
+    });
+    expect(updatedType.status()).toBe(200);
+    expect((await body<{ nameEn: string }>(updatedType)).data.nameEn).toBe(updatedNameEn);
+
+    const deletedPlatform = await api.delete(`/api/Platforms/${platformId}`);
+    expect(deletedPlatform.status()).toBe(200);
+
+    const deletedType = await api.delete(`/api/PlatformTypes/${platformTypeId}`);
+    expect(deletedType.status()).toBe(200);
+    await expectNotFound(api, `/api/PlatformTypes/${platformTypeId}`);
     await api.dispose();
   });
 
