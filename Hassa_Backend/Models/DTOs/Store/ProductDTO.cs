@@ -125,9 +125,9 @@ namespace Hassa_Backend.Models.DTOs.Store
 
         public Guid? PlatformId { get; set; }
         public Guid? CardsRegionId { get; set; }
-        public ProductSource? Source { get; set; }
+        public ProductSource[]? Source { get; set; }
         public bool? IsKey { get; set; }
-        public ProductType? ProductType { get; set; }
+        public ProductType[]? ProductType { get; set; }
         public bool? OutOfStock { get; set; }
     }
 }

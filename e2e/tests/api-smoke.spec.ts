@@ -16,6 +16,16 @@ type Paged<T> = {
 type Product = {
   id: string;
   titleEn: string;
+  source: number;
+  productType: number;
+};
+
+type SearchResult = {
+  entityType: string;
+  id: string;
+  title: string;
+  subtitle?: string;
+  imagePath?: string;
 };
 
 type CartItem = {
@@ -230,6 +240,69 @@ test.describe('Hassa customer API smoke tests', () => {
       await clearCart(api);
       await api.dispose();
     }
+  });
+
+  test('product source and product type filters accept one or many enum values', async () => {
+    const api = await request.newContext({ baseURL });
+
+    const oneSource = await api.get('/api/Products?source=1&pageSize=100');
+    expect(oneSource.status()).toBe(200);
+    const oneSourcePage = (await body<Paged<Product>>(oneSource)).data;
+    expect(oneSourcePage.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ titleEn: fixtureProductTitle, source: 1 })])
+    );
+    expect(oneSourcePage.items.every((product) => product.source === 1)).toBe(true);
+
+    const manySources = await api.get('/api/Products?source=1&source=2&pageSize=100');
+    expect(manySources.status()).toBe(200);
+    const manySourcesPage = (await body<Paged<Product>>(manySources)).data;
+    expect(manySourcesPage.items.every((product) => [1, 2].includes(product.source))).toBe(true);
+    expect(manySourcesPage.totalCount).toBeGreaterThanOrEqual(oneSourcePage.totalCount);
+
+    const oneType = await api.get('/api/Products?productType=0&pageSize=100');
+    expect(oneType.status()).toBe(200);
+    const oneTypePage = (await body<Paged<Product>>(oneType)).data;
+    expect(oneTypePage.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ titleEn: fixtureProductTitle, productType: 0 })])
+    );
+    expect(oneTypePage.items.every((product) => product.productType === 0)).toBe(true);
+
+    const manyTypes = await api.get('/api/Products?productType=0&productType=4&pageSize=100');
+    expect(manyTypes.status()).toBe(200);
+    const manyTypesPage = (await body<Paged<Product>>(manyTypes)).data;
+    expect(manyTypesPage.items.every((product) => [0, 4].includes(product.productType))).toBe(true);
+    expect(manyTypesPage.totalCount).toBeGreaterThanOrEqual(oneTypePage.totalCount);
+
+    await api.dispose();
+  });
+
+  test('global app search returns only app-facing entity types', async () => {
+    const api = await request.newContext({ baseURL });
+    const response = await api.get('/api/search', {
+      params: { query: 'E2E', pageNumber: 1, pageSize: 20 }
+    });
+    expect(response.status()).toBe(200);
+
+    const envelope = await body<Paged<SearchResult>>(response);
+    expect(envelope.isSuccess).toBe(true);
+    expect(envelope.data.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ entityType: 'Brand', subtitle: 'E2E Brand' }),
+      expect.objectContaining({ entityType: 'Platform', subtitle: 'E2E Platform' }),
+      expect.objectContaining({ entityType: 'Product', subtitle: fixtureProductTitle })
+    ]));
+    expect(envelope.data.items.every((item) =>
+      ['Brand', 'Offer', 'Platform', 'Product'].includes(item.entityType)
+    )).toBe(true);
+
+    const privateEntitySearch = await api.get('/api/search', { params: { query: 'e2e.customer' } });
+    expect(privateEntitySearch.status()).toBe(200);
+    expect((await body<Paged<SearchResult>>(privateEntitySearch)).data.totalCount).toBe(0);
+
+    const appOpenApi = await api.get('/openapi/app.json');
+    expect((await appOpenApi.json()).paths).toHaveProperty('/api/search');
+    const dashboardOpenApi = await api.get('/openapi/dashboard.json');
+    expect((await dashboardOpenApi.json()).paths).not.toHaveProperty('/api/search');
+    await api.dispose();
   });
 
   test('customer can preview a product-scoped promo code restricted by phone number', async () => {
