@@ -34,8 +34,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include=".dev\" />
     <Folder Include="wwwroot\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include=".dev\Boxy.txt" />
+    <Content Include=".dev\Boxy.openapi.json" />
   </ItemGroup>
 
 </Project>

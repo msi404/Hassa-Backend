@@ -12,14 +12,17 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string Currency { get; set; } = string.Empty;
         public decimal Subtotal { get; set; }
         public decimal DiscountAmount { get; set; }
+        public decimal PromotionDiscountAmount { get; set; }
         public decimal TaxAmount { get; set; }
         public decimal TotalAmount { get; set; }
         public string? ExternalReference { get; set; }
+        public Guid? DeliveryAddressId { get; set; }
         public ICollection<OrderItemDTO> OrderItems { get; set; } = new List<OrderItemDTO>();
 
         public Guid? PaymentId { get; set; }
         public Guid? PromotionId { get; set; }
         public Guid? DeliveryId { get; set; }
+        public DeliveryDTO? Delivery { get; set; }
     }
 
     public class OrderCreateDTO

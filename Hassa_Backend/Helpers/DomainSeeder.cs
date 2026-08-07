@@ -22,6 +22,7 @@ public class DomainSeeder
 
         var baghdad = new Province
         {
+            Code = "BGD",
             Name = "بغداد",
             Regions = new List<Region>
             {
@@ -33,6 +34,7 @@ public class DomainSeeder
 
         var basra = new Province
         {
+            Code = "BAS",
             Name = "البصرة",
             Regions = new List<Region>
             {
@@ -43,6 +45,7 @@ public class DomainSeeder
 
         var erbil = new Province
         {
+            Code = "ARB",
             Name = "أربيل",
             Regions = new List<Region>
             {

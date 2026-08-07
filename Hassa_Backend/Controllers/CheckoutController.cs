@@ -2,6 +2,7 @@ using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.LikeCard;
+using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Services.Fulfillment;
 using Hassa_Backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -24,6 +25,23 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
             var response = BaseResponse<CheckoutResponse>.Success(result, "Checkout completed.");
             return StatusCode(response.StateCode, response);
         }
+        catch (PaymentInitiationException ex)
+        {
+            var response = new BaseResponse<PaymentProviderFailureDTO>
+            {
+                StateCode = StatusCodes.Status502BadGateway,
+                IsSuccess = false,
+                Message = ex.Message,
+                Data = new PaymentProviderFailureDTO
+                {
+                    Provider = ex.Provider,
+                    ReachedProvider = ex.ReachedProvider,
+                    ProviderStatusCode = ex.ProviderStatusCode,
+                    ProviderErrorCode = ex.ProviderErrorCode
+                }
+            };
+            return StatusCode(response.StateCode, response);
+        }
         catch (InvalidOperationException ex)
         {
             var response = BaseResponse<CheckoutResponse>.Fail(ex.Message, StatusCodes.Status400BadRequest);
@@ -43,6 +61,24 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
         catch (Exception ex) when (ex is InvalidOperationException or LikeCardApiException)
         {
             var response = BaseResponse<FulfillmentResponse>.Fail(ex.Message, StatusCodes.Status400BadRequest);
+            return StatusCode(response.StateCode, response);
+        }
+    }
+
+    [HttpPost("promotion/preview")]
+    public async Task<IActionResult> PreviewPromotion(
+        [FromBody] PromotionPreviewRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await checkout.PreviewPromotionAsync(request, cancellationToken);
+            var response = BaseResponse<PromotionPreviewResponse>.Success(result, "Promo code is valid.");
+            return StatusCode(response.StateCode, response);
+        }
+        catch (InvalidOperationException ex)
+        {
+            var response = BaseResponse<PromotionPreviewResponse>.Fail(ex.Message, StatusCodes.Status400BadRequest);
             return StatusCode(response.StateCode, response);
         }
     }

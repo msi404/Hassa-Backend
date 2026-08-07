@@ -95,7 +95,9 @@ public sealed class PaymentGatewayService(
             ProviderReference = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
             Status = result.Status,
-            Error = result.Error
+            Error = result.Error,
+            ProviderStatusCode = result.ProviderStatusCode,
+            ProviderErrorCode = result.ProviderErrorCode
         };
     }
 

@@ -3,6 +3,7 @@ using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Services.Interfaces;
+using Hassa_Backend.Services.Deliveries;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers;
@@ -35,10 +36,23 @@ public sealed class OrdersController(IServiceManger services) : ControllerBase
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] OrderUpdateDTO dto)
     {
-        var updated = await Orders.Update(id, dto);
-        var response = updated is null
-            ? BaseResponse<OrderDTO>.Fail("Resource not found.", StatusCodes.Status404NotFound)
-            : BaseResponse<OrderDTO>.Success(updated, "Updated successfully.");
-        return StatusCode(response.StateCode, response);
+        try
+        {
+            var updated = await Orders.Update(id, dto);
+            var response = updated is null
+                ? BaseResponse<OrderDTO>.Fail("Resource not found.", StatusCodes.Status404NotFound)
+                : BaseResponse<OrderDTO>.Success(updated, "Updated successfully.");
+            return StatusCode(response.StateCode, response);
+        }
+        catch (BoxyApiException ex)
+        {
+            var response = BaseResponse<OrderDTO>.Fail(ex.Message, StatusCodes.Status502BadGateway);
+            return StatusCode(response.StateCode, response);
+        }
+        catch (InvalidOperationException ex)
+        {
+            var response = BaseResponse<OrderDTO>.Fail(ex.Message, StatusCodes.Status400BadRequest);
+            return StatusCode(response.StateCode, response);
+        }
     }
 }

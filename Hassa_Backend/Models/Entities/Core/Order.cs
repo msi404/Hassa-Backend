@@ -16,6 +16,7 @@ public class Order : BaseEntity
     public string Currency { get; set; } = string.Empty;
     public decimal Subtotal { get; private set; }
     public decimal DiscountAmount { get; private set; }
+    public decimal PromotionDiscountAmount { get; private set; }
     public decimal TaxAmount { get; private set; }
     public decimal TotalAmount { get; private set; }
 
@@ -25,6 +26,8 @@ public class Order : BaseEntity
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = new List<PaymentTransaction>();
 
     public string Comments { get; set; } = string.Empty;
+    public Guid? DeliveryAddressId { get; set; }
+    public ClientAddress? DeliveryAddress { get; set; }
     public Guid? PaymentId { get; set; }
     public Payment? Payment { get; set; }
 
@@ -39,24 +42,51 @@ public class Order : BaseEntity
     public void RecalculateTotals()
     {
         Subtotal = OrderItems.Sum(i => i.Subtotal);
-        DiscountAmount = OrderItems.Sum(i => i.DiscountAmount);
+        DiscountAmount = OrderItems.Sum(i => i.DiscountAmount) + PromotionDiscountAmount;
         TaxAmount = OrderItems.Sum(i => i.TaxAmount);
-        TotalAmount = OrderItems.Sum(i => i.TotalPrice);
+        TotalAmount = Math.Max(0, Subtotal - DiscountAmount + TaxAmount);
     }
 
-    public void AddOrIncrementItem(Product product, int quantity)
+    public void ApplyPromotion(Guid promotionId, decimal discountAmount)
     {
+        PromotionId = promotionId;
+        PromotionDiscountAmount = Math.Max(0, discountAmount);
+        RecalculateTotals();
+    }
+
+    public void ClearPromotion()
+    {
+        PromotionId = null;
+        Promotion = null;
+        PromotionDiscountAmount = 0;
+        RecalculateTotals();
+    }
+
+    public OrderItem AddOrIncrementItem(Product product, int quantity)
+    {
+        PromotionId = null;
+        Promotion = null;
+        PromotionDiscountAmount = 0;
         var existing = OrderItems.FirstOrDefault(i => i.ProductId == product.Id);
         if (existing is null)
-            OrderItems.Add(OrderItem.FromProduct(product, quantity));
+        {
+            existing = OrderItem.FromProduct(product, quantity);
+            existing.OrderId = Id;
+            existing.Order = this;
+            OrderItems.Add(existing);
+        }
         else
             existing.IncreaseQuantity(quantity);
 
         RecalculateTotals();
+        return existing;
     }
 
     public void SetItemQuantity(Guid orderItemId, int quantity)
     {
+        PromotionId = null;
+        Promotion = null;
+        PromotionDiscountAmount = 0;
         var item = OrderItems.FirstOrDefault(i => i.Id == orderItemId);
         if (item is null) return;
 
@@ -70,6 +100,9 @@ public class Order : BaseEntity
 
     public void RemoveItem(Guid orderItemId)
     {
+        PromotionId = null;
+        Promotion = null;
+        PromotionDiscountAmount = 0;
         var item = OrderItems.FirstOrDefault(i => i.Id == orderItemId);
         if (item is null) return;
 

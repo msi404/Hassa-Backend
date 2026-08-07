@@ -31,6 +31,16 @@ type Cart = {
   totalAmount: number;
 };
 
+type PromotionPreview = {
+  promotionId: string;
+  promoCode: string;
+  subtotal: number;
+  existingDiscountAmount: number;
+  promotionDiscountAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+};
+
 const baseURL = 'http://127.0.0.1:5192';
 const fixtureProductTitle = 'E2E Test Product';
 const testJwtSecret = 'e2e-only-jwt-secret-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789';
@@ -209,13 +219,66 @@ test.describe('Hassa customer API smoke tests', () => {
       expect(added.status()).toBe(200);
 
       const checkout = await api.post('/api/Checkout', { data: { provider: 0 } });
-      expect(checkout.status()).toBe(400);
+      expect(checkout.status()).toBe(502);
       expect(await body<unknown>(checkout)).toMatchObject({
         isSuccess: false,
-        stateCode: 400,
-        message: 'ZainCash is not configured. Please contact support or choose another payment method.'
+        stateCode: 502,
+        message: 'ZainCash configuration is missing: Msisdn, ReturnUrl.',
+        data: { provider: 0, reachedProvider: false, providerStatusCode: null, providerErrorCode: null }
       });
     } finally {
+      await clearCart(api);
+      await api.dispose();
+    }
+  });
+
+  test('customer can preview a product-scoped promo code restricted by phone number', async () => {
+    const api = await login();
+    await clearCart(api);
+    let promotionId: string | undefined;
+
+    try {
+      const products = await api.get('/api/Products');
+      const product = (await body<Paged<Product>>(products)).data.items.find((item) => item.titleEn === fixtureProductTitle);
+      expect(product).toBeDefined();
+
+      const added = await api.post('/api/Cart/items', { data: { productId: product!.id, quantity: 1 } });
+      expect(added.status()).toBe(200);
+
+      const promoCode = `PREVIEW-${Date.now()}`;
+      const created = await api.post('/api/Promotions', {
+        data: {
+          promoCode,
+          discountType: 1,
+          discountAmount: 10,
+          startAt: new Date(Date.now() - 60_000).toISOString(),
+          endAt: new Date(Date.now() + 86_400_000).toISOString(),
+          active: true,
+          totalUsagePerUser: 1,
+          totalUsage: 5,
+          context: {
+            context: 0,
+            contextIds: [product!.id],
+            phoneNumbers: ['+964 700 000 0000']
+          }
+        }
+      });
+      expect(created.status()).toBe(201);
+      promotionId = (await body<{ id: string }>(created)).data.id;
+
+      const preview = await api.post('/api/Checkout/promotion/preview', { data: { promoCode: promoCode.toLowerCase() } });
+      expect(preview.status()).toBe(200);
+      expect((await body<PromotionPreview>(preview)).data).toMatchObject({
+        promotionId,
+        promoCode,
+        subtotal: 1000,
+        existingDiscountAmount: 100,
+        promotionDiscountAmount: 90,
+        taxAmount: 50,
+        totalAmount: 860
+      });
+    } finally {
+      if (promotionId) await api.delete(`/api/Promotions/${promotionId}`);
       await clearCart(api);
       await api.dispose();
     }

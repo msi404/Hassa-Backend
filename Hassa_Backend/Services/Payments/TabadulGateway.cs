@@ -52,7 +52,21 @@ public sealed class TabadulGateway : IPaymentGateway
             ["returnUrl"] = returnUrl
         };
 
-        var content = await PostAsync("register.do", form, cancellationToken);
+        var response = await PostAsync("register.do", form, cancellationToken);
+        var content = response.Content;
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("Tabadul register.do returned HTTP {StatusCode}: {Response}", response.StatusCode, content);
+            return new InitiatePaymentResult
+            {
+                Status = PaymentStatus.Failed,
+                RawResponse = content,
+                Error = $"Tabadul returned HTTP {response.StatusCode}.",
+                ProviderStatusCode = response.StatusCode
+            };
+        }
+
         var registration = Deserialize<TabadulRegisterResponse>(content);
 
         if (registration is null
@@ -67,7 +81,9 @@ public sealed class TabadulGateway : IPaymentGateway
                 RawResponse = content,
                 Error = registration?.ErrorMessage is { Length: > 0 } message
                     ? $"Tabadul error {registration.ErrorCode}: {message}"
-                    : "Tabadul did not return a payment URL."
+                    : "Tabadul did not return a payment URL.",
+                ProviderStatusCode = response.StatusCode,
+                ProviderErrorCode = registration?.ErrorCode
             };
         }
 
@@ -76,7 +92,8 @@ public sealed class TabadulGateway : IPaymentGateway
             ProviderReference = registration.OrderId,
             RedirectUrl = registration.FormUrl,
             Status = PaymentStatus.Pending,
-            RawResponse = content
+            RawResponse = content,
+            ProviderStatusCode = response.StatusCode
         };
     }
 
@@ -89,7 +106,21 @@ public sealed class TabadulGateway : IPaymentGateway
             ["orderId"] = providerReference
         };
 
-        var content = await PostAsync("getOrderStatus.do", form, cancellationToken);
+        var response = await PostAsync("getOrderStatus.do", form, cancellationToken);
+        var content = response.Content;
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("Tabadul getOrderStatus.do returned HTTP {StatusCode}: {Response}", response.StatusCode, content);
+            return new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                ProviderReference = providerReference,
+                RawResponse = content,
+                Error = $"Tabadul returned HTTP {response.StatusCode}."
+            };
+        }
+
         var status = Deserialize<TabadulOrderStatusResponse>(content);
 
         if (status is null || HasError(status.ErrorCode))
@@ -131,18 +162,14 @@ public sealed class TabadulGateway : IPaymentGateway
         return await VerifyAsync(orderId, cancellationToken);
     }
 
-    private async Task<string> PostAsync(string path, IDictionary<string, string> form, CancellationToken cancellationToken)
+    private async Task<TabadulHttpResponse> PostAsync(
+        string path,
+        IDictionary<string, string> form,
+        CancellationToken cancellationToken)
     {
         var response = await _httpClient.PostAsync(path, new FormUrlEncodedContent(form), cancellationToken);
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            _logger.LogError("Tabadul {Path} error: {Error}", path, content);
-            throw new HttpRequestException($"Tabadul returned {(int)response.StatusCode}: {content}");
-        }
-
-        return content;
+        return new TabadulHttpResponse(content, (int)response.StatusCode, response.IsSuccessStatusCode);
     }
 
     private T? Deserialize<T>(string content) where T : class
@@ -179,4 +206,6 @@ public sealed class TabadulGateway : IPaymentGateway
     /// EPG signals success with errorCode "0" or by omitting it entirely.
     private static bool HasError(string? errorCode) =>
         !string.IsNullOrWhiteSpace(errorCode) && errorCode != "0";
+
+    private sealed record TabadulHttpResponse(string Content, int StatusCode, bool IsSuccessStatusCode);
 }

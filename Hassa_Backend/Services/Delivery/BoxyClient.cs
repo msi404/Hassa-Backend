@@ -1,0 +1,185 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Hassa_Backend.Models.Boxy;
+using Microsoft.Extensions.Options;
+
+namespace Hassa_Backend.Services.Deliveries;
+
+public interface IBoxyClient
+{
+    Task<BoxyOrderResult> CreateOrderAsync(
+        BoxyCreateOrderRequest request,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class BoxyClient(
+    HttpClient httpClient,
+    IOptions<BoxyOptions> options,
+    ILogger<BoxyClient> logger) : IBoxyClient
+{
+    private readonly BoxyOptions _options = options.Value;
+
+    public async Task<BoxyOrderResult> CreateOrderAsync(
+        BoxyCreateOrderRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureConfigured();
+
+        using var message = new HttpRequestMessage(HttpMethod.Post, "merchants/orders/request")
+        {
+            Content = JsonContent.Create(request)
+        };
+        message.Headers.Add("api-key", _options.ApiKey);
+        message.Headers.Add("api-secret", _options.ApiSecret);
+
+        using var response = await httpClient.SendAsync(message, cancellationToken);
+        var content = await response.Content.ReadAsStringAsync(cancellationToken);
+        BoxyApiResponse<BoxyCreateOrderResult>? result = null;
+        if (!string.IsNullOrWhiteSpace(content))
+        {
+            try
+            {
+                result = JsonSerializer.Deserialize<BoxyApiResponse<BoxyCreateOrderResult>>(
+                    content,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            }
+            catch (JsonException ex)
+            {
+                logger.LogWarning(ex, "Boxy returned a non-JSON response with HTTP {StatusCode}", (int)response.StatusCode);
+            }
+        }
+        var boxyOrder = result?.Object?.Order;
+
+        if (!response.IsSuccessStatusCode ||
+            !string.Equals(result?.Status, "success", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(boxyOrder?.Uid))
+        {
+            var providerMessage = ExtractProviderMessage(content, result?.Message)
+                ?? "Boxy did not accept the delivery order.";
+            logger.LogError(
+                "Boxy create-order failed with HTTP {StatusCode}, provider code {ProviderCode}: {ProviderMessage}",
+                (int)response.StatusCode,
+                result?.Code,
+                providerMessage);
+            throw new BoxyApiException(providerMessage, (int)response.StatusCode, result?.Code);
+        }
+
+        return boxyOrder;
+    }
+
+    private void EnsureConfigured()
+    {
+        if (httpClient.BaseAddress is null)
+            throw new BoxyApiException("Boxy:BaseUrl is not configured.", 503);
+        if (IsPlaceholder(_options.ApiKey) || IsPlaceholder(_options.ApiSecret))
+            throw new BoxyApiException(
+                "Boxy API credentials are not configured. Replace the appsettings placeholders or set Boxy__ApiKey and Boxy__ApiSecret.",
+                503);
+    }
+
+    private static bool IsPlaceholder(string? value)
+        => string.IsNullOrWhiteSpace(value) ||
+           string.Equals(value, "your-api-key", StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(value, "your-api-secret", StringComparison.OrdinalIgnoreCase);
+
+    private static string? ExtractProviderMessage(string content, string? parsedMessage)
+    {
+        var primaryMessage = string.IsNullOrWhiteSpace(parsedMessage) ? null : parsedMessage;
+        if (string.IsNullOrWhiteSpace(content))
+            return primaryMessage;
+
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+            var root = document.RootElement;
+
+            if (primaryMessage is null)
+            {
+                foreach (var propertyName in new[] { "message", "detail", "title", "error_description" })
+                {
+                    if (TryGetProperty(root, propertyName, out var property) &&
+                        property.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrWhiteSpace(property.GetString()))
+                    {
+                        primaryMessage = property.GetString();
+                        break;
+                    }
+                }
+            }
+
+            if (primaryMessage is null && TryGetProperty(root, "error", out var error))
+            {
+                if (error.ValueKind == JsonValueKind.String)
+                    primaryMessage = error.GetString();
+                else if (error.ValueKind == JsonValueKind.Object &&
+                         TryGetProperty(error, "message", out var errorMessage) &&
+                         errorMessage.ValueKind == JsonValueKind.String)
+                    primaryMessage = errorMessage.GetString();
+            }
+
+            var validationMessages = new List<string>();
+            if (TryGetProperty(root, "errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in errors.EnumerateObject())
+                {
+                    if (property.Value.ValueKind == JsonValueKind.String)
+                    {
+                        validationMessages.Add($"{property.Name}: {property.Value.GetString()}");
+                    }
+                    else if (property.Value.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in property.Value.EnumerateArray())
+                        {
+                            if (item.ValueKind == JsonValueKind.String)
+                                validationMessages.Add($"{property.Name}: {item.GetString()}");
+                            if (validationMessages.Count == 5)
+                                break;
+                        }
+                    }
+
+                    if (validationMessages.Count == 5)
+                        break;
+                }
+            }
+
+            if (validationMessages.Count > 0)
+            {
+                var details = string.Join("; ", validationMessages);
+                return primaryMessage is null ? details : $"{primaryMessage} {details}";
+            }
+        }
+        catch (JsonException)
+        {
+            // The caller uses a safe generic message for non-JSON provider responses.
+        }
+
+        return primaryMessage;
+    }
+
+    private static bool TryGetProperty(JsonElement element, string propertyName, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+        }
+
+        value = default;
+        return false;
+    }
+}
+
+public sealed class BoxyApiException(
+    string message,
+    int statusCode,
+    int? providerCode = null) : Exception(message)
+{
+    public int StatusCode { get; } = statusCode;
+    public int? ProviderCode { get; } = providerCode;
+}
