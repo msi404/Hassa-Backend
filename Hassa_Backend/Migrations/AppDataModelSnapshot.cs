@@ -655,6 +655,9 @@ namespace Hassa_Backend.Migrations
                     b.Property<Guid?>("PlatformParantId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("PlatformTypeId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -664,7 +667,44 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("PlatformParantId");
 
+                    b.HasIndex("PlatformTypeId");
+
                     b.ToTable("Platforms", (string)null);
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.PlatformType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImagePath")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformTypes");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Product", b =>
@@ -1420,7 +1460,13 @@ namespace Hassa_Backend.Migrations
                         .HasForeignKey("PlatformParantId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.PlatformType", "PlatformType")
+                        .WithMany("Platforms")
+                        .HasForeignKey("PlatformTypeId");
+
                     b.Navigation("PlatformParant");
+
+                    b.Navigation("PlatformType");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Product", b =>
@@ -1585,6 +1631,11 @@ namespace Hassa_Backend.Migrations
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>
                 {
                     b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.PlatformType", b =>
+                {
+                    b.Navigation("Platforms");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Promotion", b =>

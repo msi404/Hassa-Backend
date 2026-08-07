@@ -1,5 +1,6 @@
 ﻿namespace Hassa_Backend.Models.Entities.Store;
 
+//TODO : Update DTO 
 public class Platform : BaseEntity
 {
     public string Name { get; set; } = string.Empty;
@@ -17,8 +18,8 @@ public class Platform : BaseEntity
     public string? PlatformApiId { get; set; }  
 
 
-    public Guid PlatformTypeId { get; set; }
-    public PlatformType PlatformType { get; set; } = default!;
+    public Guid? PlatformTypeId { get; set; }
+    public PlatformType? PlatformType { get; set; } 
 
 }
 

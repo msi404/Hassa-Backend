@@ -78,5 +78,7 @@ namespace Hassa_Backend.Data
 
         public DbSet<Offer> Offers { get; set; } = default!;
         public DbSet<OfferItem> OfferItems { get; set; } = default!;
+
+        public DbSet<PlatformType> PlatformTypes { get; set; } = default!;
     }
 }
