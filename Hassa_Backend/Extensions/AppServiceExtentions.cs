@@ -322,6 +322,7 @@ public static class AppServicesExtensions
         services.AddScoped<ICardsRegionService, CardsRegionService>();
         services.AddScoped<IPromotionService, PromotionService>();
         services.AddScoped<IProductService, ProductService>();
+        services.AddScoped<ISearchService, SearchService>();
 
         services.AddScoped(provider => new Lazy<IOrderService>(provider.GetRequiredService<IOrderService>));
         services.AddScoped(provider => new Lazy<IPaymentService>(provider.GetRequiredService<IPaymentService>));

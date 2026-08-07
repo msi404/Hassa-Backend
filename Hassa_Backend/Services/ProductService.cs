@@ -33,12 +33,12 @@ public sealed class ProductService(
             query = query.Where(x => x.PlatformId == filter.PlatformId.Value);
         if (filter.CardsRegionId.HasValue)
             query = query.Where(x => x.CardsRegionId == filter.CardsRegionId.Value);
-        if (filter.Source.HasValue)
-            query = query.Where(x => x.Source == filter.Source.Value);
+        if (filter.Source is { Length: > 0 })
+            query = query.Where(x => filter.Source.Contains(x.Source));
         if (filter.IsKey.HasValue)
             query = query.Where(x => x.IsKey == filter.IsKey.Value);
-        if (filter.ProductType.HasValue)
-            query = query.Where(x => x.ProductType == filter.ProductType.Value);
+        if (filter.ProductType is { Length: > 0 })
+            query = query.Where(x => filter.ProductType.Contains(x.ProductType));
         if (filter.OutOfStock.HasValue)
             query = query.Where(x => x.OutOfStock == filter.OutOfStock.Value);
 
