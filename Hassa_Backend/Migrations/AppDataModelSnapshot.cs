@@ -972,7 +972,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ClientAddresses", (string)null);
+                    b.ToTable("ClientAddresses");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Permission", b =>
@@ -1007,7 +1007,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Permissions", (string)null);
+                    b.ToTable("Permissions");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Province", b =>
@@ -1039,7 +1039,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Provinces", (string)null);
+                    b.ToTable("Provinces");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Region", b =>
@@ -1079,7 +1079,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("ProvinceId");
 
-                    b.ToTable("Regions", (string)null);
+                    b.ToTable("Regions");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.RolePermission", b =>
@@ -1112,7 +1112,7 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("RoleId");
 
-                    b.ToTable("RolePermissions", (string)null);
+                    b.ToTable("RolePermissions");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.User", b =>

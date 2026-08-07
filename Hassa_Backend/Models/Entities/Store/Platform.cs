@@ -16,4 +16,22 @@ public class Platform : BaseEntity
 
     public string? PlatformApiId { get; set; }  
 
+
+    public Guid PlatformTypeId { get; set; }
+    public PlatformType PlatformType { get; set; } = default!;
+
+}
+
+// TODO : create DTO, Service, Controller for PlatformType
+public class PlatformType : BaseEntity
+{
+    public string Name { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public string ImagePath { get; set; } = string.Empty;
+
+    public ICollection<Platform> Platforms { get; set; } = new List<Platform>(); // Navigation property for related Platforms [Only parants]  DTOOOOO
+
+
+
+
 }
