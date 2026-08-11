@@ -9,6 +9,9 @@ public sealed class InitiatePaymentRequest
     public decimal Amount { get; set; }
     public string Currency { get; set; } = "IQD";
     public string ReturnUrl { get; set; } = string.Empty;
+
+    /// True when the customer is paying from the mobile app (QiCard mobile SDK) rather than a browser.
+    public bool AppChannel { get; set; }
 }
 
 public sealed class InitiatePaymentResult
@@ -80,4 +83,7 @@ public sealed class InitiatePaymentDto
 {
     public Guid OrderId { get; set; }
     public PaymentProvider Provider { get; set; }
+
+    /// True when initiating from the mobile app (QiCard mobile SDK) rather than a browser.
+    public bool AppChannel { get; set; }
 }

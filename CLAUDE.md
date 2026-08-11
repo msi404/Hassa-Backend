@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-ASP.NET Core 10 (net10.0) Web API backend for "Hassa" — an e-commerce/top-up style app (orders, payments, cards/products, client addresses) with a separate admin dashboard surface. Single project, no test suite currently exists in the repo.
+ASP.NET Core 10 (net10.0) Web API backend for "Hassa" — an e-commerce/top-up style app (orders, payments, cards/products, client addresses) with a separate admin dashboard surface. Single ASP.NET project (`Hassa_Backend/Hassa_Backend.csproj`); a Playwright E2E suite lives at the repo root (see below) but there are no .NET unit/integration tests.
 
 ## Common commands
 
@@ -12,16 +12,34 @@ ASP.NET Core 10 (net10.0) Web API backend for "Hassa" — an e-commerce/top-up s
 # Build
 dotnet build Hassa_Backend/Hassa_Backend.csproj
 
-# Run (Development environment, seeds roles/superadmin/domain data on startup)
+# Run (Development environment)
 dotnet run --project Hassa_Backend/Hassa_Backend.csproj
 # http://localhost:5191, https://localhost:7046 (see Properties/launchSettings.json)
 
 # EF Core migrations (run from Hassa_Backend/ project directory)
 dotnet ef migrations add <Name>
 dotnet ef database update
+
+# E2E tests (Playwright, from repo root — see "End-to-end tests" below)
+npm run test:e2e
 ```
 
-There are no automated tests in this repo — verify changes by building and, where relevant, running the API and exercising endpoints through Scalar (`/scalar` UI, mapped via `UseCustomScalar`).
+Most identity/role/permission/domain seeding calls in `Program.cs` (`UseIdentitySeedRoles`, `UseSeeder`, `UseDomainSeeder`, `UseSeedRolePermissions`) are currently commented out and not run on startup — re-enable them manually if you need that bootstrap data locally. What *does* run automatically: `UseDemoDataSeeder` in the `Development` environment (fake catalog/customers/orders/payments, see `Helpers/DemoDataSeeder.cs`) and `UseE2eDataSeeder` in the `Testing` environment (minimal fixtures for the Playwright suite, see `Helpers/E2eDataSeeder.cs`).
+
+There are no .NET unit/integration tests in this repo — verify backend changes by building and, where relevant, running the API and exercising endpoints through Scalar (`/scalar` UI, mapped via `UseCustomScalar`) or the Playwright E2E suite below.
+
+### End-to-end tests
+
+A Playwright suite (`e2e/tests/*.spec.ts`) drives the real API over HTTP against a disposable Postgres container — it's the closest thing this repo has to integration tests.
+
+```powershell
+npm install               # installs @playwright/test etc. (root package.json)
+npm run test:e2e:install  # one-time: installs Playwright browsers
+npm run test:e2e          # full run: docker compose up -> ef database update -> playwright test -> docker compose down
+npm run test:e2e:ui       # same, with Playwright's UI runner
+```
+
+`e2e/scripts/run-e2e.mjs` orchestrates this: starts Postgres via `docker-compose.test.yml` (port 55432, ephemeral tmpfs), applies EF Core migrations against it, runs Playwright (`playwright.config.ts`, which itself launches `dotnet run` in the `Testing` environment on `http://127.0.0.1:5192` as Playwright's `webServer`), then tears the container down. `ASPNETCORE_ENVIRONMENT=Testing` triggers `UseE2eDataSeeder` and disables background jobs (`Testing:DisableBackgroundJobs`, checked in `AppServiceExtentions.cs`). Requires Docker running locally; there's no need to start the app or DB manually first.
 
 ## Architecture
 
@@ -68,5 +86,6 @@ Mirrors by domain area: `Core` (Order, OrderItem, Payment, PaymentTransaction), 
 
 ### Config & secrets
 
-- `appsettings.json` is the single config file — there is no `appsettings.Development.json` or `appsettings.Local.json`, and `Program.cs` adds no extra JSON sources, so every environment reads the same values. It holds live-looking secrets (DB password, JWT signing key, WhatsApp/SMS/Cards/QiCard API tokens) committed directly and tracked in git. Don't add new secrets here — flag it if asked to touch this file, and prefer not to print/log its contents.
+- `appsettings.json` is the main config file — there is no `appsettings.Development.json` or `appsettings.Local.json`, so Development and Production read the same values. It holds live-looking secrets (DB password, JWT signing key, WhatsApp/SMS/Cards/QiCard API tokens) committed directly and tracked in git. Don't add new secrets here — flag it if asked to touch this file, and prefer not to print/log its contents.
+- `appsettings.Testing.json` is the one environment-specific override that does exist, used only by the Playwright suite's `Testing` environment (see "End-to-end tests" above) — keep it limited to non-secret test toggles like `Testing:DisableBackgroundJobs`.
 - `ConfigProvider.config` (`Helpers/ConfigProvider.cs`) is a static accessor to `IConfiguration`, used in places (extension methods) that run before DI is fully built.

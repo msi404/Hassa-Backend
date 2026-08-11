@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Hassa_Backend.Models.Enums;
@@ -44,7 +45,7 @@ public sealed class QiCardGateway : IPaymentGateway
             Currency = request.Currency,
             FinishPaymentUrl = _options.FinishPaymentUrl,
             NotificationUrl = _options.NotificationUrl,
-            AppChannel = false
+            AppChannel = request.AppChannel
         };
 
         var response = await _httpClient.PostAsJsonAsync("payment", body, cancellationToken);
@@ -100,6 +101,17 @@ public sealed class QiCardGateway : IPaymentGateway
 
     public async Task<PaymentVerificationResult> HandleCallbackAsync(PaymentCallbackData data, CancellationToken cancellationToken = default)
     {
+        if (!VerifySignature(data))
+        {
+            _logger.LogWarning("QiCard webhook rejected: missing or invalid X-Signature.");
+            return new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                Error = "Invalid webhook signature.",
+                RawResponse = data.RawBody
+            };
+        }
+
         var payload = string.IsNullOrWhiteSpace(data.RawBody)
             ? null
             : JsonSerializer.Deserialize<QiCardWebhookPayload>(data.RawBody);
@@ -114,7 +126,45 @@ public sealed class QiCardGateway : IPaymentGateway
             };
         }
 
+        // The webhook's own status is not trusted directly - we re-fetch it from QiCard's
+        // Get Payment Status endpoint so a forged (or merely unsigned) notification can never
+        // move a payment to Paid on its own.
         return await VerifyAsync(payload.PaymentId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Verifies the webhook's "X-Signature" header against QiCard's RSA public key.
+    /// The exact signature scheme isn't published - this assumes SHA256 + PKCS#1 v1.5 over the
+    /// raw request body (the common default for this kind of RSA webhook signing) and a base64-encoded
+    /// signature. Confirm this with the QiCard integration team once <see cref="QiCardOptions.PublicKey"/>
+    /// is provisioned, and adjust here if they specify a different algorithm/padding.
+    /// </summary>
+    private bool VerifySignature(PaymentCallbackData data)
+    {
+        if (string.IsNullOrWhiteSpace(_options.PublicKey))
+        {
+            _logger.LogWarning("QiCard webhook signature check skipped: no QiCard:PublicKey configured.");
+            return true;
+        }
+
+        if (!data.Headers.TryGetValue("X-Signature", out var signatureHeader) || string.IsNullOrWhiteSpace(signatureHeader))
+            return false;
+
+        try
+        {
+            using var rsa = RSA.Create();
+            rsa.ImportFromPem(_options.PublicKey);
+
+            var bodyBytes = Encoding.UTF8.GetBytes(data.RawBody);
+            var signatureBytes = Convert.FromBase64String(signatureHeader);
+
+            return rsa.VerifyData(bodyBytes, signatureBytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "QiCard webhook signature verification threw.");
+            return false;
+        }
     }
 
     private static PaymentStatus MapStatus(string? status, bool canceled)

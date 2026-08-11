@@ -10,9 +10,13 @@ namespace Hassa_Backend.Services.Payments;
 
 public interface IPaymentGatewayService
 {
-    Task<PaymentInitiationResponse> InitiatePaymentAsync(Guid orderId, PaymentProvider provider, CancellationToken cancellationToken = default);
+    Task<PaymentInitiationResponse> InitiatePaymentAsync(Guid orderId, PaymentProvider provider, bool appChannel = false, CancellationToken cancellationToken = default);
     Task<PaymentVerificationResult> VerifyPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default);
     Task<PaymentVerificationResult> HandleCallbackAsync(PaymentProvider provider, PaymentCallbackData data, CancellationToken cancellationToken = default);
+
+    /// Re-checks provider status for payments stuck in Pending, for gateways (like QiCard) whose
+    /// webhook may be missed or delayed. Only considers payments in the [minAge, maxAge) age window.
+    Task<int> ReconcilePendingPaymentsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default);
 }
 
 public sealed class PaymentGatewayService(
@@ -22,6 +26,7 @@ public sealed class PaymentGatewayService(
     public async Task<PaymentInitiationResponse> InitiatePaymentAsync(
         Guid orderId,
         PaymentProvider provider,
+        bool appChannel = false,
         CancellationToken cancellationToken = default)
     {
         var order = await unitOfWork.Order
@@ -38,7 +43,8 @@ public sealed class PaymentGatewayService(
             OrderId = order.Id,
             OrderReference = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString() : order.OrderNumber,
             Amount = order.TotalAmount,
-            Currency = "IQD"
+            Currency = "IQD",
+            AppChannel = appChannel
         };
 
         var result = await gateway.InitiateAsync(request, cancellationToken);
@@ -141,6 +147,39 @@ public sealed class PaymentGatewayService(
             await ApplyResultAsync(payment, result, cancellationToken);
 
         return result;
+    }
+
+    public async Task<int> ReconcilePendingPaymentsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        var newestEligible = now - minAge;
+        var oldestEligible = now - maxAge;
+
+        var pending = await unitOfWork.Payment
+            .FindByCondition(p =>
+                p.PaymentStatus == PaymentStatus.Pending
+                && p.ProviderReference != ""
+                && p.CreatedAt <= newestEligible
+                && p.CreatedAt >= oldestEligible,
+                trackChanges: true)
+            .ToListAsync(cancellationToken);
+
+        var updated = 0;
+        foreach (var payment in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var gateway = gatewayFactory.Resolve(payment.Provider);
+            var result = await gateway.VerifyAsync(payment.ProviderReference, cancellationToken);
+
+            if (result.Status == PaymentStatus.Pending)
+                continue;
+
+            await ApplyResultAsync(payment, result, cancellationToken);
+            updated++;
+        }
+
+        return updated;
     }
 
     private async Task ApplyResultAsync(Payment payment, PaymentVerificationResult result, CancellationToken cancellationToken)

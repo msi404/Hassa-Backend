@@ -19,7 +19,7 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
     {
         try
         {
-            var result = await paymentGatewayService.InitiatePaymentAsync(dto.OrderId, dto.Provider, cancellationToken);
+            var result = await paymentGatewayService.InitiatePaymentAsync(dto.OrderId, dto.Provider, dto.AppChannel, cancellationToken);
 
             // A provider that refuses to start the payment returns no redirect URL; reporting that
             // as a success leaves the caller with an empty redirectUrl and no reason for it.
@@ -105,7 +105,14 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
         using var reader = new StreamReader(Request.Body);
         var body = await reader.ReadToEndAsync(cancellationToken);
 
-        var data = new PaymentCallbackData { RawBody = body };
+        var data = new PaymentCallbackData
+        {
+            RawBody = body,
+            Headers = new Dictionary<string, string>
+            {
+                ["X-Signature"] = Request.Headers["X-Signature"].ToString()
+            }
+        };
         await paymentGatewayService.HandleCallbackAsync(PaymentProvider.QiCard, data, cancellationToken);
 
         return Ok();

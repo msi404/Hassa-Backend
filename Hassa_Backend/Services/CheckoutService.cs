@@ -71,7 +71,7 @@ public sealed class CheckoutService(
             return Task.CompletedTask;
         }, cancellationToken);
 
-        var payment = await paymentGatewayService.InitiatePaymentAsync(order.Id, request.Provider, cancellationToken);
+        var payment = await paymentGatewayService.InitiatePaymentAsync(order.Id, request.Provider, request.AppChannel, cancellationToken);
 
         // Keep the order as a draft when the gateway declines registration so the
         // customer can correct the issue and retry checkout without a new cart.

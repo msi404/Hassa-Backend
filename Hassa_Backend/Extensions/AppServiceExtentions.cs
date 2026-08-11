@@ -11,6 +11,7 @@ using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.Catalog;
 using Hassa_Backend.Models.LikeCard;
+using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Payments.QiCard;
 using Hassa_Backend.Models.Payments.Tabadul;
 using Hassa_Backend.Models.Payments.ZainCash;
@@ -411,11 +412,15 @@ public static class AppServicesExtensions
         services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<TabadulGateway>());
         services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
         services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
+        services.Configure<PaymentReconciliationOptions>(ConfigProvider.config.GetSection("PaymentReconciliation"));
 
         // The e2e suite uses a disposable database and must never contact upstream
-        // catalog providers while it is running.
+        // catalog/payment providers while it is running.
         if (!ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs"))
+        {
             services.AddHostedService<ProductStatusSyncService>();
+            services.AddHostedService<PaymentReconciliationService>();
+        }
 
         services.AddScoped<IOTPServices, OTPService>();
         services.AddScoped<IAuthServices, AuthService>();

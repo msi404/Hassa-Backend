@@ -9,6 +9,9 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string? Comments { get; set; }
         public Guid? PromotionId { get; set; }
         public string? PromoCode { get; set; }
+
+        /// True when checking out from the mobile app (QiCard mobile SDK) rather than a browser.
+        public bool AppChannel { get; set; }
     }
 
     public class CheckoutResponse
