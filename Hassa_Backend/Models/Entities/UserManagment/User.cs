@@ -13,6 +13,9 @@ namespace Hassa_Backend.Models.Entities.UserManagment
 
         public Gender Gender {  get; set; }
 
+        public string? ImageUrl { get; set; } 
+
+
         public ICollection<ClientAddress> Address { get; set; } = new List<ClientAddress>();
     }
 
