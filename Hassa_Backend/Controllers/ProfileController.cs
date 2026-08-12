@@ -43,8 +43,7 @@ public sealed class ProfileController(IProfileService profileService) : Controll
     }
 
     [HttpPut("photo")]
-    [Consumes("multipart/form-data")]
-    public async Task<IActionResult> UpdatePhoto(IFormFile file, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdatePhoto([FromBody] ProfileUpdatePhotoDTO dto, CancellationToken cancellationToken)
     {
         var userId = CurrentUser.GetUserId();
         if (!userId.HasValue)
@@ -53,7 +52,7 @@ public sealed class ProfileController(IProfileService profileService) : Controll
             return StatusCode(unauthorized.StateCode, unauthorized);
         }
 
-        var result = await profileService.UpdatePhotoAsync(userId.Value, file, cancellationToken);
+        var result = await profileService.UpdatePhotoAsync(userId.Value, dto.ImageUrl, cancellationToken);
         return StatusCode(result.StateCode, result);
     }
 }

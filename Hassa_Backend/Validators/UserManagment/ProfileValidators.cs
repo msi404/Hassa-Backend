@@ -21,3 +21,14 @@ public sealed class ProfileUpdateDTOValidator : AbstractValidator<ProfileUpdateD
             .When(x => x.Birthday.HasValue);
     }
 }
+
+public sealed class ProfileUpdatePhotoDTOValidator : AbstractValidator<ProfileUpdatePhotoDTO>
+{
+    public ProfileUpdatePhotoDTOValidator()
+    {
+        RuleFor(x => x.ImageUrl)
+            .NotEmpty().MaximumLength(2048)
+            .Must(url => Uri.TryCreate(url, UriKind.RelativeOrAbsolute, out _))
+            .WithMessage("ImageUrl must be a valid URL.");
+    }
+}

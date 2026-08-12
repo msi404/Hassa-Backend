@@ -20,3 +20,8 @@ public sealed class ProfileUpdateDTO
     public Gender? Gender { get; set; }
     public DateOnly? Birthday { get; set; }
 }
+
+public sealed class ProfileUpdatePhotoDTO
+{
+    public string ImageUrl { get; set; } = string.Empty;
+}
