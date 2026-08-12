@@ -17,6 +17,26 @@ namespace Hassa_Backend.Models.DTOs.Core
         public CardIssuanceStatus Status { get; set; }
     }
 
+    /// <summary>
+    /// Order-history view of an issued card - deliberately excludes the redeemable code.
+    /// Call the reveal endpoint to get the actual code for one card at a time.
+    /// </summary>
+    public class IssuedCardSummaryDTO
+    {
+        public Guid Id { get; set; }
+        public Guid OrderItemId { get; set; }
+        public int ApiProductId { get; set; }
+        public string ProductName { get; set; } = string.Empty;
+        public string? ValidTo { get; set; }
+        public CardIssuanceStatus Status { get; set; }
+    }
+
+    public class OrderHistoryDetailDTO
+    {
+        public OrderDTO Order { get; set; } = default!;
+        public List<IssuedCardSummaryDTO> Cards { get; set; } = new();
+    }
+
     public class FulfillmentResponse
     {
         public OrderDTO Order { get; set; } = default!;

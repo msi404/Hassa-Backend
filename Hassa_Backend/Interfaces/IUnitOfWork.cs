@@ -10,6 +10,7 @@ public interface IUnitOfWork
     IProvinceRepository Province { get; }
     IRegionRepository Region { get; }
     IClientAddressRepository ClientAddress { get; }
+    IUserPaymentMethodRepository UserPaymentMethod { get; }
 
     IBrandRepository Brand { get; }
     IBannerRepository Banner { get; }

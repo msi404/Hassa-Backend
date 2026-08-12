@@ -90,14 +90,62 @@ public sealed class QiCardGateway : IPaymentGateway
         }
 
         var payment = JsonSerializer.Deserialize<QiCardPaymentResponse>(content);
+        var (lastFour, brand) = ExtractCardInfo(content);
 
         return new PaymentVerificationResult
         {
             Status = MapStatus(payment?.Status, payment?.Canceled ?? false),
             ProviderReference = providerReference,
-            RawResponse = content
+            RawResponse = content,
+            CardLastFour = lastFour,
+            CardBrand = brand
         };
     }
+
+    /// <summary>
+    /// Best-effort extraction of masked card info for the saved-payment-method list. QiCard's
+    /// published API reference doesn't document this response field precisely, so this probes a
+    /// couple of plausible locations ("details.maskedPan"/"paymentSystem", falling back to
+    /// "additionalInfo") and returns nulls rather than throwing if neither is present or shaped
+    /// as expected. Verify against a real sandbox response and adjust if this comes up empty.
+    /// </summary>
+    private static (string? LastFour, string? Brand) ExtractCardInfo(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+
+            foreach (var containerName in new[] { "details", "additionalInfo" })
+            {
+                if (!root.TryGetProperty(containerName, out var container) || container.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                string? maskedPan = TryGetString(container, "maskedPan");
+                string? brand = TryGetString(container, "paymentSystem") ?? TryGetString(container, "cardBrand");
+
+                if (string.IsNullOrWhiteSpace(maskedPan))
+                    continue;
+
+                var digitsOnly = new string(maskedPan.Where(char.IsDigit).ToArray());
+                var lastFour = digitsOnly.Length >= 4 ? digitsOnly[^4..] : null;
+
+                if (lastFour is not null)
+                    return (lastFour, brand);
+            }
+        }
+        catch (JsonException)
+        {
+            // Not our concern here - VerifyAsync already surfaces malformed responses elsewhere.
+        }
+
+        return (null, null);
+    }
+
+    private static string? TryGetString(JsonElement element, string propertyName)
+        => element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     public async Task<PaymentVerificationResult> HandleCallbackAsync(PaymentCallbackData data, CancellationToken cancellationToken = default)
     {

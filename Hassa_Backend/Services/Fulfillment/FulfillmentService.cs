@@ -110,11 +110,90 @@ public sealed class FulfillmentService(
                 OrderItemId = c.OrderItemId,
                 ApiProductId = c.ApiProductId,
                 ProductName = names.GetValueOrDefault(c.OrderItemId, string.Empty),
-                SerialCode = c.SerialCode,
+                SerialCode = DecryptForDisplay(c),
                 ValidTo = c.ValidTo,
                 Status = c.Status
             }).ToList()
         };
+    }
+
+    public async Task<IReadOnlyList<IssuedCardSummaryDTO>> GetCardsForOrderAsync(
+        Guid orderId,
+        CancellationToken cancellationToken = default)
+    {
+        var order = await GetOwnedOrderAsync(orderId, cancellationToken);
+
+        var issuances = await unitOfWork.CardIssuance
+            .FindByCondition(c => c.OrderId == order.Id, trackChanges: false)
+            .ToListAsync(cancellationToken);
+
+        var names = order.OrderItems.ToDictionary(i => i.Id, i => i.Name);
+
+        return issuances.Select(c => new IssuedCardSummaryDTO
+        {
+            Id = c.Id,
+            OrderItemId = c.OrderItemId,
+            ApiProductId = c.ApiProductId,
+            ProductName = names.GetValueOrDefault(c.OrderItemId, string.Empty),
+            ValidTo = c.ValidTo,
+            Status = c.Status
+        }).ToList();
+    }
+
+    public async Task<IssuedCardDTO> RevealCardAsync(
+        Guid orderId,
+        Guid cardIssuanceId,
+        CancellationToken cancellationToken = default)
+    {
+        var order = await GetOwnedOrderAsync(orderId, cancellationToken);
+
+        var issuance = await unitOfWork.CardIssuance
+            .FindByCondition(c => c.Id == cardIssuanceId && c.OrderId == order.Id, trackChanges: false)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Card was not found.");
+
+        var name = order.OrderItems.FirstOrDefault(i => i.Id == issuance.OrderItemId)?.Name ?? string.Empty;
+
+        return new IssuedCardDTO
+        {
+            OrderItemId = issuance.OrderItemId,
+            ApiProductId = issuance.ApiProductId,
+            ProductName = name,
+            SerialCode = DecryptForDisplay(issuance),
+            ValidTo = issuance.ValidTo,
+            Status = issuance.Status
+        };
+    }
+
+    private async Task<Order> GetOwnedOrderAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        var userId = CurrentUser.GetUserId()
+            ?? throw new InvalidOperationException("Unable to resolve the current user.");
+
+        // Same "not found" message regardless of whether the order truly doesn't exist or just
+        // isn't the caller's - an authenticated user shouldn't be able to tell those apart.
+        return await unitOfWork.Order
+            .FindByCondition(o => o.Id == orderId && o.UserId == userId, trackChanges: false)
+            .Include(o => o.OrderItems)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Order was not found.");
+    }
+
+    /// Decrypts the provider's serial for display without ever persisting the plaintext.
+    private string DecryptForDisplay(CardIssuance issuance)
+    {
+        if (issuance.Status != CardIssuanceStatus.Issued || string.IsNullOrWhiteSpace(issuance.EncryptedSerial))
+            return string.Empty;
+
+        try
+        {
+            return likeCardService.DecryptSerial(issuance.EncryptedSerial);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to decrypt LikeCard serial for issuance {IssuanceId}", issuance.Id);
+            return string.Empty;
+        }
     }
 
     private async Task<(List<CardIssuance> Rows, string? Error)> IssueCardsAsync(Order order, CancellationToken cancellationToken)
@@ -233,7 +312,10 @@ public sealed class FulfillmentService(
                 row.ValidTo = serial.ValidTo;
                 try
                 {
-                    row.SerialCode = likeCardService.DecryptSerial(serial.SerialCode);
+                    // Decrypted here only to confirm the serial is actually redeemable before
+                    // marking it Issued - the plaintext itself is never persisted (see
+                    // DecryptForDisplay, which re-derives it on demand from EncryptedSerial).
+                    likeCardService.DecryptSerial(serial.SerialCode);
                     row.Status = CardIssuanceStatus.Issued;
                 }
                 catch (Exception ex)

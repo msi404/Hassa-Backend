@@ -21,7 +21,8 @@ public interface IPaymentGatewayService
 
 public sealed class PaymentGatewayService(
     IUnitOfWork unitOfWork,
-    IPaymentGatewayFactory gatewayFactory) : IPaymentGatewayService
+    IPaymentGatewayFactory gatewayFactory,
+    IUserPaymentMethodService userPaymentMethodService) : IPaymentGatewayService
 {
     public async Task<PaymentInitiationResponse> InitiatePaymentAsync(
         Guid orderId,
@@ -211,7 +212,7 @@ public sealed class PaymentGatewayService(
             FailureReason = result.Error
         };
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        await unitOfWork.ExecuteInTransactionAsync(async _ =>
         {
             payment.PaymentStatus = result.Status;
             payment.GatewayResponse = result.RawResponse;
@@ -237,9 +238,19 @@ public sealed class PaymentGatewayService(
                 };
                 order.UpdatedAt = DateTime.UtcNow;
                 unitOfWork.Order.Update(order);
-            }
 
-            return Task.CompletedTask;
+                // Metadata-only: this only records what card was used for display later
+                // ("Visa •••• 1234") - it does not enable charging without a redirect.
+                if (result.Status == PaymentStatus.Paid)
+                {
+                    await userPaymentMethodService.UpsertFromPaymentAsync(
+                        order.UserId,
+                        payment.Provider,
+                        result.CardLastFour,
+                        result.CardBrand,
+                        cancellationToken);
+                }
+            }
         }, cancellationToken);
     }
 

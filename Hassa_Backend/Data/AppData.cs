@@ -66,6 +66,7 @@ namespace Hassa_Backend.Data
         public DbSet<Province> Provinces { get; set; } = default!;
         public DbSet<Region> Regions { get; set; } = default!;
         public DbSet<ClientAddress> ClientAddresses { get; set; } = default!;
+        public DbSet<UserPaymentMethod> UserPaymentMethods { get; set; } = default!;
         public DbSet<ApplicationRole> ApplicationRoles { get; set; } = default!;
 
         public DbSet<Brand> Brands { get; set; } = default!;

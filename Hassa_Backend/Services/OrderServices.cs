@@ -18,6 +18,12 @@ public sealed class OrderService(
     : ServiceBase<Order, OrderDTO, OrderCreateDTO, OrderUpdateDTO, OrderFilterDTO>(
         unitOfWork, createValidator, updateValidator), IOrderService
 {
+    public async Task<OrderDTO?> GetForUserAsync(Guid userId, Guid orderId, CancellationToken cancellationToken = default)
+        => await Query(trackChanges: false)
+            .Where(o => o.Id == orderId && o.UserId == userId)
+            .ProjectToType<OrderDTO>()
+            .FirstOrDefaultAsync(cancellationToken);
+
     protected override IQueryable<Order> ApplyFilter(IQueryable<Order> query, OrderFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);

@@ -37,6 +37,11 @@ public sealed class PaymentVerificationResult
     public string ProviderReference { get; set; } = string.Empty;
     public string RawResponse { get; set; } = string.Empty;
     public string? Error { get; set; }
+
+    /// Card metadata for the saved-payment-method list, when the gateway's response includes it.
+    /// Best effort - null when the gateway doesn't report it (or on a non-card payment).
+    public string? CardLastFour { get; set; }
+    public string? CardBrand { get; set; }
 }
 
 public sealed class PaymentCallbackData

@@ -16,6 +16,10 @@ public class CardIssuance : BaseEntity
     public string ReferenceId { get; set; } = string.Empty;
 
     public string EncryptedSerial { get; set; } = string.Empty;
+
+    /// No longer written to. The redeemable code is decrypted from EncryptedSerial on demand
+    /// (see FulfillmentService.DecryptForDisplay) rather than persisted in plaintext - kept here
+    /// only so historical rows written before this change stay readable.
     public string SerialCode { get; set; } = string.Empty;
     public string? ValidTo { get; set; }
 
