@@ -13,5 +13,5 @@ public class ClientAddress : BaseEntity
     public Guid RegionId { get; set; }
     public Region Region { get; set; } = default!;
 
-    public string Notes { get; set; }
+    public string? Notes { get; set; }
 }
