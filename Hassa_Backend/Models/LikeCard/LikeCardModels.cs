@@ -2,7 +2,13 @@ using System.Text.Json;
 
 namespace Hassa_Backend.Models.LikeCard;
 
-public sealed class LikeCardApiException(string message) : Exception(message);
+public sealed class LikeCardApiException(
+    string message,
+    int? providerStatusCode = null,
+    Exception? innerException = null) : Exception(message, innerException)
+{
+    public int? ProviderStatusCode { get; } = providerStatusCode;
+}
 
 public sealed class LikeCardBalanceResult
 {

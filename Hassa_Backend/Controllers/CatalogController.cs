@@ -1,4 +1,5 @@
 using Hassa_Backend.ActionFilters;
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.LikeCard;
@@ -23,10 +24,21 @@ public sealed class CatalogController(ICatalogProviderFactory catalogProviderFac
     [HttpGet("{source}/products")]
     public async Task<IActionResult> GetProducts(ProductSource source, [FromQuery] int? categoryId, CancellationToken cancellationToken)
     {
-        var provider = catalogProviderFactory.Resolve(source);
-        var products = await provider.ListProductsAsync(categoryId, cancellationToken);
-        var response = BaseResponse<object>.Success(products);
-        return StatusCode(response.StateCode, response);
+        try
+        {
+            var provider = catalogProviderFactory.Resolve(source);
+            var products = await provider.ListProductsAsync(categoryId, cancellationToken);
+            var response = BaseResponse<object>.Success(products);
+            return StatusCode(response.StateCode, response);
+        }
+        catch (CardsApiException ex)
+        {
+            return CatalogFailure(NojoomFailureMessage(ex));
+        }
+        catch (LikeCardApiException ex)
+        {
+            return CatalogFailure(LikeCardFailureMessage(ex));
+        }
     }
 
     // GET /api/catalog/likecard/categories - full nested tree (root categories with Children).
@@ -34,9 +46,16 @@ public sealed class CatalogController(ICatalogProviderFactory catalogProviderFac
     [HttpGet("likecard/categories")]
     public async Task<IActionResult> GetLikeCardCategories(CancellationToken cancellationToken)
     {
-        var categories = await likeCardService.GetCategoriesAsync(cancellationToken);
-        var response = BaseResponse<object>.Success(categories);
-        return StatusCode(response.StateCode, response);
+        try
+        {
+            var categories = await likeCardService.GetCategoriesAsync(cancellationToken);
+            var response = BaseResponse<object>.Success(categories);
+            return StatusCode(response.StateCode, response);
+        }
+        catch (LikeCardApiException ex)
+        {
+            return CatalogFailure(LikeCardFailureMessage(ex));
+        }
     }
 
     // GET /api/catalog/likecard/categories/leaf - flattened list of just the leaf categories
@@ -44,12 +63,19 @@ public sealed class CatalogController(ICatalogProviderFactory catalogProviderFac
     [HttpGet("likecard/categories/leaf")]
     public async Task<IActionResult> GetLikeCardLeafCategories(CancellationToken cancellationToken)
     {
-        var categories = await likeCardService.GetCategoriesAsync(cancellationToken);
-        var leaves = new List<LikeCardCategory>();
-        CollectLeaves(categories, leaves);
+        try
+        {
+            var categories = await likeCardService.GetCategoriesAsync(cancellationToken);
+            var leaves = new List<LikeCardCategory>();
+            CollectLeaves(categories, leaves);
 
-        var response = BaseResponse<object>.Success(leaves);
-        return StatusCode(response.StateCode, response);
+            var response = BaseResponse<object>.Success(leaves);
+            return StatusCode(response.StateCode, response);
+        }
+        catch (LikeCardApiException ex)
+        {
+            return CatalogFailure(LikeCardFailureMessage(ex));
+        }
     }
 
     private static void CollectLeaves(List<LikeCardCategory> categories, List<LikeCardCategory> leaves)
@@ -62,4 +88,25 @@ public sealed class CatalogController(ICatalogProviderFactory catalogProviderFac
                 CollectLeaves(category.Children, leaves);
         }
     }
+
+    private ObjectResult CatalogFailure(string message)
+    {
+        var response = BaseResponse<object?>.Fail(message, StatusCodes.Status502BadGateway);
+        return StatusCode(response.StateCode, response);
+    }
+
+    private static string NojoomFailureMessage(CardsApiException exception)
+        => exception.ProviderStatusCode is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
+            ? "Nojoom catalog authentication failed. Check the configured Nojoom server credentials."
+            : "The Nojoom catalog is currently unavailable. Please try again later.";
+
+    private static string LikeCardFailureMessage(LikeCardApiException exception)
+        => exception.ProviderStatusCode switch
+        {
+            StatusCodes.Status401Unauthorized =>
+                "LikeCard catalog authentication failed. Check the configured LikeCard credentials.",
+            StatusCodes.Status403Forbidden =>
+                "LikeCard catalog access was blocked by the provider. Check the server IP allowlist and LikeCard credentials.",
+            _ => "The LikeCard catalog is currently unavailable. Please try again later."
+        };
 }

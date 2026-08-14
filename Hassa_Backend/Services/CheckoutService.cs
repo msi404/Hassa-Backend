@@ -1,3 +1,4 @@
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
@@ -17,6 +18,7 @@ public sealed class CheckoutService(
     IUnitOfWork unitOfWork,
     IPaymentGatewayService paymentGatewayService,
     IPromotionService promotionService,
+    ICartReservationService reservationService,
     UserManager<User> userManager) : ICheckoutService
 {
     public async Task<CheckoutResponse> CheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default)
@@ -63,6 +65,8 @@ public sealed class CheckoutService(
                 order.OrderItems.ToList(),
                 cancellationToken);
         }
+
+        await EnsureCartReservationsAsync(order, cancellationToken);
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
@@ -147,5 +151,31 @@ public sealed class CheckoutService(
             TaxAmount = tax,
             TotalAmount = Math.Max(0, subtotal - existingDiscount - promotion.DiscountAmount + tax)
         };
+    }
+
+    private async Task EnsureCartReservationsAsync(Order order, CancellationToken cancellationToken)
+    {
+        foreach (var item in order.OrderItems)
+        {
+            if (!item.Product.IsPublished || item.Product.OutOfStock)
+                throw new CartException(
+                    $"Product '{item.ProductId}' is currently out of stock.",
+                    StatusCodes.Status409Conflict);
+
+            if (reservationService.RequiresProviderReservation(item.Product))
+            {
+                var missing = Math.Max(0, item.Quantity - item.ProviderReservationIds.Count);
+                if (missing == 0)
+                    continue;
+
+                var reservations = await reservationService.ReserveAsync(item.Product, missing, cancellationToken);
+                item.AddProviderReservations(reservations);
+                continue;
+            }
+
+            // LikeCard and non-card products have no provider hold endpoint. Re-check them as
+            // close to payment initiation as possible so an unavailable item never checks out.
+            await reservationService.ReserveAsync(item.Product, 1, cancellationToken);
+        }
     }
 }

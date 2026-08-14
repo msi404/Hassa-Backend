@@ -4,7 +4,7 @@ using Hassa_Backend.Models.Enums;
 
 namespace Hassa_Backend.Services.Catalog;
 
-public sealed class NojoomCatalogProvider(ICardsService cardsService, ILogger<NojoomCatalogProvider> logger) : ICatalogProviderClient
+public sealed class NojoomCatalogProvider(ICardsService cardsService) : ICatalogProviderClient
 {
     private static readonly string[] IdKeys = ["companyCardTypeId", "cardTypeId", "id"];
     private static readonly string[] NameKeys = ["name", "cardName", "title"];
@@ -39,16 +39,7 @@ public sealed class NojoomCatalogProvider(ICardsService cardsService, ILogger<No
 
     private async Task<List<JsonElement>> GetAllProductElementsAsync(CancellationToken cancellationToken)
     {
-        JsonElement root;
-        try
-        {
-            root = await cardsService.GetCardsAsync(cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to fetch Nojoom catalog.");
-            return [];
-        }
+        var root = await cardsService.GetCardsAsync(cancellationToken);
 
         var results = new List<JsonElement>();
         CollectProductElements(root, results);

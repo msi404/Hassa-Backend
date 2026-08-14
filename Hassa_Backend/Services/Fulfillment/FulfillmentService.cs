@@ -8,6 +8,7 @@ using Hassa_Backend.Models.LikeCard;
 using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
 using Mapster;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services.Fulfillment;
@@ -16,10 +17,16 @@ public sealed class FulfillmentService(
     IUnitOfWork unitOfWork,
     IPaymentGatewayFactory gatewayFactory,
     ILikeCardService likeCardService,
+    ICardsService cardsService,
+    ICartReservationService reservationService,
+    IDataProtectionProvider dataProtectionProvider,
     ILogger<FulfillmentService> logger) : IFulfillmentService
 {
     private const int MaxSerialPolls = 5;
+    private const string ProtectedSerialPrefix = "hassa-dp:v1:";
     private static readonly TimeSpan PollDelay = TimeSpan.FromSeconds(1);
+    private readonly IDataProtector serialProtector = dataProtectionProvider.CreateProtector(
+        "Hassa_Backend.CardIssuance.Serial.v1");
 
     public async Task<FulfillmentResponse> ConfirmAndFulfillAsync(Guid paymentId, CancellationToken cancellationToken = default)
     {
@@ -77,12 +84,13 @@ public sealed class FulfillmentService(
             return Task.CompletedTask;
         }, cancellationToken);
 
-        var (issuances, issuanceError) = await IssueCardsAsync(order, cancellationToken);
+        var (issuances, issuanceError) = await IssueAllCardsAsync(order, cancellationToken);
 
-        var likeCardUnits = order.OrderItems
-            .Where(i => i.Product is not null && i.Product.Source == ProductSource.LikeCard)
+        var providerCardUnits = order.OrderItems
+            .Where(IsProviderCardItem)
             .Sum(i => i.Quantity);
-        var fulfilled = likeCardUnits == 0 || (issuances.Count > 0 && issuances.All(c => c.Status == CardIssuanceStatus.Issued));
+        var fulfilled = providerCardUnits == 0
+            || issuances.Count(c => c.Status == CardIssuanceStatus.Issued) >= providerCardUnits;
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
@@ -187,26 +195,191 @@ public sealed class FulfillmentService(
 
         try
         {
+            if (issuance.EncryptedSerial.StartsWith(ProtectedSerialPrefix, StringComparison.Ordinal))
+                return serialProtector.Unprotect(issuance.EncryptedSerial[ProtectedSerialPrefix.Length..]);
+
             return likeCardService.DecryptSerial(issuance.EncryptedSerial);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to decrypt LikeCard serial for issuance {IssuanceId}", issuance.Id);
+            // Historical rows may contain the code in SerialCode from before encrypted storage
+            // was introduced. Never write new values there, but keep those purchases readable.
+            if (!string.IsNullOrWhiteSpace(issuance.SerialCode))
+                return issuance.SerialCode;
+
+            logger.LogError(ex, "Failed to decrypt serial for issuance {IssuanceId}", issuance.Id);
             return string.Empty;
         }
     }
 
-    private async Task<(List<CardIssuance> Rows, string? Error)> IssueCardsAsync(Order order, CancellationToken cancellationToken)
+    private async Task<(List<CardIssuance> Rows, string? Error)> IssueAllCardsAsync(
+        Order order,
+        CancellationToken cancellationToken)
+    {
+        var (nojoomRows, nojoomError) = await IssueNojoomCardsAsync(order, cancellationToken);
+        var (likeCardRows, likeCardError) = await IssueLikeCardCardsAsync(order, cancellationToken);
+
+        var errors = new[] { nojoomError, likeCardError }
+            .Where(error => !string.IsNullOrWhiteSpace(error))
+            .ToList();
+
+        return (
+            nojoomRows.Concat(likeCardRows).ToList(),
+            errors.Count == 0 ? null : string.Join("; ", errors));
+    }
+
+    private async Task<(List<CardIssuance> Rows, string? Error)> IssueNojoomCardsAsync(
+        Order order,
+        CancellationToken cancellationToken)
+    {
+        var nojoomItems = order.OrderItems
+            .Where(item => item.Product.Source == ProductSource.Nojoom
+                           && item.Product.ProductType is ProductType.Card or ProductType.CardPremium)
+            .ToList();
+
+        if (nojoomItems.Count == 0)
+            return ([], null);
+
+        var itemIds = nojoomItems.Select(item => item.Id).ToList();
+        var rows = await unitOfWork.CardIssuance
+            .FindByCondition(
+                issuance => issuance.OrderId == order.Id
+                            && issuance.Source == ProductSource.Nojoom
+                            && itemIds.Contains(issuance.OrderItemId),
+                trackChanges: true)
+            .ToListAsync(cancellationToken);
+
+        var missingReservations = new List<string>();
+        var newRows = new List<CardIssuance>();
+
+        foreach (var item in nojoomItems)
+        {
+            var missingCount = Math.Max(0, item.Quantity - item.ProviderReservationIds.Count);
+            if (missingCount > 0)
+            {
+                try
+                {
+                    var reservations = await reservationService.ReserveAsync(
+                        item.Product,
+                        missingCount,
+                        cancellationToken);
+                    item.AddProviderReservations(reservations);
+                    unitOfWork.OrderItem.Update(item);
+                }
+                catch (Exception ex)
+                {
+                    missingReservations.Add(item.Name);
+                    logger.LogError(ex,
+                        "Could not backfill {MissingCount} Nojoom holds for order item {OrderItemId}",
+                        missingCount,
+                        item.Id);
+                    continue;
+                }
+            }
+
+            var holds = item.ProviderReservationIds.Take(item.Quantity).ToList();
+            if (holds.Count < item.Quantity)
+            {
+                missingReservations.Add(item.Name);
+                continue;
+            }
+
+            foreach (var holdId in holds)
+            {
+                if (rows.Any(row => row.OrderItemId == item.Id && row.BulkOrderId == holdId))
+                    continue;
+
+                var row = new CardIssuance
+                {
+                    Id = Guid.NewGuid(),
+                    CreatedAt = DateTime.UtcNow,
+                    OrderId = order.Id,
+                    OrderItemId = item.Id,
+                    ProductId = item.ProductId,
+                    ApiProductId = item.Product.ApiProductId,
+                    Source = ProductSource.Nojoom,
+                    // For Nojoom this field stores the opaque hold id; for LikeCard it stores
+                    // the provider bulk-order id. Neither value is exposed through app DTOs.
+                    BulkOrderId = holdId,
+                    ReferenceId = order.OrderNumber,
+                    Status = CardIssuanceStatus.Pending
+                };
+                rows.Add(row);
+                newRows.Add(row);
+            }
+        }
+
+        if (newRows.Count > 0)
+        {
+            await unitOfWork.ExecuteInTransactionAsync(_ =>
+            {
+                foreach (var row in newRows)
+                    unitOfWork.CardIssuance.Create(row);
+                return Task.CompletedTask;
+            }, cancellationToken);
+        }
+
+        var errors = new List<string>();
+        if (missingReservations.Count > 0)
+            errors.Add($"Missing Nojoom reservations for: {string.Join(", ", missingReservations.Distinct())}.");
+
+        foreach (var row in rows.Where(row => row.Status != CardIssuanceStatus.Issued))
+        {
+            try
+            {
+                var result = await cardsService.PurchaseCardAsync(row.BulkOrderId, cancellationToken);
+                if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.CardCode))
+                {
+                    row.Status = CardIssuanceStatus.Failed;
+                    row.UpdatedAt = DateTime.UtcNow;
+                    errors.Add($"Nojoom did not issue card {row.Id}.");
+                    continue;
+                }
+
+                row.EncryptedSerial = ProtectedSerialPrefix + serialProtector.Protect(result.CardCode);
+                row.SerialCode = string.Empty;
+                row.Status = CardIssuanceStatus.Issued;
+                row.UpdatedAt = DateTime.UtcNow;
+            }
+            catch (Exception ex)
+            {
+                row.Status = CardIssuanceStatus.Failed;
+                row.UpdatedAt = DateTime.UtcNow;
+                errors.Add($"Nojoom issuance failed for card {row.Id}.");
+                logger.LogError(ex, "Nojoom purchase failed for issuance {IssuanceId}", row.Id);
+            }
+        }
+
+        if (rows.Count > 0)
+        {
+            await unitOfWork.ExecuteInTransactionAsync(_ =>
+            {
+                foreach (var row in rows)
+                    unitOfWork.CardIssuance.Update(row);
+                return Task.CompletedTask;
+            }, cancellationToken);
+        }
+
+        return (rows, errors.Count == 0 ? null : string.Join("; ", errors));
+    }
+
+    private async Task<(List<CardIssuance> Rows, string? Error)> IssueLikeCardCardsAsync(Order order, CancellationToken cancellationToken)
     {
         var likeCardItems = order.OrderItems
-            .Where(i => i.Product is not null && i.Product.Source == ProductSource.LikeCard)
+            .Where(i => i.Product.Source == ProductSource.LikeCard
+                        && i.Product.ProductType is not ProductType.Device and not ProductType.DevicePremium)
             .ToList();
 
         if (likeCardItems.Count == 0)
             return ([], null);
 
+        var itemIds = likeCardItems.Select(item => item.Id).ToList();
         var existing = await unitOfWork.CardIssuance
-            .FindByCondition(c => c.OrderId == order.Id, trackChanges: true)
+            .FindByCondition(
+                c => c.OrderId == order.Id
+                     && c.Source == ProductSource.LikeCard
+                     && itemIds.Contains(c.OrderItemId),
+                trackChanges: true)
             .ToListAsync(cancellationToken);
 
         string bulkOrderId;
@@ -245,6 +418,7 @@ public sealed class FulfillmentService(
                         OrderItemId = item.Id,
                         ProductId = item.ProductId,
                         ApiProductId = item.Product.ApiProductId,
+                        Source = ProductSource.LikeCard,
                         BulkOrderId = bulkOrderId,
                         ReferenceId = order.OrderNumber,
                         Status = CardIssuanceStatus.Pending
@@ -337,4 +511,12 @@ public sealed class FulfillmentService(
         var stillPending = rows.Any(r => r.Status == CardIssuanceStatus.Pending);
         return stillPending ? "Some cards are still being issued. Try confirming again shortly." : null;
     }
+
+    private static bool IsProviderCardItem(OrderItem item)
+        => item.Product.Source switch
+        {
+            ProductSource.Nojoom => item.Product.ProductType is ProductType.Card or ProductType.CardPremium,
+            ProductSource.LikeCard => item.Product.ProductType is not ProductType.Device and not ProductType.DevicePremium,
+            _ => false
+        };
 }

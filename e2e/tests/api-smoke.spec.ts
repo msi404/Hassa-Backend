@@ -277,6 +277,14 @@ test.describe('Hassa customer API smoke tests', () => {
     const product = productEnvelope.data.items.find((item) => item.titleEn === fixtureProductTitle);
     expect(product).toBeDefined();
 
+    const overLimit = await api.post('/api/Cart/items', { data: { productId: product!.id, quantity: 11 } });
+    expect(overLimit.status()).toBe(400);
+    expect(await body<unknown>(overLimit)).toMatchObject({
+      isSuccess: false,
+      stateCode: 400,
+      message: `The maximum quantity allowed for product '${product!.id}' is 10.`
+    });
+
     const added = await api.post('/api/Cart/items', { data: { productId: product!.id, quantity: 2 } });
     expect(added.status()).toBe(200);
     const addedCart = await body<Cart>(added);

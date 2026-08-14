@@ -23,6 +23,11 @@ public class OrderItem : BaseEntity
     public decimal TaxAmount { get; private set; }
     public decimal TotalPrice { get; private set; }
 
+    // One opaque provider hold per reserved unit. This is deliberately not included in the
+    // public OrderItemDTO; reservation ownership and lifecycle stay on the backend.
+    public List<string> ProviderReservationIds { get; private set; } = [];
+    public DateTime? ReservedAt { get; private set; }
+
     private OrderItem() { }
 
     public static OrderItem FromProduct(Product product, int quantity)
@@ -52,6 +57,26 @@ public class OrderItem : BaseEntity
     {
         Quantity += by;
         Recalculate();
+    }
+
+    public void AddProviderReservations(IEnumerable<string> reservationIds)
+    {
+        var ids = reservationIds.Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
+        if (ids.Count == 0)
+            return;
+
+        ProviderReservationIds.AddRange(ids);
+        ReservedAt = DateTime.UtcNow;
+    }
+
+    public void TrimProviderReservations(int quantity)
+    {
+        var keep = Math.Max(0, quantity);
+        if (ProviderReservationIds.Count > keep)
+            ProviderReservationIds.RemoveRange(keep, ProviderReservationIds.Count - keep);
+
+        if (ProviderReservationIds.Count == 0)
+            ReservedAt = null;
     }
 
     private void Recalculate()

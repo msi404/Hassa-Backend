@@ -11,6 +11,7 @@ public class CardIssuance : BaseEntity
 
     public Guid ProductId { get; set; }
     public int ApiProductId { get; set; }
+    public ProductSource Source { get; set; } = ProductSource.LikeCard;
 
     public string BulkOrderId { get; set; } = string.Empty;
     public string ReferenceId { get; set; } = string.Empty;

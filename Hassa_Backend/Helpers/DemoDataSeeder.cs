@@ -570,6 +570,7 @@ public class DemoDataSeeder
             OrderItemId = item.Id,
             ProductId = keyProduct.Id,
             ApiProductId = keyProduct.ApiProductId,
+            Source = ProductSource.LikeCard,
             BulkOrderId = "BULK-2026-0001",
             ReferenceId = "REF-2026-0001",
             EncryptedSerial = "ZW5jcnlwdGVkLXNlcmlhbC1kZW1v",

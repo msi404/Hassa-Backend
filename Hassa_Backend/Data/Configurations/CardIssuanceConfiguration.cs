@@ -25,5 +25,8 @@ public sealed class CardIssuanceConfiguration : IEntityTypeConfiguration<CardIss
 
         builder.HasIndex(c => c.OrderId);
         builder.HasIndex(c => c.BulkOrderId);
+        builder.HasIndex(c => new { c.Source, c.BulkOrderId })
+            .IsUnique()
+            .HasFilter("\"Source\" = 1");
     }
 }

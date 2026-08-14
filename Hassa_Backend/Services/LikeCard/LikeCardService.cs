@@ -209,25 +209,64 @@ public sealed class LikeCardService : ILikeCardService
                 form[key] = value;
 
         using var content = new FormUrlEncodedContent(form);
-        var response = await _httpClient.PostAsync(path, content, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
+        HttpResponseMessage response;
+        try
         {
-            _logger.LogError("LikeCard API HTTP error on {Path}: {StatusCode} {Body}", path, (int)response.StatusCode, body);
-            throw new LikeCardApiException($"LikeCard API returned {(int)response.StatusCode} on {path}.");
+            response = await _httpClient.PostAsync(path, content, cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogError(ex, "LikeCard API transport failure on {Path}.", path);
+            throw new LikeCardApiException("The LikeCard provider is currently unavailable.", innerException: ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "LikeCard API timed out on {Path}.", path);
+            throw new LikeCardApiException("The LikeCard provider did not respond in time.", innerException: ex);
         }
 
-        using var document = JsonDocument.Parse(body);
-        var root = document.RootElement.Clone();
+        using (response)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
-        if (LikeCardJsonHelpers.TryGetInt(root, "response", out var responseFlag) && responseFlag > 0)
-            return root;
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning(
+                    "LikeCard API rejected {Path} with HTTP {StatusCode}.",
+                    path,
+                    (int)response.StatusCode);
+                throw new LikeCardApiException(
+                    $"LikeCard API returned HTTP {(int)response.StatusCode}.",
+                    (int)response.StatusCode);
+            }
 
-        var message = LikeCardJsonHelpers.GetString(root, "message") ?? "Unknown LikeCard API error.";
-        _logger.LogError("LikeCard API Error on {Path}: {Message} {Body}", path, message, body);
-        throw new LikeCardApiException(message);
+            JsonDocument document;
+            try
+            {
+                document = JsonDocument.Parse(body);
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning("LikeCard API returned an invalid response on {Path}.", path);
+                throw new LikeCardApiException("LikeCard returned an invalid response.", innerException: ex);
+            }
+
+            using (document)
+            {
+                var root = document.RootElement.Clone();
+
+                if (LikeCardJsonHelpers.TryGetInt(root, "response", out var responseFlag) && responseFlag > 0)
+                    return root;
+
+                var message = LikeCardJsonHelpers.GetString(root, "message") ?? "Unknown LikeCard API error.";
+                _logger.LogWarning("LikeCard API rejected {Path}: {Message}", path, Truncate(message, 256));
+                throw new LikeCardApiException(message);
+            }
+        }
     }
+
+    private static string Truncate(string value, int maxLength)
+        => value.Length <= maxLength ? value : value[..maxLength];
 }
 
 internal static class LikeCardJsonHelpers

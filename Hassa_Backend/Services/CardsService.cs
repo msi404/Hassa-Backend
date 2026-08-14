@@ -75,8 +75,16 @@ namespace Hassa_Backend.Services
             if (string.IsNullOrWhiteSpace(raw))
                 return default;
 
-            using var document = JsonDocument.Parse(raw);
-            return document.RootElement.Clone();
+            try
+            {
+                using var document = JsonDocument.Parse(raw);
+                return document.RootElement.Clone();
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning("Nojoom API returned an invalid response.");
+                throw new CardsApiException("The cards provider returned an invalid response.", innerException: ex);
+            }
         }
 
         private async Task<string> PostForStringAsync(string path, HttpContent? content, CancellationToken cancellationToken)
@@ -101,7 +109,10 @@ namespace Hassa_Backend.Services
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogError("Cards API Error on {Path}: {StatusCode} {Body}", path, (int)response.StatusCode, body);
+                _logger.LogWarning(
+                    "Nojoom API rejected {Path} with HTTP {StatusCode}.",
+                    path,
+                    (int)response.StatusCode);
 
                 var message = response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
                     ? "The cards provider rejected the configured server credentials."

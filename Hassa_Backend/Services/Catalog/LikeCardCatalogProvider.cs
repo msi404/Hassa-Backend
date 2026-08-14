@@ -30,29 +30,24 @@ public sealed class LikeCardCatalogProvider(ILikeCardService likeCardService, IL
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to fetch LikeCard product {ProductId}", externalProductId);
+            logger.LogWarning(
+                "Could not refresh LikeCard product {ProductId}: {Reason}",
+                externalProductId,
+                ex.Message);
             return ExternalProductSnapshot.NotFound();
         }
     }
 
     public async Task<List<CatalogProductListItemDTO>> ListProductsAsync(int? categoryId, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            // No categoryId => "get it all": walks every leaf category. LikeCard has no native
-            // list-everything endpoint, so this fans out one request per leaf (see
-            // LikeCardService.GetAllProductsAsync) - slow on a cold cache, cached after that.
-            var products = categoryId is null
-                ? await likeCardService.GetAllProductsAsync(cancellationToken)
-                : await likeCardService.GetProductsByCategoryAsync(categoryId.Value, cancellationToken);
+        // No categoryId => "get it all": walks every leaf category. LikeCard has no native
+        // list-everything endpoint, so this fans out one request per leaf (see
+        // LikeCardService.GetAllProductsAsync) - slow on a cold cache, cached after that.
+        var products = categoryId is null
+            ? await likeCardService.GetAllProductsAsync(cancellationToken)
+            : await likeCardService.GetProductsByCategoryAsync(categoryId.Value, cancellationToken);
 
-            return products.Select(ToListItem).ToList();
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to list LikeCard products (categoryId={CategoryId})", categoryId);
-            return [];
-        }
+        return products.Select(ToListItem).ToList();
     }
 
     private static CatalogProductListItemDTO ToListItem(LikeCardProduct product) => new()

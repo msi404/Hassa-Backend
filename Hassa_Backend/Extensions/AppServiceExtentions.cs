@@ -29,6 +29,7 @@ using Hassa_Backend.Services;
 using Hassa_Backend.Services.Auth;
 using Mapster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
@@ -278,6 +279,8 @@ public static class AppServicesExtensions
 
     public static IServiceCollection AddServices(this IServiceCollection services)
     {
+        services.AddDataProtection().SetApplicationName("Hassa_Backend");
+
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IOrderItemRepository, OrderItemRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
@@ -352,6 +355,7 @@ public static class AppServicesExtensions
         services.AddScoped<IServiceManger, ServiceManger>();
 
         services.AddScoped<ICartService, CartService>();
+        services.AddScoped<ICartReservationService, CartReservationService>();
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IFulfillmentService, FulfillmentService>();
         services.AddScoped<IOfferService, OfferService>();
@@ -365,6 +369,7 @@ public static class AppServicesExtensions
 
         services.AddExceptionHandler<ResourceNotFoundExceptionHandler>();
         services.AddExceptionHandler<ValidationExceptionHandler>();
+        services.AddExceptionHandler<CartExceptionHandler>();
         services.AddExceptionHandler<CardsApiExceptionHandler>();
         services.AddProblemDetails();
 
