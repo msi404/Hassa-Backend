@@ -34,7 +34,7 @@ public sealed class PaymentReconciliationService(
 
     private async Task ReconcileOnceAsync(CancellationToken cancellationToken)
     {
-        using var scope = scopeFactory.CreateScope();
+        await using var scope = scopeFactory.CreateAsyncScope();
         var paymentGatewayService = scope.ServiceProvider.GetRequiredService<IPaymentGatewayService>();
 
         var minAge = TimeSpan.FromMinutes(Math.Max(0, options.Value.PendingMinAgeMinutes));

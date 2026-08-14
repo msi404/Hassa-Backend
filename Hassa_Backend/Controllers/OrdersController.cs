@@ -108,14 +108,14 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
         return StatusCode(response.StateCode, response);
     }
 
-    [HttpPost("my-orders/{orderId:guid}/cards/{cardIssuanceId:guid}/reveal")]
+    [HttpPost("my-orders/{orderId:guid}/cards/{cardId:guid}/reveal")]
     [Authorize]
     [SwaggerGroup("app")]
-    public async Task<IActionResult> RevealCard(Guid orderId, Guid cardIssuanceId, CancellationToken cancellationToken)
+    public async Task<IActionResult> RevealCard(Guid orderId, Guid cardId, CancellationToken cancellationToken)
     {
         try
         {
-            var card = await fulfillment.RevealCardAsync(orderId, cardIssuanceId, cancellationToken);
+            var card = await fulfillment.RevealCardAsync(orderId, cardId, cancellationToken);
             var response = BaseResponse<IssuedCardDTO>.Success(card);
             return StatusCode(response.StateCode, response);
         }

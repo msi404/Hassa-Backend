@@ -19,11 +19,39 @@ public sealed class E2eDataSeeder(
     public const string CustomerUsername = "e2e.customer";
     public const string CustomerPassword = "E2eCustomer!123";
     public const string ProductTitleEn = "E2E Test Product";
+    public const string DeviceProductTitleEn = "E2E Test Device";
 
     public async Task SeedAsync()
     {
         await SeedCustomerAsync();
+        await SeedLocationsAsync();
         await SeedCatalogAsync();
+    }
+
+    private async Task SeedLocationsAsync()
+    {
+        if (await context.Provinces.AnyAsync())
+            return;
+
+        context.Provinces.Add(new Province
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = DateTime.UtcNow,
+            Name = "Baghdad",
+            Code = "E2E-BGD",
+            Regions = new List<Region>
+            {
+                new()
+                {
+                    Id = Guid.NewGuid(),
+                    CreatedAt = DateTime.UtcNow,
+                    Name = "Karkh",
+                    NameEn = "E2E Karkh",
+                    Code = "E2E-BG-01"
+                }
+            }
+        });
+        await context.SaveChangesAsync();
     }
 
     private async Task SeedCustomerAsync()
@@ -164,6 +192,35 @@ public sealed class E2eDataSeeder(
                 TaxAmount = 50m,
                 CartLimit = 10m,
                 ImagePath = "/images/e2e-product.png",
+                BrandId = brand.Id,
+                PlatformId = platform.Id
+            });
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.Products.AnyAsync(p => p.TitleEn == DeviceProductTitleEn))
+        {
+            context.Products.Add(new Product
+            {
+                Id = Guid.NewGuid(),
+                CreatedAt = DateTime.UtcNow,
+                Title = DeviceProductTitleEn,
+                TitleEn = DeviceProductTitleEn,
+                Description = "E2E physical device fixture",
+                DescriptionEn = "E2E physical device fixture",
+                Instructions = "Requires physical delivery.",
+                InstructionsEn = "Requires physical delivery.",
+                ApiProductId = 900002,
+                IsPublished = true,
+                OrderIndex = 2,
+                Source = ProductSource.Nojoom,
+                ProductType = ProductType.Device,
+                Currency = "IQD",
+                Price = 50_000m,
+                DiscountAmount = 0m,
+                TaxAmount = 0m,
+                CartLimit = 2m,
+                ImagePath = "/images/e2e-device.png",
                 BrandId = brand.Id,
                 PlatformId = platform.Id
             });

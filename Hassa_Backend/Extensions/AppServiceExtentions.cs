@@ -363,7 +363,9 @@ public static class AppServicesExtensions
         services.AddValidatorsFromAssembly(typeof(AppServicesExtensions).Assembly);
         services.AddFluentValidationAutoValidation();
 
+        services.AddExceptionHandler<ResourceNotFoundExceptionHandler>();
         services.AddExceptionHandler<ValidationExceptionHandler>();
+        services.AddExceptionHandler<CardsApiExceptionHandler>();
         services.AddProblemDetails();
 
         TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
@@ -417,9 +419,14 @@ public static class AppServicesExtensions
         services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
         services.Configure<PaymentReconciliationOptions>(ConfigProvider.config.GetSection("PaymentReconciliation"));
 
-        // The e2e suite uses a disposable database and must never contact upstream
-        // catalog/payment providers while it is running.
-        if (!ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs"))
+        // Background polling is enabled by default for deployed environments, but
+        // local Development and the e2e suite can disable live provider calls.
+        var backgroundJobsEnabled =
+            ConfigProvider.config.GetValue<bool?>("BackgroundJobs:Enabled") ?? true;
+        var backgroundJobsDisabledForTesting =
+            ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs");
+
+        if (backgroundJobsEnabled && !backgroundJobsDisabledForTesting)
         {
             services.AddHostedService<ProductStatusSyncService>();
             services.AddHostedService<PaymentReconciliationService>();

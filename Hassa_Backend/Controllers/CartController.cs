@@ -49,7 +49,7 @@ public sealed class CartController(ICartService cart) : ControllerBase
     public async Task<IActionResult> Clear(CancellationToken cancellationToken)
     {
         var updated = await cart.ClearAsync(cancellationToken);
-        var response = BaseResponse<OrderDTO>.Success(updated, "Cart cleared.");
+        var response = BaseResponse<OrderDTO?>.Success(updated, "Cart cleared.");
         return StatusCode(response.StateCode, response);
     }
 }

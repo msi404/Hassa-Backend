@@ -8,7 +8,9 @@ public sealed class CheckoutRequestValidator : AbstractValidator<CheckoutRequest
     public CheckoutRequestValidator()
     {
         RuleFor(x => x.Provider).IsInEnum();
-        RuleFor(x => x.DeliveryAddressId).NotEmpty();
+        RuleFor(x => x.DeliveryAddressId)
+            .Must(id => !id.HasValue || id.Value != Guid.Empty)
+            .WithMessage("Delivery address ID must be a valid non-empty ID when provided.");
         RuleFor(x => x.Comments).MaximumLength(1024);
         RuleFor(x => x.PromoCode).MaximumLength(64);
     }

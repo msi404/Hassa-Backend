@@ -13,8 +13,7 @@ public interface IPromotionService : IServiceBase<PromotionDTO, PromotionCreateD
     Task<PromotionContextDTO?> GetContextByPromotionIdAsync(Guid promotionId, CancellationToken cancellationToken = default);
 
     Task<PromotionEvaluation> EvaluateAsync(
-        Guid? promotionId,
-        string? promoCode,
+        string promoCode,
         Guid userId,
         string? phoneNumber,
         IReadOnlyCollection<OrderItem> orderItems,

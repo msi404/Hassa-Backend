@@ -14,6 +14,19 @@ namespace Hassa_Backend.Extensions
 {
     public static class AppBuilderExtensions
     {
+        /// <summary>
+        /// Applies pending migrations before local or test data seeders query the
+        /// database. Production migrations remain an explicit deployment step.
+        /// </summary>
+        public static async Task<WebApplication> UseDatabaseMigrations(this WebApplication app)
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var context = scope.ServiceProvider.GetRequiredService<AppData>();
+            await context.Database.MigrateAsync();
+
+            return app;
+        }
+
         public static async Task<WebApplication> UseSeeder(this WebApplication app)
         {
             using var scope = app.Services.CreateScope();

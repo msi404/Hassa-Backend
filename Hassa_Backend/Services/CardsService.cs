@@ -1,3 +1,4 @@
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Models.Cards;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
@@ -80,15 +81,33 @@ namespace Hassa_Backend.Services
 
         private async Task<string> PostForStringAsync(string path, HttpContent? content, CancellationToken cancellationToken)
         {
-            var response = await _httpClient.PostAsync(path, content, cancellationToken);
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient.PostAsync(path, content, cancellationToken);
+            }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogError(ex, "Cards API request failed before receiving a response on {Path}", path);
+                throw new CardsApiException("The cards provider is currently unavailable.", innerException: ex);
+            }
+            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Cards API request timed out on {Path}", path);
+                throw new CardsApiException("The cards provider did not respond in time.", innerException: ex);
+            }
+
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogError("Cards API Error on {Path}: {StatusCode} {Body}", path, (int)response.StatusCode, body);
 
-                throw new HttpRequestException(
-                    $"Cards API returned {(int)response.StatusCode} on {path}: {body}");
+                var message = response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
+                    ? "The cards provider rejected the configured server credentials."
+                    : "The cards provider request failed.";
+
+                throw new CardsApiException(message, (int)response.StatusCode);
             }
 
             return body;

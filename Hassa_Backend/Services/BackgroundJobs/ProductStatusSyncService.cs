@@ -35,7 +35,7 @@ public sealed class ProductStatusSyncService(
 
     private async Task SyncOnceAsync(CancellationToken cancellationToken)
     {
-        using var scope = scopeFactory.CreateScope();
+        await using var scope = scopeFactory.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<AppData>();
         var catalogProviderFactory = scope.ServiceProvider.GetRequiredService<ICatalogProviderFactory>();
 

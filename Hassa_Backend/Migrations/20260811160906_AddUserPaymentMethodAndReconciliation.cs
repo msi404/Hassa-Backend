@@ -11,12 +11,6 @@ namespace Hassa_Backend.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "ImageUrl",
-                table: "AspNetUsers",
-                type: "text",
-                nullable: true);
-
             migrationBuilder.CreateTable(
                 name: "UserPaymentMethods",
                 columns: table => new
@@ -56,10 +50,6 @@ namespace Hassa_Backend.Migrations
         {
             migrationBuilder.DropTable(
                 name: "UserPaymentMethods");
-
-            migrationBuilder.DropColumn(
-                name: "ImageUrl",
-                table: "AspNetUsers");
         }
     }
 }

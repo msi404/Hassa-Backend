@@ -216,24 +216,18 @@ public sealed class PromotionService
     }
 
     public async Task<PromotionEvaluation> EvaluateAsync(
-        Guid? promotionId,
-        string? promoCode,
+        string promoCode,
         Guid userId,
         string? phoneNumber,
         IReadOnlyCollection<OrderItem> orderItems,
         CancellationToken cancellationToken = default)
     {
-        if (!promotionId.HasValue && string.IsNullOrWhiteSpace(promoCode))
-            throw new InvalidOperationException("A promotion ID or promo code is required.");
+        if (string.IsNullOrWhiteSpace(promoCode))
+            throw new InvalidOperationException("A promo code is required.");
 
-        var normalizedCode = string.IsNullOrWhiteSpace(promoCode) ? null : NormalizePromoCode(promoCode);
-        var query = Query(trackChanges: false);
-        if (promotionId.HasValue)
-            query = query.Where(p => p.Id == promotionId.Value);
-        if (normalizedCode is not null)
-            query = query.Where(p => p.PromoCode == normalizedCode);
-
-        var promotion = await query.FirstOrDefaultAsync(cancellationToken)
+        var normalizedCode = NormalizePromoCode(promoCode);
+        var promotion = await Query(trackChanges: false)
+            .FirstOrDefaultAsync(p => p.PromoCode == normalizedCode, cancellationToken)
             ?? throw new InvalidOperationException("The promo code was not found.");
 
         var now = DateTime.UtcNow;

@@ -1,5 +1,6 @@
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Enums;
@@ -24,7 +25,7 @@ public sealed class CartService(IUnitOfWork unitOfWork) : ICartService
         var product = await unitOfWork.Product
             .FindByCondition(p => p.Id == dto.ProductId, trackChanges: false)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException($"Product '{dto.ProductId}' was not found.");
+            ?? throw new ResourceNotFoundException($"Product '{dto.ProductId}' was not found.");
 
         var cart = await LoadCartAsync(userId, trackChanges: true, cancellationToken);
 
@@ -88,9 +89,11 @@ public sealed class CartService(IUnitOfWork unitOfWork) : ICartService
         return cart.Adapt<OrderDTO>();
     }
 
-    public async Task<OrderDTO> ClearAsync(CancellationToken cancellationToken = default)
+    public async Task<OrderDTO?> ClearAsync(CancellationToken cancellationToken = default)
     {
-        var cart = await RequireCartAsync(cancellationToken);
+        var cart = await LoadCartAsync(RequireUserId(), trackChanges: true, cancellationToken);
+        if (cart is null)
+            return null;
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {

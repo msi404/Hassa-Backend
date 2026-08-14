@@ -1051,6 +1051,9 @@ namespace Hassa_Backend.Migrations
                     b.Property<decimal>("Lng")
                         .HasColumnType("numeric");
 
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
                     b.Property<TimeOnly>("ReceiveTime")
                         .HasColumnType("time without time zone");
 

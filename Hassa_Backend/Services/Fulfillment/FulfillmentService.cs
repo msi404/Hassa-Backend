@@ -131,7 +131,7 @@ public sealed class FulfillmentService(
 
         return issuances.Select(c => new IssuedCardSummaryDTO
         {
-            Id = c.Id,
+            CardId = c.Id,
             OrderItemId = c.OrderItemId,
             ApiProductId = c.ApiProductId,
             ProductName = names.GetValueOrDefault(c.OrderItemId, string.Empty),

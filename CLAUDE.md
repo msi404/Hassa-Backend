@@ -86,6 +86,6 @@ Mirrors by domain area: `Core` (Order, OrderItem, Payment, PaymentTransaction), 
 
 ### Config & secrets
 
-- `appsettings.json` is the main config file — there is no `appsettings.Development.json` or `appsettings.Local.json`, so Development and Production read the same values. It holds live-looking secrets (DB password, JWT signing key, WhatsApp/SMS/Cards/QiCard API tokens) committed directly and tracked in git. Don't add new secrets here — flag it if asked to touch this file, and prefer not to print/log its contents.
+- `appsettings.json` is the main config file. `appsettings.Development.json` contains non-secret local overrides that disable live provider background jobs and reduce EF command-log noise; production keeps background jobs enabled by default. The main settings file holds live-looking secrets (DB password, JWT signing key, WhatsApp/SMS/Cards/QiCard API tokens) committed directly and tracked in git. Don't add new secrets here — flag it if asked to touch this file, and prefer not to print/log its contents.
 - `appsettings.Testing.json` is the one environment-specific override that does exist, used only by the Playwright suite's `Testing` environment (see "End-to-end tests" above) — keep it limited to non-secret test toggles like `Testing:DisableBackgroundJobs`.
 - `ConfigProvider.config` (`Helpers/ConfigProvider.cs`) is a static accessor to `IConfiguration`, used in places (extension methods) that run before DI is fully built.

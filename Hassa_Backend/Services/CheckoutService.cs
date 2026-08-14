@@ -34,21 +34,29 @@ public sealed class CheckoutService(
         if (order.OrderItems.Count == 0)
             throw new InvalidOperationException("The cart is empty.");
 
-        var deliveryAddressExists = await unitOfWork.ClientAddress
-            .FindByCondition(
-                address => address.Id == request.DeliveryAddressId && address.UserId == userId,
-                trackChanges: false)
-            .AnyAsync(cancellationToken);
-        if (!deliveryAddressExists)
-            throw new InvalidOperationException("The selected delivery address was not found.");
+        var requiresDeliveryAddress = order.OrderItems.Any(item =>
+            item.Product.ProductType is ProductType.Device or ProductType.DevicePremium);
+
+        if (requiresDeliveryAddress && !request.DeliveryAddressId.HasValue)
+            throw new InvalidOperationException("A delivery address is required for device purchases.");
+
+        if (request.DeliveryAddressId.HasValue)
+        {
+            var deliveryAddressExists = await unitOfWork.ClientAddress
+                .FindByCondition(
+                    address => address.Id == request.DeliveryAddressId.Value && address.UserId == userId,
+                    trackChanges: false)
+                .AnyAsync(cancellationToken);
+            if (!deliveryAddressExists)
+                throw new InvalidOperationException("The selected delivery address was not found.");
+        }
 
         PromotionEvaluation? promotion = null;
-        if (request.PromotionId.HasValue || !string.IsNullOrWhiteSpace(request.PromoCode))
+        if (!string.IsNullOrWhiteSpace(request.PromoCode))
         {
             var user = await userManager.FindByIdAsync(userId.ToString())
                 ?? throw new InvalidOperationException("The current user was not found.");
             promotion = await promotionService.EvaluateAsync(
-                request.PromotionId,
                 request.PromoCode,
                 userId,
                 user.PhoneNumber,
@@ -119,7 +127,6 @@ public sealed class CheckoutService(
         var user = await userManager.FindByIdAsync(userId.ToString())
             ?? throw new InvalidOperationException("The current user was not found.");
         var promotion = await promotionService.EvaluateAsync(
-            null,
             request.PromoCode,
             userId,
             user.PhoneNumber,

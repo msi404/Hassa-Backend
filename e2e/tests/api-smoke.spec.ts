@@ -35,8 +35,10 @@ type CartItem = {
 
 type Cart = {
   orderItems: CartItem[];
+  promotionId: string | null;
   subtotal: number;
   discountAmount: number;
+  promotionDiscountAmount: number;
   taxAmount: number;
   totalAmount: number;
 };
@@ -53,6 +55,7 @@ type PromotionPreview = {
 
 const baseURL = 'http://127.0.0.1:5192';
 const fixtureProductTitle = 'E2E Test Product';
+const fixtureDeviceTitle = 'E2E Test Device';
 const testJwtSecret = 'e2e-only-jwt-secret-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789';
 
 function base64Url(value: string) {
@@ -110,7 +113,8 @@ test.describe('Hassa customer API smoke tests', () => {
 
     const openApi = await api.get('/openapi/app.json');
     expect(openApi.status()).toBe(200);
-    expect(await openApi.json()).toMatchObject({
+    const openApiDocument = await openApi.json();
+    expect(openApiDocument).toMatchObject({
       info: expect.objectContaining({ title: 'Hassa App API' })
     });
 
@@ -129,6 +133,74 @@ test.describe('Hassa customer API smoke tests', () => {
     expect(provinceEnvelope.data.totalCount).toBeGreaterThan(0);
     expect(provinceEnvelope.data.items.some((province) => province.regions.length > 0)).toBe(true);
 
+    await api.dispose();
+  });
+
+  test('checkout request accepts promo code without exposing promotion ID', async () => {
+    const api = await request.newContext({ baseURL });
+    const openApi = await api.get('/openapi/app.json');
+    expect(openApi.status()).toBe(200);
+
+    const properties = (await openApi.json()).components.schemas.CheckoutRequest.properties;
+    expect(properties).toHaveProperty('promoCode');
+    expect(properties).not.toHaveProperty('promotionId');
+
+    await api.dispose();
+  });
+
+  test('customer can create an address without supplying a user ID', async () => {
+    const publicApi = await request.newContext({ baseURL });
+    const openApi = await publicApi.get('/openapi/app.json');
+    expect(openApi.status()).toBe(200);
+    const openApiDocument = await openApi.json();
+    expect(openApiDocument.paths).toHaveProperty('/api/ClientAddresses/my-addresses');
+    const properties = openApiDocument.components.schemas.CreateMyAddressRequest.properties;
+    expect(properties).toHaveProperty('regionId');
+    expect(properties).not.toHaveProperty('userId');
+
+    const anonymousCreate = await publicApi.post('/api/ClientAddresses/my-addresses', {
+      data: {
+        seconderyPhone: '7700000000',
+        adressText: 'Anonymous address',
+        addressPoint: 'Test point',
+        receiveTime: '10:30:00',
+        lat: 33.3152,
+        lng: 44.3661,
+        regionId: '00000000-0000-0000-0000-000000000000'
+      }
+    });
+    expect(anonymousCreate.status()).toBe(401);
+
+    const provinces = await publicApi.get('/api/Provinces?pageSize=100');
+    expect(provinces.status()).toBe(200);
+    const provincePage = await body<Paged<{ regions: { id: string }[] }>>(provinces);
+    const regionId = provincePage.data.items.flatMap((province) => province.regions)[0]?.id;
+    expect(regionId).toBeDefined();
+    await publicApi.dispose();
+
+    const api = await login();
+    const addressText = `E2E address ${Date.now()}`;
+    const created = await api.post('/api/ClientAddresses/my-addresses', {
+      data: {
+        seconderyPhone: '7700000000',
+        adressText: addressText,
+        addressPoint: 'Near the test landmark',
+        receiveTime: '10:30:00',
+        lat: 33.3152,
+        lng: 44.3661,
+        regionId
+      }
+    });
+    expect(created.status()).toBe(201);
+    const createdAddress = await body<{ id: string; userId: string; adressText: string; regionId: string }>(created);
+    expect(createdAddress.data).toMatchObject({ adressText: addressText, regionId });
+    expect(createdAddress.data.userId).not.toBe('00000000-0000-0000-0000-000000000000');
+
+    const mine = await api.get('/api/ClientAddresses/my-addresses');
+    expect(mine.status()).toBe(200);
+    expect((await body<{ id: string; adressText: string }[]>(mine)).data).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: createdAddress.data.id, adressText: addressText })])
+    );
     await api.dispose();
   });
 
@@ -186,6 +258,20 @@ test.describe('Hassa customer API smoke tests', () => {
     expect(invalidEnvelope.isSuccess).toBe(false);
     expect(invalidEnvelope.stateCode).toBe(400);
 
+    const brands = await api.get('/api/Brands');
+    expect(brands.status()).toBe(200);
+    const brandId = (await body<Paged<{ id: string }>>(brands)).data.items[0].id;
+
+    const wrongEntityId = await api.post('/api/Cart/items', {
+      data: { productId: brandId, quantity: 1 }
+    });
+    expect(wrongEntityId.status()).toBe(404);
+    expect(await body<unknown>(wrongEntityId)).toMatchObject({
+      isSuccess: false,
+      stateCode: 404,
+      message: `Product '${brandId}' was not found.`
+    });
+
     const products = await api.get('/api/Products');
     const productEnvelope = await body<Paged<Product>>(products);
     const product = productEnvelope.data.items.find((item) => item.titleEn === fixtureProductTitle);
@@ -235,6 +321,49 @@ test.describe('Hassa customer API smoke tests', () => {
         stateCode: 502,
         message: 'ZainCash configuration is missing: Msisdn, ReturnUrl.',
         data: { provider: 0, reachedProvider: false, providerStatusCode: null, providerErrorCode: null }
+      });
+    } finally {
+      await clearCart(api);
+      await api.dispose();
+    }
+  });
+
+  test('clearing an empty cart is idempotent', async () => {
+    const api = await login();
+    await clearCart(api);
+
+    const response = await api.delete('/api/Cart');
+    expect(response.status()).toBe(200);
+    expect(await body<null>(response)).toMatchObject({
+      isSuccess: true,
+      stateCode: 200,
+      data: null
+    });
+
+    await api.dispose();
+  });
+
+  test('checkout requires a delivery address for device purchases', async () => {
+    const api = await login();
+    await clearCart(api);
+
+    try {
+      const products = await api.get('/api/Products?pageSize=100');
+      expect(products.status()).toBe(200);
+      const device = (await body<Paged<Product>>(products)).data.items.find(
+        (item) => item.titleEn === fixtureDeviceTitle
+      );
+      expect(device).toMatchObject({ productType: 2 });
+
+      const added = await api.post('/api/Cart/items', { data: { productId: device!.id, quantity: 1 } });
+      expect(added.status()).toBe(200);
+
+      const checkout = await api.post('/api/Checkout', { data: { provider: 0 } });
+      expect(checkout.status()).toBe(400);
+      expect(await body<unknown>(checkout)).toMatchObject({
+        isSuccess: false,
+        stateCode: 400,
+        message: 'A delivery address is required for device purchases.'
       });
     } finally {
       await clearCart(api);
@@ -305,7 +434,7 @@ test.describe('Hassa customer API smoke tests', () => {
     await api.dispose();
   });
 
-  test('customer can preview a product-scoped promo code restricted by phone number', async () => {
+  test('customer can preview and apply a product-scoped promo code restricted by phone number', async () => {
     const api = await login();
     await clearCart(api);
     let promotionId: string | undefined;
@@ -348,6 +477,19 @@ test.describe('Hassa customer API smoke tests', () => {
         existingDiscountAmount: 100,
         promotionDiscountAmount: 90,
         taxAmount: 50,
+        totalAmount: 860
+      });
+
+      const checkout = await api.post('/api/Checkout', {
+        data: { provider: 0, promoCode: promoCode.toLowerCase() }
+      });
+      expect(checkout.status()).toBe(502);
+
+      const cart = await api.get('/api/Cart');
+      expect(cart.status()).toBe(200);
+      expect((await body<Cart>(cart)).data).toMatchObject({
+        promotionId,
+        promotionDiscountAmount: 90,
         totalAmount: 860
       });
     } finally {

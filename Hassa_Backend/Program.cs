@@ -1,6 +1,5 @@
 using Hassa_Backend.Extensions;
 using Hassa_Backend.Helpers;
-using Hassa_Backend.Models.Entities.UserManagment;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 
@@ -48,6 +47,11 @@ app.UseAuth();
 //await app.UseSeeder();
 //await app.UseDomainSeeder();
 //await app.UseSeedRolePermissions(Roles.SuperAdmin);
+
+// Seeders query the current EF model, so local/test databases must be migrated first.
+// Production migrations remain part of the deployment workflow.
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+    await app.UseDatabaseMigrations();
 
 // Small, deterministic fixture set used only by the isolated Playwright suite.
 if (app.Environment.IsEnvironment("Testing"))
