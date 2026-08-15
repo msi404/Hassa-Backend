@@ -27,6 +27,7 @@ using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Repositories;
 using Hassa_Backend.Services;
 using Hassa_Backend.Services.Auth;
+using Hassa_Backend.Services.Attachment;
 using Mapster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -445,6 +446,9 @@ public static class AppServicesExtensions
 
         services.AddScoped<ICustomerAuthServices, CustomerAuthService>();
         services.AddScoped<IProfileService, ProfileService>();
+        services.AddScoped<IAttachmentsService, AttachmentsService>();
+        
+        
 
         return services;
     }
