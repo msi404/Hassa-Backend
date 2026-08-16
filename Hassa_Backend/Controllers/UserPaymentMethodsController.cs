@@ -2,6 +2,8 @@ using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.UserManagment;
+using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Services.Payments;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +14,9 @@ namespace Hassa_Backend.Controllers;
 [Route("api/[controller]")]
 [Authorize]
 [SwaggerGroup("app")]
-public sealed class UserPaymentMethodsController(IUserPaymentMethodService service) : ControllerBase
+public sealed class UserPaymentMethodsController(
+    IUserPaymentMethodService service,
+    IPaymentGatewayService paymentGatewayService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<UserPaymentMethodDTO>> GetMine(CancellationToken cancellationToken)
@@ -23,6 +27,41 @@ public sealed class UserPaymentMethodsController(IUserPaymentMethodService servi
         var methods = await service.GetForUserAsync(userId, cancellationToken);
         var response = BaseResponse<IReadOnlyList<UserPaymentMethodDTO>>.Success(methods);
         return StatusCode(response.StateCode, response);
+    }
+
+    /// Starts a "save this card, don't charge anything" flow - follow the returned redirect,
+    /// the saved method appears in GetMine once the provider confirms it (webhook/verify).
+    [HttpPost("tokenize")]
+    public async Task<IActionResult> Tokenize([FromBody] TokenizeRequestDto dto, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var userId = CurrentUser.GetUserId()
+                ?? throw new UnauthorizedAccessException("Unable to resolve the current user.");
+
+            var result = await paymentGatewayService.InitiateTokenizationAsync(userId, dto.Provider, dto.ReturnUrl, cancellationToken);
+
+            var response = result.Status == PaymentStatus.Failed
+                ? new BaseResponse<TokenizationInitiationResponse>
+                {
+                    StateCode = StatusCodes.Status502BadGateway,
+                    IsSuccess = false,
+                    Message = result.Error ?? "The payment provider did not return a redirect URL.",
+                    Data = result
+                }
+                : BaseResponse<TokenizationInitiationResponse>.Success(result, "Tokenization initiated.");
+
+            return StatusCode(response.StateCode, response);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            var response = BaseResponse<TokenizationInitiationResponse>.Fail(ex.Message, StatusCodes.Status400BadRequest);
+            return StatusCode(response.StateCode, response);
+        }
     }
 
     [HttpPut("{id:guid}/default")]

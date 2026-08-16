@@ -11,6 +11,7 @@ public interface IUnitOfWork
     IRegionRepository Region { get; }
     IClientAddressRepository ClientAddress { get; }
     IUserPaymentMethodRepository UserPaymentMethod { get; }
+    IPaymentMethodTokenizationRepository PaymentMethodTokenization { get; }
 
     IBrandRepository Brand { get; }
     IBannerRepository Banner { get; }

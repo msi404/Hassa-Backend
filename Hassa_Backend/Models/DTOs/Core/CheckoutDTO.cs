@@ -11,6 +11,13 @@ namespace Hassa_Backend.Models.DTOs.Core
 
         /// True when checking out from the mobile app (QiCard mobile SDK) rather than a browser.
         public bool AppChannel { get; set; }
+
+        /// Charge a previously saved payment method directly instead of starting a fresh redirect.
+        /// When set, the saved method's own provider is used and Provider above is ignored.
+        public Guid? PaymentMethodId { get; set; }
+
+        /// Ask the gateway to tokenize the card used for this payment, so it can be saved afterwards.
+        public bool SavePaymentMethod { get; set; }
     }
 
     public class CheckoutResponse

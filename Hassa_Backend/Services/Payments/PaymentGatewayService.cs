@@ -2,6 +2,7 @@ using System.Text.Json;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.Payments;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,22 @@ namespace Hassa_Backend.Services.Payments;
 
 public interface IPaymentGatewayService
 {
-    Task<PaymentInitiationResponse> InitiatePaymentAsync(Guid orderId, PaymentProvider provider, bool appChannel = false, CancellationToken cancellationToken = default);
+    Task<PaymentInitiationResponse> InitiatePaymentAsync(
+        Guid orderId,
+        PaymentProvider provider,
+        bool appChannel = false,
+        Guid? paymentMethodId = null,
+        bool savePaymentMethod = false,
+        CancellationToken cancellationToken = default);
+
+    /// Starts a standalone "save this card, don't charge anything" flow. Throws
+    /// InvalidOperationException when the provider doesn't support it (e.g. Tabadul).
+    Task<TokenizationInitiationResponse> InitiateTokenizationAsync(
+        Guid userId,
+        PaymentProvider provider,
+        string returnUrl,
+        CancellationToken cancellationToken = default);
+
     Task<PaymentVerificationResult> VerifyPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default);
     Task<PaymentVerificationResult> HandleCallbackAsync(PaymentProvider provider, PaymentCallbackData data, CancellationToken cancellationToken = default);
 
@@ -28,6 +44,8 @@ public sealed class PaymentGatewayService(
         Guid orderId,
         PaymentProvider provider,
         bool appChannel = false,
+        Guid? paymentMethodId = null,
+        bool savePaymentMethod = false,
         CancellationToken cancellationToken = default)
     {
         var order = await unitOfWork.Order
@@ -37,26 +55,70 @@ public sealed class PaymentGatewayService(
 
         EnsureCurrentUserOwns(order.UserId);
 
-        var gateway = gatewayFactory.Resolve(provider);
+        var orderReference = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString() : order.OrderNumber;
 
-        var request = new InitiatePaymentRequest
+        InitiatePaymentResult result;
+        PaymentProvider effectiveProvider;
+        object loggedRequest;
+
+        if (paymentMethodId.HasValue)
         {
-            OrderId = order.Id,
-            OrderReference = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString() : order.OrderNumber,
-            Amount = order.TotalAmount,
-            Currency = "IQD",
-            AppChannel = appChannel
-        };
+            // Charging a saved method: the method's own provider is authoritative, not the caller's.
+            var saved = await userPaymentMethodService.GetDecryptedTokenAsync(order.UserId, paymentMethodId.Value, cancellationToken);
+            effectiveProvider = saved.Provider;
 
-        var result = await gateway.InitiateAsync(request, cancellationToken);
+            var chargeRequest = new ChargeTokenRequest
+            {
+                OrderId = order.Id,
+                OrderReference = orderReference,
+                Amount = order.TotalAmount,
+                Currency = "IQD",
+                Token = saved.Token,
+                AppChannel = appChannel,
+                UserId = order.UserId
+            };
+
+            result = await ResolveTokenizing(effectiveProvider).ChargeTokenAsync(chargeRequest, cancellationToken);
+
+            // Never persist the decrypted token in the transaction log.
+            loggedRequest = new
+            {
+                chargeRequest.OrderId,
+                chargeRequest.OrderReference,
+                chargeRequest.Amount,
+                chargeRequest.Currency,
+                chargeRequest.AppChannel,
+                chargeRequest.UserId,
+                PaymentMethodId = paymentMethodId
+            };
+        }
+        else
+        {
+            effectiveProvider = provider;
+            var gateway = gatewayFactory.Resolve(provider);
+
+            var request = new InitiatePaymentRequest
+            {
+                OrderId = order.Id,
+                OrderReference = orderReference,
+                Amount = order.TotalAmount,
+                Currency = "IQD",
+                AppChannel = appChannel,
+                SavePaymentMethod = savePaymentMethod,
+                UserId = order.UserId
+            };
+
+            result = await gateway.InitiateAsync(request, cancellationToken);
+            loggedRequest = request;
+        }
 
         var payment = new Payment
         {
             Id = Guid.NewGuid(),
             CreatedAt = DateTime.UtcNow,
             OrderId = order.Id,
-            Provider = provider,
-            Gateway = provider.ToString(),
+            Provider = effectiveProvider,
+            Gateway = effectiveProvider.ToString(),
             Amount = order.TotalAmount,
             Currency = "IQD",
             ProviderReference = result.ProviderReference,
@@ -72,7 +134,7 @@ public sealed class PaymentGatewayService(
             Id = Guid.NewGuid(),
             CreatedAt = DateTime.UtcNow,
             OrderId = order.Id,
-            Provider = provider.ToString(),
+            Provider = effectiveProvider.ToString(),
             TransactionId = string.IsNullOrWhiteSpace(result.ProviderReference) ? payment.Id.ToString() : result.ProviderReference,
             ProviderReference = result.ProviderReference,
             Status = result.Status == PaymentStatus.Failed
@@ -80,7 +142,7 @@ public sealed class PaymentGatewayService(
                 : PaymentTransactionStatus.Initiated,
             Amount = order.TotalAmount,
             Currency = "IQD",
-            RequestPayload = JsonSerializer.Serialize(request),
+            RequestPayload = JsonSerializer.Serialize(loggedRequest),
             ResponsePayload = result.RawResponse,
             FailureReason = result.Error
         };
@@ -106,6 +168,67 @@ public sealed class PaymentGatewayService(
             ProviderStatusCode = result.ProviderStatusCode,
             ProviderErrorCode = result.ProviderErrorCode
         };
+    }
+
+    public async Task<TokenizationInitiationResponse> InitiateTokenizationAsync(
+        Guid userId,
+        PaymentProvider provider,
+        string returnUrl,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureCurrentUserOwns(userId);
+
+        var gateway = ResolveTokenizing(provider);
+
+        InitiatePaymentResult result;
+        try
+        {
+            result = await gateway.InitiateTokenizationAsync(
+                new TokenizationRequest { UserId = userId, ReturnUrl = returnUrl },
+                cancellationToken);
+        }
+        catch (NotSupportedException ex)
+        {
+            throw new InvalidOperationException(ex.Message);
+        }
+
+        var tokenization = new PaymentMethodTokenization
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = DateTime.UtcNow,
+            UserId = userId,
+            Provider = provider,
+            ProviderReference = result.ProviderReference,
+            Status = result.Status == PaymentStatus.Failed
+                ? PaymentTransactionStatus.Failed
+                : PaymentTransactionStatus.Initiated,
+            RawResponse = result.RawResponse,
+            FailureReason = result.Error
+        };
+
+        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            unitOfWork.PaymentMethodTokenization.Create(tokenization);
+            return Task.CompletedTask;
+        }, cancellationToken);
+
+        return new TokenizationInitiationResponse
+        {
+            TokenizationId = tokenization.Id,
+            ProviderReference = result.ProviderReference,
+            RedirectUrl = result.RedirectUrl,
+            Status = result.Status,
+            Error = result.Error,
+            ProviderStatusCode = result.ProviderStatusCode,
+            ProviderErrorCode = result.ProviderErrorCode
+        };
+    }
+
+    private ITokenizingPaymentGateway ResolveTokenizing(PaymentProvider provider)
+    {
+        var gateway = gatewayFactory.Resolve(provider);
+        return gateway as ITokenizingPaymentGateway
+            ?? throw new InvalidOperationException($"{provider} does not support saving payment methods.");
     }
 
     public async Task<PaymentVerificationResult> VerifyPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default)
@@ -145,7 +268,19 @@ public sealed class PaymentGatewayService(
             .FirstOrDefaultAsync(cancellationToken);
 
         if (payment is not null)
+        {
             await ApplyResultAsync(payment, result, cancellationToken);
+            return result;
+        }
+
+        // No matching Payment (real order) - this notification may be for a standalone
+        // "save a card, no charge" request instead.
+        var tokenization = await unitOfWork.PaymentMethodTokenization
+            .FindByCondition(t => t.Provider == provider && t.ProviderReference == result.ProviderReference, trackChanges: true)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (tokenization is not null)
+            await ApplyTokenizationResultAsync(tokenization, result, cancellationToken);
 
         return result;
     }
@@ -239,8 +374,9 @@ public sealed class PaymentGatewayService(
                 order.UpdatedAt = DateTime.UtcNow;
                 unitOfWork.Order.Update(order);
 
-                // Metadata-only: this only records what card was used for display later
-                // ("Visa •••• 1234") - it does not enable charging without a redirect.
+                // Records what card was used for display ("Visa •••• 1234") and, when the gateway
+                // reported one (SavePaymentMethod:true request, or Tabadul creating a binding on
+                // its own), the token/binding that lets a later payment charge it directly.
                 if (result.Status == PaymentStatus.Paid)
                 {
                     await userPaymentMethodService.UpsertFromPaymentAsync(
@@ -248,8 +384,45 @@ public sealed class PaymentGatewayService(
                         payment.Provider,
                         result.CardLastFour,
                         result.CardBrand,
+                        result.Token,
+                        result.TokenType,
+                        result.TokenExpiresAt,
+                        payment.ProviderReference,
                         cancellationToken);
                 }
+            }
+        }, cancellationToken);
+    }
+
+    private async Task ApplyTokenizationResultAsync(
+        PaymentMethodTokenization tokenization,
+        PaymentVerificationResult result,
+        CancellationToken cancellationToken)
+    {
+        var newStatus = MapStatus(result.Status);
+        if (tokenization.Status == newStatus)
+            return;
+
+        await unitOfWork.ExecuteInTransactionAsync(async _ =>
+        {
+            tokenization.Status = newStatus;
+            tokenization.RawResponse = result.RawResponse;
+            tokenization.FailureReason = result.Error;
+            tokenization.UpdatedAt = DateTime.UtcNow;
+            unitOfWork.PaymentMethodTokenization.Update(tokenization);
+
+            if (result.Status == PaymentStatus.Paid && !string.IsNullOrWhiteSpace(result.Token))
+            {
+                await userPaymentMethodService.UpsertFromPaymentAsync(
+                    tokenization.UserId,
+                    tokenization.Provider,
+                    result.CardLastFour,
+                    result.CardBrand,
+                    result.Token,
+                    result.TokenType,
+                    result.TokenExpiresAt,
+                    tokenization.ProviderReference,
+                    cancellationToken);
             }
         }, cancellationToken);
     }

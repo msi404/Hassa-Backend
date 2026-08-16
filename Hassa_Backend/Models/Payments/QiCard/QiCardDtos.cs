@@ -21,6 +21,57 @@ public sealed class QiCardCreatePaymentRequest
 
     [JsonPropertyName("appChannel")]
     public bool AppChannel { get; set; }
+
+    /// Request a payment token be generated for this payment (saved-while-paying flow).
+    [JsonPropertyName("needPaymentToken")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NeedPaymentToken { get; set; }
+
+    /// Kind of token requested: AUTH / NON_RECUR / UNAUTH. See QiCardOptions.DefaultTokenType.
+    [JsonPropertyName("tokenType")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TokenType { get; set; }
+
+    /// True for the standalone "save a card, don't charge anything" flow - omits amount entirely.
+    [JsonPropertyName("nonPaymentOperation")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NonPaymentOperation { get; set; }
+}
+
+/// Pay-with-token request. Distinct shape from QiCardCreatePaymentRequest - the doc nests the token
+/// under paymentData rather than sending it flat.
+public sealed class QiCardChargeTokenRequest
+{
+    [JsonPropertyName("requestId")]
+    public string RequestId { get; set; } = string.Empty;
+
+    /// True for a merchant-initiated/off-session charge using a previously saved token.
+    [JsonPropertyName("recurrent")]
+    public bool Recurrent { get; set; } = true;
+
+    [JsonPropertyName("amount")]
+    public decimal Amount { get; set; }
+
+    [JsonPropertyName("currency")]
+    public string Currency { get; set; } = "IQD";
+
+    [JsonPropertyName("paymentData")]
+    public QiCardTokenPaymentData PaymentData { get; set; } = new();
+
+    [JsonPropertyName("finishPaymentUrl")]
+    public string FinishPaymentUrl { get; set; } = string.Empty;
+
+    [JsonPropertyName("notificationUrl")]
+    public string NotificationUrl { get; set; } = string.Empty;
+}
+
+public sealed class QiCardTokenPaymentData
+{
+    [JsonPropertyName("paymentType")]
+    public string PaymentType { get; set; } = "PAYMENT_TOKEN";
+
+    [JsonPropertyName("paymentToken")]
+    public string PaymentToken { get; set; } = string.Empty;
 }
 
 public sealed class QiCardPaymentResponse
@@ -45,6 +96,28 @@ public sealed class QiCardPaymentResponse
 
     [JsonPropertyName("formUrl")]
     public string? FormUrl { get; set; }
+
+    [JsonPropertyName("tokenGenerationRequested")]
+    public bool TokenGenerationRequested { get; set; }
+
+    /// Present once the underlying payment reaches SUCCESS, when a token was requested.
+    [JsonPropertyName("paymentToken")]
+    public QiCardPaymentToken? PaymentToken { get; set; }
+}
+
+public sealed class QiCardPaymentToken
+{
+    [JsonPropertyName("token")]
+    public string? Token { get; set; }
+
+    [JsonPropertyName("originalPaymentId")]
+    public string? OriginalPaymentId { get; set; }
+
+    [JsonPropertyName("type")]
+    public string? Type { get; set; }
+
+    [JsonPropertyName("validTo")]
+    public DateTime? ValidTo { get; set; }
 }
 
 public sealed class QiCardWebhookPayload

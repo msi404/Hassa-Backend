@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace Hassa_Backend.Services.Payments;
 
-public sealed class TabadulGateway : IPaymentGateway
+public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
 {
     // EPG mixes casing across endpoints (formUrl on register.do, OrderStatus on
     // getOrderStatus.do), so bind case-insensitively rather than per-property.
@@ -34,23 +34,52 @@ public sealed class TabadulGateway : IPaymentGateway
 
     public PaymentProvider Provider => PaymentProvider.Tabadul;
 
-    public async Task<InitiatePaymentResult> InitiateAsync(InitiatePaymentRequest request, CancellationToken cancellationToken = default)
+    public Task<InitiatePaymentResult> InitiateAsync(InitiatePaymentRequest request, CancellationToken cancellationToken = default)
     {
         var returnUrl = string.IsNullOrWhiteSpace(request.ReturnUrl)
             ? _options.ReturnUrl
             : request.ReturnUrl;
 
+        return RegisterOrderAsync(request.OrderReference, request.Amount, returnUrl, request.UserId, bindingId: null, cancellationToken);
+    }
+
+    public Task<InitiatePaymentResult> InitiateTokenizationAsync(TokenizationRequest request, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            "Tabadul does not support saving a card without a real payment - a binding is created " +
+            "(when EPG chooses to) as a side effect of the customer's first paid order.");
+
+    public Task<InitiatePaymentResult> ChargeTokenAsync(ChargeTokenRequest request, CancellationToken cancellationToken = default)
+        // Per the doc, an order with a bindingId is still redirected to a hosted page where only
+        // the CVC must be entered - this is not a silent server-side charge like QiCard's.
+        => RegisterOrderAsync(request.OrderReference, request.Amount, _options.ReturnUrl, request.UserId, request.Token, cancellationToken);
+
+    private async Task<InitiatePaymentResult> RegisterOrderAsync(
+        string orderReference,
+        decimal amount,
+        string returnUrl,
+        Guid? userId,
+        string? bindingId,
+        CancellationToken cancellationToken)
+    {
         var form = new Dictionary<string, string>
         {
             ["userName"] = _options.Username,
             ["password"] = _options.Password,
-            ["orderNumber"] = request.OrderReference,
+            ["orderNumber"] = orderReference,
             // Spec: "Order amount in the minor denomination (for example, cents)." The exponent
             // EPG uses for IQD is a gateway-side setting, so the scale is configurable.
-            ["amount"] = ((long)decimal.Round(request.Amount * _options.AmountMultiplier)).ToString(CultureInfo.InvariantCulture),
+            ["amount"] = ((long)decimal.Round(amount * _options.AmountMultiplier)).ToString(CultureInfo.InvariantCulture),
             ["currency"] = _options.Currency,
             ["returnUrl"] = returnUrl
         };
+
+        // Lets EPG associate any binding it creates with this user. Sent whenever known, on both a
+        // fresh payment and a pay-by-binding one - clientId is what "Managing bindings" keys off of.
+        if (userId.HasValue)
+            form["clientId"] = userId.Value.ToString();
+
+        if (!string.IsNullOrWhiteSpace(bindingId))
+            form["bindingId"] = bindingId;
 
         var response = await PostAsync("register.do", form, cancellationToken);
         var content = response.Content;
@@ -135,12 +164,53 @@ public sealed class TabadulGateway : IPaymentGateway
             };
         }
 
+        var mappedStatus = MapStatus(status.OrderStatus);
+        var bindingId = mappedStatus == PaymentStatus.Paid
+            ? await TryFetchBindingIdAsync(providerReference, cancellationToken)
+            : null;
+
         return new PaymentVerificationResult
         {
-            Status = MapStatus(status.OrderStatus),
+            Status = mappedStatus,
             ProviderReference = providerReference,
-            RawResponse = content
+            RawResponse = content,
+            Token = bindingId
         };
+    }
+
+    /// Best-effort capture of a binding created for this order. The shared doc doesn't include
+    /// getOrderStatusExtended.do's response schema, so BindingId (TabadulOrderStatusExtendedResponse)
+    /// is a guess at the field name - confirm against a real sandbox response and adjust if this
+    /// comes up empty. Never lets a lookup failure affect the real payment result.
+    private async Task<string?> TryFetchBindingIdAsync(string orderId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var form = new Dictionary<string, string>
+            {
+                ["userName"] = _options.Username,
+                ["password"] = _options.Password,
+                ["orderId"] = orderId
+            };
+
+            var response = await PostAsync("getOrderStatusExtended.do", form, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Tabadul getOrderStatusExtended.do returned HTTP {StatusCode}, skipping binding capture.", response.StatusCode);
+                return null;
+            }
+
+            var extended = Deserialize<TabadulOrderStatusExtendedResponse>(response.Content);
+            if (extended is null || HasError(extended.ErrorCode) || string.IsNullOrWhiteSpace(extended.BindingId))
+                return null;
+
+            return extended.BindingId;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Tabadul binding capture threw for order {OrderId}.", orderId);
+            return null;
+        }
     }
 
     public async Task<PaymentVerificationResult> HandleCallbackAsync(PaymentCallbackData data, CancellationToken cancellationToken = default)

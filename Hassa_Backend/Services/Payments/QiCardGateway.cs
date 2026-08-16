@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 
 namespace Hassa_Backend.Services.Payments;
 
-public sealed class QiCardGateway : IPaymentGateway
+public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
 {
     private readonly HttpClient _httpClient;
     private readonly QiCardOptions _options;
@@ -45,9 +45,74 @@ public sealed class QiCardGateway : IPaymentGateway
             Currency = request.Currency,
             FinishPaymentUrl = _options.FinishPaymentUrl,
             NotificationUrl = _options.NotificationUrl,
-            AppChannel = request.AppChannel
+            AppChannel = request.AppChannel,
+            NeedPaymentToken = request.SavePaymentMethod,
+            TokenType = request.SavePaymentMethod ? _options.DefaultTokenType : null
         };
 
+        return await CreatePaymentAsync(body, cancellationToken);
+    }
+
+    public async Task<InitiatePaymentResult> InitiateTokenizationAsync(TokenizationRequest request, CancellationToken cancellationToken = default)
+    {
+        var body = new QiCardCreatePaymentRequest
+        {
+            RequestId = Guid.NewGuid().ToString(),
+            Currency = "IQD",
+            FinishPaymentUrl = string.IsNullOrWhiteSpace(request.ReturnUrl) ? _options.FinishPaymentUrl : request.ReturnUrl,
+            NotificationUrl = _options.NotificationUrl,
+            NeedPaymentToken = true,
+            TokenType = _options.DefaultTokenType,
+            NonPaymentOperation = true
+        };
+
+        return await CreatePaymentAsync(body, cancellationToken);
+    }
+
+    public async Task<InitiatePaymentResult> ChargeTokenAsync(ChargeTokenRequest request, CancellationToken cancellationToken = default)
+    {
+        var body = new QiCardChargeTokenRequest
+        {
+            RequestId = Guid.NewGuid().ToString(),
+            Amount = request.Amount,
+            Currency = request.Currency,
+            PaymentData = new QiCardTokenPaymentData { PaymentToken = request.Token },
+            FinishPaymentUrl = _options.FinishPaymentUrl,
+            NotificationUrl = _options.NotificationUrl
+        };
+
+        var response = await _httpClient.PostAsJsonAsync("payment", body, cancellationToken);
+        var content = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogError("QiCard charge-token error: {Error}", content);
+            throw new HttpRequestException($"QiCard returned {(int)response.StatusCode}: {content}");
+        }
+
+        var payment = JsonSerializer.Deserialize<QiCardPaymentResponse>(content);
+
+        if (payment?.PaymentId is null)
+        {
+            _logger.LogError("QiCard charge-token missing paymentId: {Response}", content);
+            return new InitiatePaymentResult
+            {
+                Status = PaymentStatus.Failed,
+                RawResponse = content
+            };
+        }
+
+        return new InitiatePaymentResult
+        {
+            ProviderReference = payment.PaymentId,
+            RedirectUrl = payment.FormUrl ?? string.Empty,
+            Status = MapStatus(payment.Status, payment.Canceled),
+            RawResponse = content
+        };
+    }
+
+    private async Task<InitiatePaymentResult> CreatePaymentAsync(QiCardCreatePaymentRequest body, CancellationToken cancellationToken)
+    {
         var response = await _httpClient.PostAsJsonAsync("payment", body, cancellationToken);
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
 
@@ -98,7 +163,10 @@ public sealed class QiCardGateway : IPaymentGateway
             ProviderReference = providerReference,
             RawResponse = content,
             CardLastFour = lastFour,
-            CardBrand = brand
+            CardBrand = brand,
+            Token = payment?.PaymentToken?.Token,
+            TokenType = payment?.PaymentToken?.Type,
+            TokenExpiresAt = payment?.PaymentToken?.ValidTo
         };
     }
 

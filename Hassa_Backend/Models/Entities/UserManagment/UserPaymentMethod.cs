@@ -17,11 +17,21 @@ namespace Hassa_Backend.Models.Entities.UserManagment
         /// Card issuer/scheme (e.g. "VISA", "MASTERCARD"), when the gateway reports it. Display only.
         public string? CardBrand { get; set; }
 
-        /// Reserved for a provider-issued token that can be charged directly later.
-        /// Unused today: QiCard's public API doesn't expose card tokenization/charge-by-token,
-        /// so saved methods are metadata-only (see PaymentGatewayService.ApplyResultAsync) and
-        /// every payment - saved method or not - still goes through the normal gateway redirect/3DS flow.
+        /// Encrypted provider token (QiCard payment token) or binding id (Tabadul), protected via
+        /// IDataProtection - see UserPaymentMethodService's "hassa-dp:v1:" prefix convention (same
+        /// one FulfillmentService uses for CardIssuance.EncryptedSerial). Empty when the gateway
+        /// didn't report a token for this method (e.g. a plain non-tokenized payment, or Tabadul
+        /// when binding capture didn't succeed) - such methods display but can't be charged directly.
         public string Token { get; set; } = string.Empty;
+
+        /// QiCard's token kind (AUTH/NON_RECUR/UNAUTH). Null for Tabadul or when no token was captured.
+        public string? TokenType { get; set; }
+
+        /// QiCard's token expiry ("validTo"). Null for Tabadul or when unknown.
+        public DateTime? TokenExpiresAt { get; set; }
+
+        /// The provider's paymentId/orderId that produced Token, for audit/debugging.
+        public string? ProviderReference { get; set; }
 
         public bool IsDefault { get; set; } = false;
 

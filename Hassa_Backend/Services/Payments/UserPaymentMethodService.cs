@@ -2,9 +2,12 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services.Payments;
+
+public sealed record DecryptedPaymentMethod(string Token, PaymentProvider Provider);
 
 public interface IUserPaymentMethodService
 {
@@ -13,18 +16,36 @@ public interface IUserPaymentMethodService
     Task DeleteAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default);
 
     /// Records (or refreshes) the card used for a successful payment so it can be shown as a
-    /// saved method later. Metadata-only: does not enable charging without a redirect. Does not
-    /// persist on its own - callers apply it as part of their own unit of work/transaction.
+    /// saved method later, and - when the gateway reported one - stores an encrypted token/binding
+    /// that can be charged directly later. Does not persist on its own - callers apply it as part
+    /// of their own unit of work/transaction.
     Task UpsertFromPaymentAsync(
         Guid userId,
         PaymentProvider provider,
         string? lastFour,
         string? cardBrand,
+        string? token = null,
+        string? tokenType = null,
+        DateTime? tokenExpiresAt = null,
+        string? providerReference = null,
+        CancellationToken cancellationToken = default);
+
+    /// Decrypts the stored token/binding for a saved method so it can be charged directly.
+    /// Throws InvalidOperationException if the method isn't found, doesn't belong to the caller,
+    /// has no usable token, or the token has expired.
+    Task<DecryptedPaymentMethod> GetDecryptedTokenAsync(
+        Guid userId,
+        Guid paymentMethodId,
         CancellationToken cancellationToken = default);
 }
 
-public sealed class UserPaymentMethodService(IUnitOfWork unitOfWork) : IUserPaymentMethodService
+public sealed class UserPaymentMethodService(
+    IUnitOfWork unitOfWork,
+    IDataProtectionProvider dataProtectionProvider) : IUserPaymentMethodService
 {
+    private const string ProtectedTokenPrefix = "hassa-dp:v1:";
+    private readonly IDataProtector tokenProtector = dataProtectionProvider.CreateProtector(
+        "Hassa_Backend.UserPaymentMethod.Token.v1");
     public async Task<IReadOnlyList<UserPaymentMethodDTO>> GetForUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default)
@@ -101,19 +122,36 @@ public sealed class UserPaymentMethodService(IUnitOfWork unitOfWork) : IUserPaym
         PaymentProvider provider,
         string? lastFour,
         string? cardBrand,
+        string? token = null,
+        string? tokenType = null,
+        DateTime? tokenExpiresAt = null,
+        string? providerReference = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(lastFour))
+        if (string.IsNullOrWhiteSpace(lastFour) && string.IsNullOrWhiteSpace(token))
             return;
 
-        var existing = await unitOfWork.UserPaymentMethod
-            .FindByCondition(m => m.UserId == userId && m.Provider == provider && m.LastFour == lastFour, trackChanges: true)
-            .FirstOrDefaultAsync(cancellationToken);
+        var protectedToken = string.IsNullOrWhiteSpace(token)
+            ? null
+            : ProtectedTokenPrefix + tokenProtector.Protect(token);
+
+        var existing = string.IsNullOrWhiteSpace(lastFour)
+            ? null
+            : await unitOfWork.UserPaymentMethod
+                .FindByCondition(m => m.UserId == userId && m.Provider == provider && m.LastFour == lastFour, trackChanges: true)
+                .FirstOrDefaultAsync(cancellationToken);
 
         if (existing is not null)
         {
             if (!string.IsNullOrWhiteSpace(cardBrand))
                 existing.CardBrand = cardBrand;
+            if (protectedToken is not null)
+            {
+                existing.Token = protectedToken;
+                existing.TokenType = tokenType;
+                existing.TokenExpiresAt = tokenExpiresAt;
+                existing.ProviderReference = providerReference;
+            }
             existing.UpdatedAt = DateTime.UtcNow;
             unitOfWork.UserPaymentMethod.Update(existing);
             return;
@@ -132,7 +170,34 @@ public sealed class UserPaymentMethodService(IUnitOfWork unitOfWork) : IUserPaym
             Provider = provider,
             LastFour = lastFour,
             CardBrand = cardBrand,
+            Token = protectedToken ?? string.Empty,
+            TokenType = tokenType,
+            TokenExpiresAt = tokenExpiresAt,
+            ProviderReference = providerReference,
             IsDefault = !hasAny
         });
+    }
+
+    public async Task<DecryptedPaymentMethod> GetDecryptedTokenAsync(
+        Guid userId,
+        Guid paymentMethodId,
+        CancellationToken cancellationToken = default)
+    {
+        var method = await unitOfWork.UserPaymentMethod
+            .FindByCondition(m => m.Id == paymentMethodId && m.UserId == userId, trackChanges: false)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Payment method was not found.");
+
+        if (string.IsNullOrWhiteSpace(method.Token))
+            throw new InvalidOperationException("This payment method has no saved token to charge.");
+
+        if (method.TokenExpiresAt is { } expiresAt && expiresAt <= DateTime.UtcNow)
+            throw new InvalidOperationException("This payment method's saved token has expired.");
+
+        if (!method.Token.StartsWith(ProtectedTokenPrefix, StringComparison.Ordinal))
+            throw new InvalidOperationException("This payment method's saved token is unreadable.");
+
+        var token = tokenProtector.Unprotect(method.Token[ProtectedTokenPrefix.Length..]);
+        return new DecryptedPaymentMethod(token, method.Provider);
     }
 }

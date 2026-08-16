@@ -14,7 +14,10 @@ public sealed class UserPaymentMethodConfiguration : IEntityTypeConfiguration<Us
 
         builder.Property(m => m.LastFour).HasMaxLength(4);
         builder.Property(m => m.CardBrand).HasMaxLength(32);
-        builder.Property(m => m.Token).HasMaxLength(256);
+        // Encrypted (IDataProtection) payload, not a raw token - needs more room than a raw one would.
+        builder.Property(m => m.Token).HasMaxLength(2048);
+        builder.Property(m => m.TokenType).HasMaxLength(16);
+        builder.Property(m => m.ProviderReference).HasMaxLength(64);
 
         builder.HasOne(m => m.User)
             .WithMany()

@@ -64,15 +64,20 @@ Controller → Service → Repository/UnitOfWork → EF Core (`AppData` : `Ident
 
 ### API grouping (app vs dashboard)
 
-Two separate OpenAPI documents are generated (`AddScalarOpenApiConfig` in `Extensions/AppServiceExtentions.cs`): `"app"` (mobile app endpoints) and `"dashboard"` (admin endpoints). Membership is controlled by `[SwaggerGroup("app", "dashboard")]` on a controller or action (`ActionFilters/SwaggerGroupAttribute.cs`); no attribute means "include in both". When adding endpoints, set this attribute deliberately.
+Two separate OpenAPI documents are generated (`AddScalarOpenApiConfig` in `Extensions/AppServiceExtentions.cs`): `"app"` (mobile app endpoints) and `"dashboard"` (admin endpoints). Membership is controlled by `[SwaggerGroup("app", "dashboard")]` on a controller or action (`ActionFilters/SwaggerGroupAttribute.cs`); no attribute means "include in both". Because CRUD actions live on `CrudControllerBase` and a subclass can't annotate them individually, `[SwaggerWriteGroup(...)]` (`ActionFilters/SwaggerWriteGroupAttribute.cs`) narrows just the write actions (POST/PUT/PATCH/DELETE) to a subset of documents while the class-level `SwaggerGroup` keeps governing reads — used on several simple CRUD controllers (e.g. `ProductsController`, `BrandsController`, `ProvincesController`) to keep writes dashboard-only. When adding endpoints, set these attributes deliberately.
 
-### Payments & external integrations
+### Payments & card fulfillment
 
 Two distinct provider-abstraction layers exist — don't conflate them:
-- **`Services/Payments/`**: `IPaymentGateway` implementations (`ZainCashGateway`, `QiCardGateway`) behind `IPaymentGatewayFactory`, resolved by `PaymentProvider` enum. Used for order checkout payment initiation/verification/callbacks (`PaymentGatewayController`).
-- **`Integrations/`**: `IProviderClient` implementations (`Integrations/Cards/CardsProviderClient.cs`) behind `IProviderClientFactory`, resolved by string `ServiceCode`. Used for card/top-up product fulfillment (quotes + fulfillment) against third-party providers.
+- **`Services/Payments/`**: `IPaymentGateway` implementations (`ZainCashGateway`, `QiCardGateway`, `TabadulGateway`) behind `IPaymentGatewayFactory`, resolved by the `PaymentProvider` enum. Used for order checkout payment initiation/verification/callbacks (`PaymentGatewayController`).
+- **`Services/Catalog/`**: `ICatalogProviderClient` implementations (`LikeCardCatalogProvider`, `NojoomCatalogProvider`) behind `ICatalogProviderFactory`, resolved by the `ProductSource` enum. Used to browse/import external card/top-up catalog products (dashboard picks a product from the provider to create locally).
 
-Other outbound integrations (`SmsService`, `WhatsAppService`, `CardsService`) are registered as typed `HttpClient`s and configured via `Options` bound from config sections (`Sms`, `WhatsApp`, `Cards`).
+Fulfilling a paid card/top-up order is a separate concern from both of the above:
+- **`Services/Fulfillment/`** (`IFulfillmentService`) confirms payment and fulfills an order (issues cards), and lets the order's owner reveal/decrypt a purchased card's redeemable code on demand — the code itself is never persisted in plaintext, only the provider's encrypted serial (`CardIssuance` entity).
+- **`Services/LikeCard/`** and the top-level `Services/CardsService.cs` (Nojoom) are the raw third-party HTTP clients that `Services/Catalog/` and card issuance sit on top of.
+- **`Services/Delivery/`** (`IDeliveryDispatchService`, `BoxyDeliveryDispatchService`) dispatches physical delivery via Boxy for orders that need shipment.
+
+Other outbound integrations (`SmsService`, `WhatsAppService`) are registered as typed `HttpClient`s and configured via `Options` bound from config sections (`Sms`, `WhatsApp`, `Cards`, `LikeCard`).
 
 ### Response & error conventions
 

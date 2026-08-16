@@ -30,3 +30,18 @@ public sealed class TabadulOrderStatusResponse
 
     public string? ErrorMessage { get; set; }
 }
+
+/// Response from getOrderStatusExtended.do. The shared doc doesn't include this endpoint's schema -
+/// BindingId is a best-effort top-level field name (case-insensitive binding, same as
+/// TabadulOrderStatusResponse) and needs confirming against a real sandbox response; if EPG nests it
+/// elsewhere, TabadulGateway.TryFetchBindingIdAsync will simply keep returning null.
+public sealed class TabadulOrderStatusExtendedResponse
+{
+    public int? OrderStatus { get; set; }
+    public string? BindingId { get; set; }
+
+    [JsonConverter(typeof(NumberOrStringConverter))]
+    public string? ErrorCode { get; set; }
+
+    public string? ErrorMessage { get; set; }
+}
