@@ -8,6 +8,8 @@ namespace Hassa_Backend.Services.Interfaces;
 public interface IPlatformService : IServiceBase<PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>
 {
     Task<BaseResponse<PagedList<PlatformDTO>>> GetParantPlatform(BaseFilter filter);
+    Task<BaseResponse<PagedList<PlatformDTO>>> GetLeafPlatform(BaseFilter filter);
+    
 
 
 }
