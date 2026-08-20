@@ -17,5 +17,11 @@ public sealed class PlatformsController(IServiceManger services)
         var platforms = await services.PlatformService.GetParantPlatform(filter);
 
         return Ok(platforms);
+    }[HttpGet("leaf")]
+    public async Task<IActionResult> GetAllLeaf([FromQuery] BaseFilter filter)
+    {
+        var platforms = await services.PlatformService.GetLeafPlatform(filter);
+
+        return Ok(platforms);
     }
 }
