@@ -78,6 +78,35 @@ public sealed class PlatformService(
         return BaseResponse<PagedList<PlatformDTO>>.Success(platforms);
     }
 
+    public async Task<BaseResponse<PagedList<PlatformDTO>>> GetLeafPlatform(BaseFilter filter)
+    {
+        var platforms = await Repository.FindByCondition(p => p.PlatformParantId != null, false).Select(p => new PlatformDTO
+            {
+                Id = p.Id,
+                Name = p.Name,
+                NameEn = p.NameEn,
+                Color1 = p.Color1,
+                Color2 = p.Color2,
+                CreatedAt = p.CreatedAt,
+                PlatformApiId = p.PlatformApiId,
+                UpdatedAt = p.UpdatedAt,
+                ImagePath = p.ImagePath,
+                PlatformTypeId = p.PlatformTypeId,
+                PlatformType = p.PlatformType == null ? null : new PlatformTypeSimplifiedDTO
+                {
+                    Id = p.PlatformType.Id,
+                    Name = p.PlatformType.Name,
+                    NameEn = p.PlatformType.NameEn,
+                    ImagePath = p.PlatformType.ImagePath
+                }
+
+            })
+            .Paginate(filter);
+
+        return BaseResponse<PagedList<PlatformDTO>>.Success(platforms);
+    }
+    
+
     private async Task ValidateRelationshipsAsync(
         Guid? parentId,
         Guid? platformTypeId,
