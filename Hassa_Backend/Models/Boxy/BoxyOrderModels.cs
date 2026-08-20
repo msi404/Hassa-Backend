@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Hassa_Backend.Models.Boxy;
@@ -77,20 +78,20 @@ public sealed class BoxyOrderContact
     public string ProvinceCode { get; set; } = string.Empty;
 }
 
-public sealed class BoxyApiResponse<T>
+public sealed class BoxyApiResponse
 {
     [JsonPropertyName("status")]
     public string Status { get; set; } = string.Empty;
 
     [JsonPropertyName("code")]
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    public int Code { get; set; }
+    public int? Code { get; set; }
 
     [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
 
     [JsonPropertyName("object")]
-    public T? Object { get; set; }
+    public JsonElement? Object { get; set; }
 }
 
 public sealed class BoxyCreateOrderResult

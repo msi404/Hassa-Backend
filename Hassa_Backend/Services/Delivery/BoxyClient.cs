@@ -18,6 +18,7 @@ public sealed class BoxyClient(
     ILogger<BoxyClient> logger) : IBoxyClient
 {
     private readonly BoxyOptions _options = options.Value;
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<BoxyOrderResult> CreateOrderAsync(
         BoxyCreateOrderRequest request,
@@ -34,21 +35,34 @@ public sealed class BoxyClient(
 
         using var response = await httpClient.SendAsync(message, cancellationToken);
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
-        BoxyApiResponse<BoxyCreateOrderResult>? result = null;
+        BoxyApiResponse? result = null;
         if (!string.IsNullOrWhiteSpace(content))
         {
             try
             {
-                result = JsonSerializer.Deserialize<BoxyApiResponse<BoxyCreateOrderResult>>(
-                    content,
-                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                result = JsonSerializer.Deserialize<BoxyApiResponse>(content, SerializerOptions);
             }
             catch (JsonException ex)
             {
                 logger.LogWarning(ex, "Boxy returned a non-JSON response with HTTP {StatusCode}", (int)response.StatusCode);
             }
         }
-        var boxyOrder = result?.Object?.Order;
+
+        BoxyOrderResult? boxyOrder = null;
+        if (response.IsSuccessStatusCode &&
+            string.Equals(result?.Status, "success", StringComparison.OrdinalIgnoreCase) &&
+            result?.Object is JsonElement responseObject &&
+            responseObject.ValueKind == JsonValueKind.Object)
+        {
+            try
+            {
+                boxyOrder = responseObject.Deserialize<BoxyCreateOrderResult>(SerializerOptions)?.Order;
+            }
+            catch (JsonException ex)
+            {
+                logger.LogWarning(ex, "Boxy returned an unexpected success payload with HTTP {StatusCode}", (int)response.StatusCode);
+            }
+        }
 
         if (!response.IsSuccessStatusCode ||
             !string.Equals(result?.Status, "success", StringComparison.OrdinalIgnoreCase) ||
@@ -56,6 +70,12 @@ public sealed class BoxyClient(
         {
             var providerMessage = ExtractProviderMessage(content, result?.Message)
                 ?? "Boxy did not accept the delivery order.";
+            if (providerMessage.Contains("Unauthenticated", StringComparison.OrdinalIgnoreCase))
+            {
+                providerMessage =
+                    $"Boxy authentication failed for '{httpClient.BaseAddress?.Host}'. " +
+                    "Verify that Boxy__ApiKey and Boxy__ApiSecret are active credentials for the configured Boxy environment.";
+            }
             logger.LogError(
                 "Boxy create-order failed with HTTP {StatusCode}, provider code {ProviderCode}: {ProviderMessage}",
                 (int)response.StatusCode,
