@@ -5,6 +5,7 @@ using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.Payments;
+using Hassa_Backend.Services.Deliveries;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services.Payments;
@@ -38,7 +39,8 @@ public interface IPaymentGatewayService
 public sealed class PaymentGatewayService(
     IUnitOfWork unitOfWork,
     IPaymentGatewayFactory gatewayFactory,
-    IUserPaymentMethodService userPaymentMethodService) : IPaymentGatewayService
+    IUserPaymentMethodService userPaymentMethodService,
+    IDeliveryDispatchService deliveryDispatchService) : IPaymentGatewayService
 {
     public async Task<PaymentInitiationResponse> InitiatePaymentAsync(
         Guid orderId,
@@ -320,17 +322,25 @@ public sealed class PaymentGatewayService(
 
     private async Task ApplyResultAsync(Payment payment, PaymentVerificationResult result, CancellationToken cancellationToken)
     {
-        // Gateway callbacks and customer retries can deliver the same state more
-        // than once. The payment row already represents that state, so recording
-        // another transaction would make the ledger misleading.
-        if (payment.PaymentStatus == result.Status)
-            return;
-
         var order = await unitOfWork.Order
             .FindByCondition(o => o.Id == payment.OrderId, trackChanges: true)
+            .Include(o => o.OrderItems)
+                .ThenInclude(item => item.Product)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var transaction = new PaymentTransaction
+        var paymentStatusChanged = payment.PaymentStatus != result.Status;
+        var shouldDispatch = result.Status == PaymentStatus.Paid &&
+                             order is not null &&
+                             order.DeliveryId is null &&
+                             deliveryDispatchService.RequiresDispatch(order);
+
+        // Gateway callbacks and customer retries can deliver the same state more than once.
+        // A paid physical order without a delivery is the exception: retry its interrupted dispatch
+        // without adding another payment transaction to the ledger.
+        if (!paymentStatusChanged && !shouldDispatch)
+            return;
+
+        var transaction = paymentStatusChanged ? new PaymentTransaction
         {
             Id = Guid.NewGuid(),
             CreatedAt = DateTime.UtcNow,
@@ -345,21 +355,24 @@ public sealed class PaymentGatewayService(
             Currency = payment.Currency,
             ResponsePayload = result.RawResponse,
             FailureReason = result.Error
-        };
+        } : null;
 
         await unitOfWork.ExecuteInTransactionAsync(async _ =>
         {
-            payment.PaymentStatus = result.Status;
-            payment.GatewayResponse = result.RawResponse;
-            payment.ErrorMessage = result.Error ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(result.ProviderReference))
+            if (paymentStatusChanged)
             {
-                payment.ProviderReference = result.ProviderReference;
-                payment.PaymentId = result.ProviderReference;
+                payment.PaymentStatus = result.Status;
+                payment.GatewayResponse = result.RawResponse;
+                payment.ErrorMessage = result.Error ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(result.ProviderReference))
+                {
+                    payment.ProviderReference = result.ProviderReference;
+                    payment.PaymentId = result.ProviderReference;
+                }
+                payment.UpdatedAt = DateTime.UtcNow;
+                unitOfWork.Payment.Update(payment);
+                unitOfWork.PaymentTransaction.Create(transaction!);
             }
-            payment.UpdatedAt = DateTime.UtcNow;
-            unitOfWork.Payment.Update(payment);
-            unitOfWork.PaymentTransaction.Create(transaction);
 
             if (order is not null)
             {
@@ -377,7 +390,7 @@ public sealed class PaymentGatewayService(
                 // Records what card was used for display ("Visa •••• 1234") and, when the gateway
                 // reported one (SavePaymentMethod:true request, or Tabadul creating a binding on
                 // its own), the token/binding that lets a later payment charge it directly.
-                if (result.Status == PaymentStatus.Paid)
+                if (paymentStatusChanged && result.Status == PaymentStatus.Paid)
                 {
                     await userPaymentMethodService.UpsertFromPaymentAsync(
                         order.UserId,
@@ -389,6 +402,15 @@ public sealed class PaymentGatewayService(
                         result.TokenExpiresAt,
                         payment.ProviderReference,
                         cancellationToken);
+                }
+
+                if (shouldDispatch)
+                {
+                    var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
+                    order.DeliveryId = delivery.Id;
+                    order.Delivery = delivery;
+                    order.Status = OrderStatus.Sent;
+                    unitOfWork.Order.Update(order);
                 }
             }
         }, cancellationToken);

@@ -286,6 +286,7 @@ public static class AppServicesExtensions
         services.AddScoped<IOrderItemRepository, OrderItemRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
+        services.AddScoped<IDeliveryRepository, DeliveryRepository>();
         services.AddScoped<IProvinceRepository, ProvinceRepository>();
         services.AddScoped<IRegionRepository, RegionRepository>();
         services.AddScoped<IClientAddressRepository, ClientAddressRepository>();
@@ -306,6 +307,7 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IOrderItemRepository>(provider.GetRequiredService<IOrderItemRepository>));
         services.AddScoped(provider => new Lazy<IPaymentRepository>(provider.GetRequiredService<IPaymentRepository>));
         services.AddScoped(provider => new Lazy<IPaymentTransactionRepository>(provider.GetRequiredService<IPaymentTransactionRepository>));
+        services.AddScoped(provider => new Lazy<IDeliveryRepository>(provider.GetRequiredService<IDeliveryRepository>));
         services.AddScoped(provider => new Lazy<IProvinceRepository>(provider.GetRequiredService<IProvinceRepository>));
         services.AddScoped(provider => new Lazy<IRegionRepository>(provider.GetRequiredService<IRegionRepository>));
         services.AddScoped(provider => new Lazy<IClientAddressRepository>(provider.GetRequiredService<IClientAddressRepository>));
@@ -327,6 +329,7 @@ public static class AppServicesExtensions
         services.AddScoped<IOrderService, OrderService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IPaymentTransactionService, PaymentTransactionService>();
+        services.AddScoped<IDeliveryService, DeliveryService>();
         services.AddScoped<IProvinceService, ProvinceService>();
         services.AddScoped<IRegionService, RegionService>();
         services.AddScoped<IClientAddressService, ClientAddressService>();
@@ -342,6 +345,7 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IOrderService>(provider.GetRequiredService<IOrderService>));
         services.AddScoped(provider => new Lazy<IPaymentService>(provider.GetRequiredService<IPaymentService>));
         services.AddScoped(provider => new Lazy<IPaymentTransactionService>(provider.GetRequiredService<IPaymentTransactionService>));
+        services.AddScoped(provider => new Lazy<IDeliveryService>(provider.GetRequiredService<IDeliveryService>));
         services.AddScoped(provider => new Lazy<IProvinceService>(provider.GetRequiredService<IProvinceService>));
         services.AddScoped(provider => new Lazy<IRegionService>(provider.GetRequiredService<IRegionService>));
         services.AddScoped(provider => new Lazy<IClientAddressService>(provider.GetRequiredService<IClientAddressService>));

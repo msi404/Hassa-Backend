@@ -49,6 +49,8 @@ public sealed class OrderService(
     {
         var entity = await Repository
             .FindByCondition(e => e.Id == id, trackChanges: true)
+            .Include(e => e.OrderItems)
+                .ThenInclude(item => item.Product)
             .FirstOrDefaultAsync();
         if (entity is null) return default;
 
@@ -56,7 +58,10 @@ public sealed class OrderService(
         entity.Id = id;
         entity.UpdatedAt = DateTime.UtcNow;
 
-        var shouldDispatch = entity.Status == OrderStatus.Confirmed && entity.DeliveryId is null;
+        var shouldDispatch = entity.Status == OrderStatus.Confirmed &&
+                             entity.PaymentStatus == PaymentStatus.Paid &&
+                             entity.DeliveryId is null &&
+                             deliveryDispatchService.RequiresDispatch(entity);
 
         await UnitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -65,6 +70,7 @@ public sealed class OrderService(
                 var delivery = await deliveryDispatchService.DispatchAsync(entity, ct);
                 entity.DeliveryId = delivery.Id;
                 entity.Delivery = delivery;
+                entity.Status = OrderStatus.Sent;
             }
 
             Repository.Update(entity);

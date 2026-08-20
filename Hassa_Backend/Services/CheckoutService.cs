@@ -8,6 +8,7 @@ using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Interfaces;
 using Hassa_Backend.Services.Payments;
+using Hassa_Backend.Services.Deliveries;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -19,6 +20,7 @@ public sealed class CheckoutService(
     IPaymentGatewayService paymentGatewayService,
     IPromotionService promotionService,
     ICartReservationService reservationService,
+    IDeliveryDispatchService deliveryDispatchService,
     UserManager<User> userManager) : ICheckoutService
 {
     public async Task<CheckoutResponse> CheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default)
@@ -36,8 +38,7 @@ public sealed class CheckoutService(
         if (order.OrderItems.Count == 0)
             throw new InvalidOperationException("The cart is empty.");
 
-        var requiresDeliveryAddress = order.OrderItems.Any(item =>
-            item.Product.ProductType is ProductType.Device or ProductType.DevicePremium);
+        var requiresDeliveryAddress = deliveryDispatchService.RequiresDispatch(order);
 
         if (requiresDeliveryAddress && !request.DeliveryAddressId.HasValue)
             throw new InvalidOperationException("A delivery address is required for device purchases.");

@@ -5,6 +5,7 @@ public interface IServiceManger
     IOrderService OrderService { get; }
     IPaymentService PaymentService { get; }
     IPaymentTransactionService PaymentTransactionService { get; }
+    IDeliveryService DeliveryService { get; }
 
     IProvinceService ProvinceService { get; }
     IRegionService RegionService { get; }

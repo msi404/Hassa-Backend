@@ -14,12 +14,21 @@ public sealed class BoxyDeliveryDispatchService(
     ILogger<BoxyDeliveryDispatchService> logger)
     : IDeliveryDispatchService
 {
+    public bool RequiresDispatch(Order order)
+        => order.OrderItems.Any(item =>
+            item.Product is
+            {
+                Source: ProductSource.Nojoom,
+                ProductType: ProductType.Device or ProductType.DevicePremium
+            });
+
     public async Task<Delivery> DispatchAsync(Order order, CancellationToken cancellationToken = default)
     {
         var sourceOrder = await context.Orders
             .AsNoTracking()
             .Include(candidate => candidate.User)
             .Include(candidate => candidate.OrderItems)
+                .ThenInclude(item => item.Product)
             .Include(candidate => candidate.Payment)
             .Include(candidate => candidate.DeliveryAddress)
                 .ThenInclude(address => address!.Region)
@@ -31,15 +40,19 @@ public sealed class BoxyDeliveryDispatchService(
             ?? throw new InvalidOperationException("A delivery address must be selected before dispatching to Boxy.");
         if (string.IsNullOrWhiteSpace(address.Region.Province.Code))
             throw new InvalidOperationException("The delivery province does not have a Boxy province code.");
-        if (sourceOrder.OrderItems.Count == 0)
-            throw new InvalidOperationException("An order without products cannot be dispatched to Boxy.");
+        var physicalItems = sourceOrder.OrderItems
+            .Where(item => item.Product.Source == ProductSource.Nojoom &&
+                           item.Product.ProductType is ProductType.Device or ProductType.DevicePremium)
+            .ToList();
+        if (physicalItems.Count == 0)
+            throw new InvalidOperationException("Only orders containing a Nojoom device can be dispatched to Boxy.");
 
         var request = new BoxyCreateOrderRequest
         {
             IsFragile = false,
             ReadyToPickUp = options.Value.ReadyToPickUp,
             ShipmentFeeType = options.Value.ShipmentFeeType,
-            PaymentType = sourceOrder.PaymentStatus == PaymentStatus.Paid ? "PREPAID" : "COLLECT_ON_DELIVERY",
+            PaymentType = order.PaymentStatus == PaymentStatus.Paid ? "PREPAID" : "COLLECT_ON_DELIVERY",
             PickUpType = options.Value.PickUpType,
             Description = string.IsNullOrWhiteSpace(sourceOrder.Comments)
                 ? $"Hassa order {sourceOrder.OrderNumber}"
@@ -60,7 +73,7 @@ public sealed class BoxyDeliveryDispatchService(
                 RegionName = address.Region.Name,
                 ProvinceCode = address.Region.Province.Code
             },
-            Products = sourceOrder.OrderItems.Select(item => new BoxyOrderProduct
+            Products = physicalItems.Select(item => new BoxyOrderProduct
             {
                 Title = item.Name,
                 Price = checked((long)Math.Round(

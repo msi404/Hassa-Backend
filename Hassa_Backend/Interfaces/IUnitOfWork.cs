@@ -6,6 +6,7 @@ public interface IUnitOfWork
     IOrderItemRepository OrderItem { get; }
     IPaymentRepository Payment { get; }
     IPaymentTransactionRepository PaymentTransaction { get; }
+    IDeliveryRepository Delivery { get; }
 
     IProvinceRepository Province { get; }
     IRegionRepository Region { get; }

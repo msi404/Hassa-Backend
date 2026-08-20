@@ -4,5 +4,6 @@ namespace Hassa_Backend.Services.Deliveries;
 
 public interface IDeliveryDispatchService
 {
+    bool RequiresDispatch(Order order);
     Task<Delivery> DispatchAsync(Order order, CancellationToken cancellationToken = default);
 }

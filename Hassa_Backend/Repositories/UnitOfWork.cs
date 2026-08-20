@@ -13,6 +13,7 @@ public sealed class UnitOfWork(
     Lazy<IOrderItemRepository> orderItemRepository,
     Lazy<IPaymentRepository> paymentRepository,
     Lazy<IPaymentTransactionRepository> paymentTransactionRepository,
+    Lazy<IDeliveryRepository> deliveryRepository,
     Lazy<IProvinceRepository> provinceRepository,
     Lazy<IRegionRepository> regionRepository,
     Lazy<IClientAddressRepository> clientAddressRepository,
@@ -36,6 +37,7 @@ public sealed class UnitOfWork(
     public IOrderItemRepository OrderItem => orderItemRepository.Value;
     public IPaymentRepository Payment => paymentRepository.Value;
     public IPaymentTransactionRepository PaymentTransaction => paymentTransactionRepository.Value;
+    public IDeliveryRepository Delivery => deliveryRepository.Value;
 
     public IProvinceRepository Province => provinceRepository.Value;
     public IRegionRepository Region => regionRepository.Value;
@@ -63,6 +65,7 @@ public sealed class UnitOfWork(
             _ when typeof(T) == typeof(OrderItem) => OrderItem,
             _ when typeof(T) == typeof(Payment) => Payment,
             _ when typeof(T) == typeof(PaymentTransaction) => PaymentTransaction,
+            _ when typeof(T) == typeof(Delivery) => Delivery,
             _ when typeof(T) == typeof(Province) => Province,
             _ when typeof(T) == typeof(Region) => Region,
             _ when typeof(T) == typeof(ClientAddress) => ClientAddress,

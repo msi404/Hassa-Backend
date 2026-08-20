@@ -7,6 +7,7 @@ using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.LikeCard;
 using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
+using Hassa_Backend.Services.Deliveries;
 using Mapster;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,7 @@ public sealed class FulfillmentService(
     ILikeCardService likeCardService,
     ICardsService cardsService,
     ICartReservationService reservationService,
+    IDeliveryDispatchService deliveryDispatchService,
     IDataProtectionProvider dataProtectionProvider,
     ILogger<FulfillmentService> logger) : IFulfillmentService
 {
@@ -70,7 +72,9 @@ public sealed class FulfillmentService(
             };
         }
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        var requiresDelivery = deliveryDispatchService.RequiresDispatch(order);
+
+        await unitOfWork.ExecuteInTransactionAsync(async _ =>
         {
             payment.PaymentStatus = PaymentStatus.Paid;
             payment.UpdatedAt = DateTime.UtcNow;
@@ -79,9 +83,16 @@ public sealed class FulfillmentService(
             order.PaymentStatus = PaymentStatus.Paid;
             if (order.Status is OrderStatus.Draft or OrderStatus.Pending)
                 order.Status = OrderStatus.Processing;
+
+            if (requiresDelivery && order.DeliveryId is null)
+            {
+                var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
+                order.DeliveryId = delivery.Id;
+                order.Delivery = delivery;
+                order.Status = OrderStatus.Sent;
+            }
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
-            return Task.CompletedTask;
         }, cancellationToken);
 
         var (issuances, issuanceError) = await IssueAllCardsAsync(order, cancellationToken);
@@ -94,7 +105,9 @@ public sealed class FulfillmentService(
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
-            order.Status = fulfilled ? OrderStatus.Delivered : OrderStatus.Processing;
+            order.Status = requiresDelivery
+                ? OrderStatus.Sent
+                : fulfilled ? OrderStatus.Delivered : OrderStatus.Processing;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
             return Task.CompletedTask;

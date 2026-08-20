@@ -4,6 +4,7 @@ using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.LikeCard;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Services.Fulfillment;
+using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -61,6 +62,11 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
         catch (Exception ex) when (ex is InvalidOperationException or LikeCardApiException)
         {
             var response = BaseResponse<FulfillmentResponse>.Fail(ex.Message, StatusCodes.Status400BadRequest);
+            return StatusCode(response.StateCode, response);
+        }
+        catch (BoxyApiException ex)
+        {
+            var response = BaseResponse<FulfillmentResponse>.Fail(ex.Message, StatusCodes.Status502BadGateway);
             return StatusCode(response.StateCode, response);
         }
     }
