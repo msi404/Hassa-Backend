@@ -23,6 +23,48 @@ public sealed class CheckoutService(
     IDeliveryDispatchService deliveryDispatchService,
     UserManager<User> userManager) : ICheckoutService
 {
+    public async Task<DeliveryInformationResponse> SaveDeliveryInformationAsync(
+        DeliveryInformationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = CurrentUser.GetUserId()
+            ?? throw new InvalidOperationException("Unable to resolve the current user.");
+
+        var order = await unitOfWork.Order
+            .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: true)
+            .Include(o => o.OrderItems)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("The cart is empty.");
+
+        if (order.OrderItems.Count == 0)
+            throw new InvalidOperationException("The cart is empty.");
+
+        var preferredDeliveryTime = request.PreferredDeliveryTime
+            ?? throw new InvalidOperationException("Preferred delivery time is required.");
+
+        order.RecipientName = request.RecipientName.Trim();
+        order.PhoneNumber = request.PhoneNumber.Trim();
+        order.AdditionalPhoneNumber = NormalizeOptionalText(request.AdditionalPhoneNumber);
+        order.PreferredDeliveryTime = preferredDeliveryTime;
+        order.Note = NormalizeOptionalText(request.Note);
+        order.UpdatedAt = DateTime.UtcNow;
+
+        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            unitOfWork.Order.Update(order);
+            return Task.CompletedTask;
+        }, cancellationToken);
+
+        return new DeliveryInformationResponse
+        {
+            RecipientName = order.RecipientName,
+            PhoneNumber = order.PhoneNumber,
+            AdditionalPhoneNumber = order.AdditionalPhoneNumber,
+            PreferredDeliveryTime = preferredDeliveryTime,
+            Note = order.Note
+        };
+    }
+
     public async Task<CheckoutResponse> CheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default)
     {
         var userId = CurrentUser.GetUserId()
@@ -42,6 +84,9 @@ public sealed class CheckoutService(
 
         if (requiresDeliveryAddress && !request.DeliveryAddressId.HasValue)
             throw new InvalidOperationException("A delivery address is required for device purchases.");
+
+        if (requiresDeliveryAddress && !HasValidDeliveryInformation(order))
+            throw new InvalidOperationException("Delivery information is required for device purchases.");
 
         if (request.DeliveryAddressId.HasValue)
         {
@@ -180,4 +225,14 @@ public sealed class CheckoutService(
             await reservationService.ReserveAsync(item.Product, 1, cancellationToken);
         }
     }
+
+    private static bool HasValidDeliveryInformation(Order order)
+        => !string.IsNullOrWhiteSpace(order.RecipientName) &&
+           IraqiPhoneNumber.Normalize(order.PhoneNumber) is not null &&
+           (string.IsNullOrWhiteSpace(order.AdditionalPhoneNumber) ||
+            IraqiPhoneNumber.Normalize(order.AdditionalPhoneNumber) is not null) &&
+           order.PreferredDeliveryTime.HasValue;
+
+    private static string? NormalizeOptionalText(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

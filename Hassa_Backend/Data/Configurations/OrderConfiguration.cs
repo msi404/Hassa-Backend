@@ -15,6 +15,10 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.OrderNumber).HasMaxLength(64);
         builder.Property(o => o.Currency).HasMaxLength(3).IsRequired();
         builder.Property(o => o.ExternalReference).HasMaxLength(128);
+        builder.Property(o => o.RecipientName).HasMaxLength(150);
+        builder.Property(o => o.PhoneNumber).HasMaxLength(32);
+        builder.Property(o => o.AdditionalPhoneNumber).HasMaxLength(32);
+        builder.Property(o => o.Note).HasMaxLength(500);
 
         builder.Property(o => o.Subtotal).HasPrecision(18, 2);
         builder.Property(o => o.DiscountAmount).HasPrecision(18, 2);

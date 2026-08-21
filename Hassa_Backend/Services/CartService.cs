@@ -95,6 +95,8 @@ public sealed class CartService(
             cart.SetItemQuantity(orderItemId, quantity);
             item.TrimProviderReservations(quantity);
             item.AddProviderReservations(reservations);
+            if (cart.OrderItems.Count == 0)
+                cart.ClearDeliveryInformation();
             cart.UpdatedAt = DateTime.UtcNow;
             return Task.CompletedTask;
         }, cancellationToken);
@@ -112,6 +114,8 @@ public sealed class CartService(
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             cart.RemoveItem(orderItemId);
+            if (cart.OrderItems.Count == 0)
+                cart.ClearDeliveryInformation();
             cart.UpdatedAt = DateTime.UtcNow;
             return Task.CompletedTask;
         }, cancellationToken);
@@ -129,6 +133,7 @@ public sealed class CartService(
         {
             foreach (var item in cart.OrderItems.ToList())
                 cart.RemoveItem(item.Id);
+            cart.ClearDeliveryInformation();
             cart.UpdatedAt = DateTime.UtcNow;
             return Task.CompletedTask;
         }, cancellationToken);

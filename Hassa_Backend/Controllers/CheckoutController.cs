@@ -17,6 +17,28 @@ namespace Hassa_Backend.Controllers;
 [SwaggerGroup("app")]
 public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentService fulfillment) : ControllerBase
 {
+    [HttpPost("delivery-information")]
+    public async Task<IActionResult> SaveDeliveryInformation(
+        [FromBody] DeliveryInformationRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await checkout.SaveDeliveryInformationAsync(request, cancellationToken);
+            var response = BaseResponse<DeliveryInformationResponse>.Success(
+                result,
+                "Delivery information saved.");
+            return StatusCode(response.StateCode, response);
+        }
+        catch (InvalidOperationException ex)
+        {
+            var response = BaseResponse<DeliveryInformationResponse>.Fail(
+                ex.Message,
+                StatusCodes.Status400BadRequest);
+            return StatusCode(response.StateCode, response);
+        }
+    }
+
     [HttpPost]
     public async Task<IActionResult> Checkout([FromBody] CheckoutRequest request, CancellationToken cancellationToken)
     {

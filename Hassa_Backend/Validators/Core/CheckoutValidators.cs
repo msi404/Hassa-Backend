@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Core;
 
 namespace Hassa_Backend.Validators.Core;
@@ -21,5 +22,30 @@ public sealed class PromotionPreviewRequestValidator : AbstractValidator<Promoti
     public PromotionPreviewRequestValidator()
     {
         RuleFor(x => x.PromoCode).NotEmpty().MaximumLength(64);
+    }
+}
+
+public sealed class DeliveryInformationRequestValidator : AbstractValidator<DeliveryInformationRequest>
+{
+    public DeliveryInformationRequestValidator()
+    {
+        RuleFor(x => x.RecipientName)
+            .NotEmpty()
+            .MaximumLength(150);
+
+        RuleFor(x => x.PhoneNumber)
+            .NotEmpty()
+            .Must(phone => IraqiPhoneNumber.Normalize(phone) is not null)
+            .WithMessage("Phone number must be a valid Iraqi mobile number.");
+
+        RuleFor(x => x.AdditionalPhoneNumber)
+            .Must(phone => string.IsNullOrWhiteSpace(phone) || IraqiPhoneNumber.Normalize(phone) is not null)
+            .WithMessage("Additional phone number must be a valid Iraqi mobile number.");
+
+        RuleFor(x => x.PreferredDeliveryTime)
+            .NotNull()
+            .IsInEnum();
+
+        RuleFor(x => x.Note).MaximumLength(500);
     }
 }

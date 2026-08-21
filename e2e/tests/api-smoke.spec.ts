@@ -337,6 +337,69 @@ test.describe('Hassa customer API smoke tests', () => {
     }
   });
 
+  test('customer can save validated delivery information on the current cart', async () => {
+    const api = await login();
+    await clearCart(api);
+
+    try {
+      const products = await api.get('/api/Products?pageSize=100');
+      expect(products.status()).toBe(200);
+      const device = (await body<Paged<Product>>(products)).data.items.find(
+        (item) => item.titleEn === fixtureDeviceTitle
+      );
+      expect(device).toBeDefined();
+
+      const added = await api.post('/api/Cart/items', { data: { productId: device!.id, quantity: 1 } });
+      expect(added.status()).toBe(200);
+
+      const invalid = await api.post('/api/Checkout/delivery-information', {
+        data: {
+          recipientName: 'Hussein Ali Osama',
+          phoneNumber: '12345',
+          preferredDeliveryTime: 'Morning'
+        }
+      });
+      expect(invalid.status()).toBe(400);
+      expect((await body<unknown>(invalid)).message).toContain('valid Iraqi mobile number');
+
+      const saved = await api.post('/api/Checkout/delivery-information', {
+        data: {
+          recipientName: '  Hussein Ali Osama  ',
+          phoneNumber: '0770 123 4567',
+          additionalPhoneNumber: '0780 123 4567',
+          preferredDeliveryTime: 'Evening',
+          note: '  Call before arrival.  '
+        }
+      });
+      expect(saved.status()).toBe(200);
+      expect(await body<unknown>(saved)).toMatchObject({
+        isSuccess: true,
+        stateCode: 200,
+        message: 'Delivery information saved.',
+        data: {
+          recipientName: 'Hussein Ali Osama',
+          phoneNumber: '0770 123 4567',
+          additionalPhoneNumber: '0780 123 4567',
+          preferredDeliveryTime: 'Evening',
+          note: 'Call before arrival.'
+        }
+      });
+
+      const cart = await api.get('/api/Cart');
+      expect(cart.status()).toBe(200);
+      expect((await body<unknown>(cart)).data).toMatchObject({
+        recipientName: 'Hussein Ali Osama',
+        phoneNumber: '0770 123 4567',
+        additionalPhoneNumber: '0780 123 4567',
+        preferredDeliveryTime: 'Evening',
+        note: 'Call before arrival.'
+      });
+    } finally {
+      await clearCart(api);
+      await api.dispose();
+    }
+  });
+
   test('clearing an empty cart is idempotent', async () => {
     const api = await login();
     await clearCart(api);
@@ -373,6 +436,42 @@ test.describe('Hassa customer API smoke tests', () => {
         isSuccess: false,
         stateCode: 400,
         message: 'A delivery address is required for device purchases.'
+      });
+
+      const addresses = await api.get('/api/ClientAddresses/my-addresses');
+      expect(addresses.status()).toBe(200);
+      let addressId = (await body<{ id: string }[]>(addresses)).data[0]?.id;
+      if (!addressId) {
+        const provinces = await api.get('/api/Provinces?pageSize=100');
+        expect(provinces.status()).toBe(200);
+        const provincePage = await body<Paged<{ regions: { id: string }[] }>>(provinces);
+        const regionId = provincePage.data.items.flatMap((province) => province.regions)[0]?.id;
+        expect(regionId).toBeDefined();
+
+        const createdAddress = await api.post('/api/ClientAddresses/my-addresses', {
+          data: {
+            seconderyPhone: '07800000000',
+            adressText: 'E2E delivery address',
+            addressPoint: 'Near the test landmark',
+            receiveTime: '10:30:00',
+            lat: 33.3152,
+            lng: 44.3661,
+            regionId
+          }
+        });
+        expect(createdAddress.status()).toBe(201);
+        addressId = (await body<{ id: string }>(createdAddress)).data.id;
+      }
+      expect(addressId).toBeDefined();
+
+      const checkoutWithoutDeliveryInformation = await api.post('/api/Checkout', {
+        data: { provider: 0, deliveryAddressId: addressId }
+      });
+      expect(checkoutWithoutDeliveryInformation.status()).toBe(400);
+      expect(await body<unknown>(checkoutWithoutDeliveryInformation)).toMatchObject({
+        isSuccess: false,
+        stateCode: 400,
+        message: 'Delivery information is required for device purchases.'
       });
     } finally {
       await clearCart(api);

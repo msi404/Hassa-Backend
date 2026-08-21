@@ -16,6 +16,11 @@ namespace Hassa_Backend.Models.DTOs.Core
         public decimal TaxAmount { get; set; }
         public decimal TotalAmount { get; set; }
         public string? ExternalReference { get; set; }
+        public string? RecipientName { get; set; }
+        public string? PhoneNumber { get; set; }
+        public string? AdditionalPhoneNumber { get; set; }
+        public DeliveryTimeSlot? PreferredDeliveryTime { get; set; }
+        public string? Note { get; set; }
         public Guid? DeliveryAddressId { get; set; }
         public ICollection<OrderItemDTO> OrderItems { get; set; } = new List<OrderItemDTO>();
 

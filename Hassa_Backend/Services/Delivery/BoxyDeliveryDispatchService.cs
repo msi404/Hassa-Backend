@@ -1,4 +1,5 @@
 using Hassa_Backend.Data;
+using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.Boxy;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Enums;
@@ -54,9 +55,7 @@ public sealed class BoxyDeliveryDispatchService(
             ShipmentFeeType = options.Value.ShipmentFeeType,
             PaymentType = order.PaymentStatus == PaymentStatus.Paid ? "PREPAID" : "COLLECT_ON_DELIVERY",
             PickUpType = options.Value.PickUpType,
-            Description = string.IsNullOrWhiteSpace(sourceOrder.Comments)
-                ? $"Hassa order {sourceOrder.OrderNumber}"
-                : sourceOrder.Comments,
+            Description = BuildDescription(sourceOrder),
             Size = options.Value.DefaultPackageSize,
             CustomId = sourceOrder.OrderNumber,
             SavedPickUpAddressUid = IsPlaceholder(options.Value.SavedPickUpAddressUid)
@@ -64,11 +63,14 @@ public sealed class BoxyDeliveryDispatchService(
                 : options.Value.SavedPickUpAddressUid,
             Contact = new BoxyOrderContact
             {
-                FullName = sourceOrder.User.FullName,
+                FullName = string.IsNullOrWhiteSpace(sourceOrder.RecipientName)
+                    ? sourceOrder.User.FullName
+                    : sourceOrder.RecipientName,
                 AddressText = address.AdressText,
-                Phone = NormalizeIraqiPhoneNumber(sourceOrder.User.PhoneNumber)
+                Phone = IraqiPhoneNumber.Normalize(sourceOrder.PhoneNumber ?? sourceOrder.User.PhoneNumber)
                     ?? throw new InvalidOperationException("The customer's phone number is not a valid Iraqi number."),
-                SecondaryPhone = NormalizeIraqiPhoneNumber(address.SeconderyPhone),
+                SecondaryPhone = IraqiPhoneNumber.Normalize(
+                    sourceOrder.AdditionalPhoneNumber ?? address.SeconderyPhone),
                 Email = string.IsNullOrWhiteSpace(sourceOrder.User.Email) ? null : sourceOrder.User.Email,
                 RegionName = address.Region.Name,
                 ProvinceCode = address.Region.Province.Code
@@ -107,31 +109,17 @@ public sealed class BoxyDeliveryDispatchService(
         return delivery;
     }
 
-    private static string? NormalizeIraqiPhoneNumber(string? phoneNumber)
+    private static string BuildDescription(Order order)
     {
-        if (string.IsNullOrWhiteSpace(phoneNumber))
-            return null;
+        var parts = new List<string> { $"Hassa order {order.OrderNumber}" };
+        if (order.PreferredDeliveryTime.HasValue)
+            parts.Add($"Preferred delivery time: {order.PreferredDeliveryTime.Value}");
+        if (!string.IsNullOrWhiteSpace(order.Note))
+            parts.Add($"Delivery note: {order.Note}");
+        if (!string.IsNullOrWhiteSpace(order.Comments))
+            parts.Add($"Order comments: {order.Comments}");
 
-        var value = phoneNumber.Trim()
-            .Replace(" ", string.Empty)
-            .Replace("-", string.Empty)
-            .Replace("(", string.Empty)
-            .Replace(")", string.Empty);
-
-        if (value.StartsWith('+'))
-            value = value[1..];
-        if (value.StartsWith("00964", StringComparison.Ordinal))
-            value = value[2..];
-        else if (value.Length == 11 && value.StartsWith('0'))
-            value = "964" + value[1..];
-        else if (value.Length == 10 && value.StartsWith('7'))
-            value = "964" + value;
-
-        return value.Length == 13 &&
-               value.StartsWith("9647", StringComparison.Ordinal) &&
-               value.All(character => character is >= '0' and <= '9')
-            ? value
-            : null;
+        return string.Join(". ", parts);
     }
 
     private static bool IsPlaceholder(string? value)

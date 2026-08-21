@@ -26,6 +26,11 @@ public class Order : BaseEntity
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = new List<PaymentTransaction>();
 
     public string Comments { get; set; } = string.Empty;
+    public string? RecipientName { get; set; }
+    public string? PhoneNumber { get; set; }
+    public string? AdditionalPhoneNumber { get; set; }
+    public DeliveryTimeSlot? PreferredDeliveryTime { get; set; }
+    public string? Note { get; set; }
     public Guid? DeliveryAddressId { get; set; }
     public ClientAddress? DeliveryAddress { get; set; }
     public Guid? PaymentId { get; set; }
@@ -60,6 +65,17 @@ public class Order : BaseEntity
         Promotion = null;
         PromotionDiscountAmount = 0;
         RecalculateTotals();
+    }
+
+    public void ClearDeliveryInformation()
+    {
+        RecipientName = null;
+        PhoneNumber = null;
+        AdditionalPhoneNumber = null;
+        PreferredDeliveryTime = null;
+        Note = null;
+        DeliveryAddressId = null;
+        DeliveryAddress = null;
     }
 
     public OrderItem AddOrIncrementItem(Product product, int quantity)

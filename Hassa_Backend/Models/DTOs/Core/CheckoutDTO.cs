@@ -28,6 +28,24 @@ namespace Hassa_Backend.Models.DTOs.Core
         public PaymentStatus PaymentStatus { get; set; }
     }
 
+    public sealed class DeliveryInformationRequest
+    {
+        public string RecipientName { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string? AdditionalPhoneNumber { get; set; }
+        public DeliveryTimeSlot? PreferredDeliveryTime { get; set; }
+        public string? Note { get; set; }
+    }
+
+    public sealed class DeliveryInformationResponse
+    {
+        public string RecipientName { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string? AdditionalPhoneNumber { get; set; }
+        public DeliveryTimeSlot PreferredDeliveryTime { get; set; }
+        public string? Note { get; set; }
+    }
+
     public class PromotionPreviewRequest
     {
         public string PromoCode { get; set; } = string.Empty;
