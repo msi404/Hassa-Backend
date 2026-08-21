@@ -513,6 +513,32 @@ test.describe('Hassa customer API smoke tests', () => {
     await api.dispose();
   });
 
+  test('product details can be filtered by out-of-stock status', async () => {
+    const api = await request.newContext({ baseURL });
+    const productsResponse = await api.get(
+      `/api/Products?titleEn=${encodeURIComponent(fixtureProductTitle)}`
+    );
+    expect(productsResponse.status()).toBe(200);
+
+    const products = (await body<Paged<Product>>(productsResponse)).data.items;
+    const product = products.find((item) => item.titleEn === fixtureProductTitle);
+    expect(product).toBeDefined();
+
+    const matchingResponse = await api.get(`/api/Products/${product!.id}?outOfStock=false`);
+    expect(matchingResponse.status()).toBe(200);
+    expect((await body<Product>(matchingResponse)).data.id).toBe(product!.id);
+
+    const mismatchingResponse = await api.get(`/api/Products/${product!.id}?outOfStock=true`);
+    expect(mismatchingResponse.status()).toBe(404);
+    expect(await body<unknown>(mismatchingResponse)).toMatchObject({
+      isSuccess: false,
+      stateCode: 404,
+      message: 'Resource not found.'
+    });
+
+    await api.dispose();
+  });
+
   test('platform Nojoom routes enforce subscription and device filters', async () => {
     const api = await request.newContext({ baseURL });
 

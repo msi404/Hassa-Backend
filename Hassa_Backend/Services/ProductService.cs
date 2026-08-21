@@ -45,6 +45,18 @@ public sealed class ProductService(
         return query;
     }
 
+    public async Task<ProductDTO?> GetById(Guid id, bool? outOfStock)
+    {
+        var query = Query(trackChanges: false).Where(product => product.Id == id);
+
+        if (outOfStock.HasValue)
+            query = query.Where(product => product.OutOfStock == outOfStock.Value);
+
+        return await query
+            .ProjectToType<ProductDTO>()
+            .FirstOrDefaultAsync();
+    }
+
     // Everything except price/image/name is sourced from the product's upstream provider
     // (Nojoom or LikeCard, per dto.Source); image/name only fall back to the provider's value
     // when the admin leaves them blank.
