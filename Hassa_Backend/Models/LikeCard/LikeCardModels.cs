@@ -52,7 +52,13 @@ public sealed class LikeCardProduct
         if (LikeCardJson.TryGetDecimal(element, out var price, "price", "sellPrice", "salePrice"))
             product.Price = price;
 
-        product.ImageUrl = LikeCardJson.GetString(element, "image", "imageUrl", "icon");
+        product.ImageUrl = LikeCardJson.GetString(
+            element,
+            "productImage",
+            "productImageWhiteLabel",
+            "image",
+            "imageUrl",
+            "icon");
 
         return product;
     }

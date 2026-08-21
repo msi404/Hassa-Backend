@@ -106,11 +106,15 @@ public sealed class LikeCardService : ILikeCardService
 
     public async Task<List<LikeCardProduct>> GetProductsAsync(IEnumerable<int> productIds, CancellationToken cancellationToken = default)
     {
-        var ids = productIds.ToList();
-        var root = await PostAsync("products", new Dictionary<string, string>
-        {
-            ["ids"] = string.Join(",", ids)
-        }, cancellationToken);
+        var ids = productIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return [];
+
+        // LikeCard expects a form array. Sending a scalar `ids=508` is silently ignored and
+        // returns an unfiltered product list, which makes a valid product appear not found.
+        var parameters = ids.Select(id =>
+            new KeyValuePair<string, string>("ids[]", id.ToString()));
+        var root = await PostAsync("products", parameters, cancellationToken);
 
         return ReadProductList(root);
     }
@@ -194,19 +198,21 @@ public sealed class LikeCardService : ILikeCardService
         return data.EnumerateArray().Select(LikeCardProduct.From).ToList();
     }
 
-    private async Task<JsonElement> PostAsync(string path, Dictionary<string, string>? additionalParameters, CancellationToken cancellationToken)
+    private async Task<JsonElement> PostAsync(
+        string path,
+        IEnumerable<KeyValuePair<string, string>>? additionalParameters,
+        CancellationToken cancellationToken)
     {
-        var form = new Dictionary<string, string>
+        var form = new List<KeyValuePair<string, string>>
         {
-            ["deviceId"] = _options.DeviceId,
-            ["email"] = _options.Email,
-            ["securityCode"] = _options.SecurityCode,
-            ["langId"] = _options.LangId.ToString()
+            new("deviceId", _options.DeviceId),
+            new("email", _options.Email),
+            new("securityCode", _options.SecurityCode),
+            new("langId", _options.LangId.ToString())
         };
 
         if (additionalParameters is not null)
-            foreach (var (key, value) in additionalParameters)
-                form[key] = value;
+            form.AddRange(additionalParameters);
 
         using var content = new FormUrlEncodedContent(form);
         HttpResponseMessage response;
