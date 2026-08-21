@@ -194,7 +194,10 @@ public class DemoDataSeeder
     {
         var existing = await _context.Set<Product>().ToListAsync();
         if (existing.Count > 0)
+        {
+            await DisableLegacyNojoomDemoProductsAsync(existing);
             return existing;
+        }
 
         Guid Brand(string titleEn) => brands.First(b => b.TitleEn == titleEn).Id;
         Guid Platform(string nameEn) => platforms.First(p => p.NameEn == nameEn).Id;
@@ -207,7 +210,7 @@ public class DemoDataSeeder
                 Title = "ببجي 60 شدة", TitleEn = "PUBG 60 UC",
                 Description = "شحن 60 شدة لببجي موبايل", DescriptionEn = "60 UC top-up for PUBG Mobile",
                 Instructions = "أدخل رقم اللاعب", InstructionsEn = "Enter your player ID",
-                ApiProductId = 1001, IsPublished = true, OrderIndex = 1,
+                ApiProductId = 1001, IsPublished = false, OutOfStock = true, OrderIndex = 1,
                 Source = ProductSource.Nojoom, ProductType = ProductType.Card, IsKey = false,
                 Currency = "IQD", Price = 1500m, DiscountAmount = 0m, TaxAmount = 0m, CartLimit = 10m,
                 ImagePath = "/images/products/pubg-60.png",
@@ -219,7 +222,7 @@ public class DemoDataSeeder
                 Title = "ببجي 325 شدة", TitleEn = "PUBG 325 UC",
                 Description = "شحن 325 شدة لببجي موبايل", DescriptionEn = "325 UC top-up for PUBG Mobile",
                 Instructions = "أدخل رقم اللاعب", InstructionsEn = "Enter your player ID",
-                ApiProductId = 1002, IsPublished = true, OrderIndex = 2,
+                ApiProductId = 1002, IsPublished = false, OutOfStock = true, OrderIndex = 2,
                 Source = ProductSource.Nojoom, ProductType = ProductType.Card, IsKey = false,
                 Currency = "IQD", Price = 7000m, DiscountAmount = 500m, TaxAmount = 0m, CartLimit = 10m,
                 ImagePath = "/images/products/pubg-325.png",
@@ -291,7 +294,7 @@ public class DemoDataSeeder
                 Title = "اشتراك نتفلكس شهر", TitleEn = "Netflix 1 Month",
                 Description = "اشتراك نتفلكس لمدة شهر", DescriptionEn = "One month Netflix subscription",
                 Instructions = "سيتم إرسال بيانات الحساب", InstructionsEn = "Account details will be sent to you",
-                ApiProductId = 3001, IsPublished = true, OrderIndex = 8,
+                ApiProductId = 3001, IsPublished = false, OutOfStock = true, OrderIndex = 8,
                 Source = ProductSource.Nojoom, ProductType = ProductType.Subscription, IsKey = false,
                 Currency = "IQD", Price = 18000m, DiscountAmount = 0m, TaxAmount = 1000m, CartLimit = 2m,
                 ImagePath = "/images/products/netflix-1m.png",
@@ -303,6 +306,33 @@ public class DemoDataSeeder
         _context.AddRange(products);
         await _context.SaveChangesAsync();
         return products;
+    }
+
+    private async Task DisableLegacyNojoomDemoProductsAsync(List<Product> products)
+    {
+        // These records were old UI fixtures, not real Nojoom catalog products. Keep the
+        // rows for existing order references, but prevent them from being sold or reserved.
+        var legacyProducts = products.Where(product =>
+            product.Source == ProductSource.Nojoom
+            && ((product.ApiProductId == 1001 && product.TitleEn == "PUBG 60 UC")
+                || (product.ApiProductId == 1002 && product.TitleEn == "PUBG 325 UC")
+                || (product.ApiProductId == 3001 && product.TitleEn == "Netflix 1 Month")))
+            .ToList();
+
+        var changed = false;
+        foreach (var product in legacyProducts)
+        {
+            if (!product.IsPublished && product.OutOfStock)
+                continue;
+
+            product.IsPublished = false;
+            product.OutOfStock = true;
+            product.UpdatedAt = DateTime.UtcNow;
+            changed = true;
+        }
+
+        if (changed)
+            await _context.SaveChangesAsync();
     }
 
     private async Task SeedPromotionsAsync()

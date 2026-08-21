@@ -56,9 +56,18 @@ public sealed class ProductService(
 
         var snapshot = await catalogProviderFactory.Resolve(dto.Source).GetProductAsync(dto.ApiProductId);
         if (!snapshot.Found)
+        {
             logger.LogWarning(
-                "Product {ApiProductId} from {Source} was not found upstream; creating with admin-supplied data only.",
-                dto.ApiProductId, dto.Source);
+                "Rejected product {ApiProductId} from {Source} because it was not found upstream.",
+                dto.ApiProductId,
+                dto.Source);
+
+            throw new ValidationException([
+                new ValidationFailure(
+                    nameof(dto.ApiProductId),
+                    $"Product '{dto.ApiProductId}' was not found in the {dto.Source} catalog.")
+            ]);
+        }
 
         var cardsRegionId = await ResolveCardsRegionIdAsync(dto.CardsRegionId);
 

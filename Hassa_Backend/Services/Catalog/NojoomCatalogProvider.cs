@@ -8,9 +8,10 @@ public sealed class NojoomCatalogProvider(ICardsService cardsService) : ICatalog
 {
     private static readonly string[] IdKeys = ["companyCardTypeId", "cardTypeId", "id"];
     private static readonly string[] NameKeys = ["name", "cardName", "title"];
-    private static readonly string[] ImageKeys = ["image", "imageUrl", "icon"];
-    private static readonly string[] AvailableKeys = ["available", "inStock", "isActive"];
+    private static readonly string[] ImageKeys = ["image", "imageUrl", "icon", "cover"];
+    private static readonly string[] AvailableKeys = ["available", "inStock", "isActive", "in_stock"];
     private static readonly string[] PriceKeys = ["price", "salePrice"];
+    private static readonly string[] DescriptionKeys = ["description"];
 
     public ProductSource Source => ProductSource.Nojoom;
 
@@ -95,6 +96,7 @@ public sealed class NojoomCatalogProvider(ICardsService cardsService) : ICatalog
             Found = true,
             Name = GetString(element, NameKeys),
             ImageUrl = GetString(element, ImageKeys),
+            Description = GetString(element, DescriptionKeys),
             ReferencePrice = GetDecimal(element, PriceKeys),
             OutOfStock = available is false
         };

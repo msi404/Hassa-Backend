@@ -20,6 +20,8 @@ public sealed class E2eDataSeeder(
     public const string CustomerPassword = "E2eCustomer!123";
     public const string ProductTitleEn = "E2E Test Product";
     public const string DeviceProductTitleEn = "E2E Test Device";
+    public const string NojoomSubscriptionTitleEn = "E2E Nojoom Subscription";
+    public const string LikeCardSubscriptionTitleEn = "E2E LikeCard Subscription";
 
     public async Task SeedAsync()
     {
@@ -221,6 +223,60 @@ public sealed class E2eDataSeeder(
                 TaxAmount = 0m,
                 CartLimit = 2m,
                 ImagePath = "/images/e2e-device.png",
+                BrandId = brand.Id,
+                PlatformId = platform.Id
+            });
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.Products.AnyAsync(p => p.TitleEn == NojoomSubscriptionTitleEn))
+        {
+            context.Products.Add(new Product
+            {
+                Id = Guid.NewGuid(),
+                CreatedAt = DateTime.UtcNow,
+                Title = NojoomSubscriptionTitleEn,
+                TitleEn = NojoomSubscriptionTitleEn,
+                Description = "E2E Nojoom subscription fixture",
+                DescriptionEn = "E2E Nojoom subscription fixture",
+                Instructions = "No external fulfillment.",
+                InstructionsEn = "No external fulfillment.",
+                ApiProductId = 900003,
+                IsPublished = true,
+                OrderIndex = 3,
+                Source = ProductSource.Nojoom,
+                ProductType = ProductType.Subscription,
+                Currency = "IQD",
+                Price = 5_000m,
+                CartLimit = 2m,
+                ImagePath = "/images/e2e-nojoom-subscription.png",
+                BrandId = brand.Id,
+                PlatformId = platform.Id
+            });
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.Products.AnyAsync(p => p.TitleEn == LikeCardSubscriptionTitleEn))
+        {
+            context.Products.Add(new Product
+            {
+                Id = Guid.NewGuid(),
+                CreatedAt = DateTime.UtcNow,
+                Title = LikeCardSubscriptionTitleEn,
+                TitleEn = LikeCardSubscriptionTitleEn,
+                Description = "E2E LikeCard subscription fixture",
+                DescriptionEn = "E2E LikeCard subscription fixture",
+                Instructions = "No external fulfillment.",
+                InstructionsEn = "No external fulfillment.",
+                ApiProductId = 900004,
+                IsPublished = true,
+                OrderIndex = 4,
+                Source = ProductSource.LikeCard,
+                ProductType = ProductType.Subscription,
+                Currency = "IQD",
+                Price = 5_000m,
+                CartLimit = 2m,
+                ImagePath = "/images/e2e-likecard-subscription.png",
                 BrandId = brand.Id,
                 PlatformId = platform.Id
             });

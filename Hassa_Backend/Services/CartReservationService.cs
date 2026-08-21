@@ -1,4 +1,5 @@
 using Hassa_Backend.Exceptions;
+using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Catalog;
@@ -45,25 +46,40 @@ public sealed class CartReservationService(
                 ? Enumerable.Range(0, quantity).Select(_ => $"test-{Guid.NewGuid():N}").ToList()
                 : [];
 
+        // Always revalidate against the provider before reserving. This prevents stale or
+        // manually seeded ApiProductIds from reaching a provider mutation endpoint.
+        var snapshot = await catalogProviderFactory.Resolve(product.Source)
+            .GetProductAsync(product.ApiProductId, cancellationToken);
+
+        if (!snapshot.Found || snapshot.OutOfStock)
+            throw new CartException(
+                $"Product '{product.Id}' is currently unavailable from its provider.",
+                StatusCodes.Status409Conflict);
+
         if (!RequiresProviderReservation(product))
-        {
-            var snapshot = await catalogProviderFactory.Resolve(product.Source)
-                .GetProductAsync(product.ApiProductId, cancellationToken);
-
-            if (!snapshot.Found || snapshot.OutOfStock)
-                throw new CartException(
-                    $"Product '{product.Id}' is currently out of stock.",
-                    StatusCodes.Status409Conflict);
-
             return [];
-        }
 
         var reservationIds = new List<string>(quantity);
         for (var index = 0; index < quantity; index++)
         {
-            var result = await cardsService.HoldCardAsync(
-                product.ApiProductId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                cancellationToken);
+            CardHoldResult result;
+            try
+            {
+                result = await cardsService.HoldCardAsync(
+                    product.ApiProductId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    cancellationToken);
+            }
+            catch (CardsApiException ex) when (ex.ProviderStatusCode == StatusCodes.Status400BadRequest)
+            {
+                logger.LogWarning(
+                    "Nojoom rejected a hold for product {ProductId} (API product {ApiProductId}).",
+                    product.Id,
+                    product.ApiProductId);
+
+                throw new CartException(
+                    $"Product '{product.Id}' could not be reserved by its provider.",
+                    StatusCodes.Status409Conflict);
+            }
 
             if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.HoldId))
             {

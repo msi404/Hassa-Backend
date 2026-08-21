@@ -56,6 +56,7 @@ type PromotionPreview = {
 const baseURL = 'http://127.0.0.1:5192';
 const fixtureProductTitle = 'E2E Test Product';
 const fixtureDeviceTitle = 'E2E Test Device';
+const fixtureNojoomSubscriptionTitle = 'E2E Nojoom Subscription';
 const testJwtSecret = 'e2e-only-jwt-secret-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789';
 
 function base64Url(value: string) {
@@ -409,6 +410,39 @@ test.describe('Hassa customer API smoke tests', () => {
     const manyTypesPage = (await body<Paged<Product>>(manyTypes)).data;
     expect(manyTypesPage.items.every((product) => [0, 4].includes(product.productType))).toBe(true);
     expect(manyTypesPage.totalCount).toBeGreaterThanOrEqual(oneTypePage.totalCount);
+
+    await api.dispose();
+  });
+
+  test('platform Nojoom routes enforce subscription and device filters', async () => {
+    const api = await request.newContext({ baseURL });
+
+    // Conflicting query values must not override the route's fixed classification.
+    const subscriptionsResponse = await api.get(
+      '/api/Platforms/nojoom/subscriptions?source=2&productType=2&pageSize=100'
+    );
+    expect(subscriptionsResponse.status()).toBe(200);
+    const subscriptions = (await body<Paged<Product>>(subscriptionsResponse)).data;
+    expect(subscriptions.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        titleEn: fixtureNojoomSubscriptionTitle,
+        source: 1,
+        productType: 4
+      })
+    ]));
+    expect(subscriptions.items.every((product) => product.source === 1 && product.productType === 4)).toBe(true);
+
+    const devicesResponse = await api.get(
+      '/api/Platforms/nojoom/devices?source=2&productType=4&pageSize=100'
+    );
+    expect(devicesResponse.status()).toBe(200);
+    const devices = (await body<Paged<Product>>(devicesResponse)).data;
+    expect(devices.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ titleEn: fixtureDeviceTitle, source: 1, productType: 2 })
+    ]));
+    expect(devices.items.every(
+      (product) => product.source === 1 && [2, 3].includes(product.productType)
+    )).toBe(true);
 
     await api.dispose();
   });

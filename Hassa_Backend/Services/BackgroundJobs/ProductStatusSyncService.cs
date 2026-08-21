@@ -54,7 +54,9 @@ public sealed class ProductStatusSyncService(
                 var provider = catalogProviderFactory.Resolve(product.Source);
                 var snapshot = await provider.GetProductAsync(product.ApiProductId, cancellationToken);
 
-                if (!snapshot.Found || snapshot.OutOfStock == product.OutOfStock)
+                // A product that disappeared from the provider catalog must not remain
+                // purchasable. NotFound snapshots deliberately report OutOfStock=true.
+                if (snapshot.OutOfStock == product.OutOfStock)
                     continue;
 
                 product.OutOfStock = snapshot.OutOfStock;

@@ -1,6 +1,9 @@
 using Hassa_Backend.ActionFilters;
+using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs;
+using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Store;
+using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -23,5 +26,30 @@ public sealed class PlatformsController(IServiceManger services)
         var platforms = await services.PlatformService.GetLeafPlatform(filter);
 
         return Ok(platforms);
+    }
+
+    /// <summary>Returns only Nojoom subscription products.</summary>
+    [HttpGet("nojoom/subscriptions")]
+    public Task<IActionResult> GetNojoomSubscriptions([FromQuery] ProductFilterDTO filter)
+        => GetNojoomProducts(filter, ProductType.Subscription);
+
+    /// <summary>Returns standard and premium Nojoom device products.</summary>
+    [HttpGet("nojoom/devices")]
+    public Task<IActionResult> GetNojoomDevices([FromQuery] ProductFilterDTO filter)
+        => GetNojoomProducts(filter, ProductType.Device, ProductType.DevicePremium);
+
+    private async Task<IActionResult> GetNojoomProducts(
+        ProductFilterDTO filter,
+        params ProductType[] productTypes)
+    {
+        // These routes are intentionally prefiltered. Ignore attempts to override their
+        // provider or product types while preserving useful filters such as platformId,
+        // availability, paging, sorting and field selection.
+        filter.Source = [ProductSource.Nojoom];
+        filter.ProductType = productTypes;
+
+        var products = await services.ProductService.GetAll(filter);
+        var response = BaseResponse<PagedList<object>>.Success(products);
+        return StatusCode(response.StateCode, response);
     }
 }
