@@ -378,6 +378,7 @@ public static class AppServicesExtensions
         services.AddExceptionHandler<ValidationExceptionHandler>();
         services.AddExceptionHandler<CartExceptionHandler>();
         services.AddExceptionHandler<CardsApiExceptionHandler>();
+        services.AddExceptionHandler<LikeCardApiExceptionHandler>();
         services.AddProblemDetails();
 
         TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);

@@ -31,10 +31,14 @@ public sealed class LikeCardCatalogProvider(ILikeCardService likeCardService, IL
         catch (Exception ex)
         {
             logger.LogWarning(
+                ex,
                 "Could not refresh LikeCard product {ProductId}: {Reason}",
                 externalProductId,
                 ex.Message);
-            return ExternalProductSnapshot.NotFound();
+            // A provider/authentication/transport failure is not evidence that a product is
+            // missing. Let callers return a provider error and leave the cached stock state
+            // unchanged instead of incorrectly converting the failure into OutOfStock=true.
+            throw;
         }
     }
 

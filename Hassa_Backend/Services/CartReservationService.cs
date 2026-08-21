@@ -1,8 +1,10 @@
 using Hassa_Backend.Exceptions;
+using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Catalog;
+using Microsoft.EntityFrameworkCore;
 
 namespace Hassa_Backend.Services;
 
@@ -24,6 +26,7 @@ public interface ICartReservationService
 public sealed class CartReservationService(
     ICardsService cardsService,
     ICatalogProviderFactory catalogProviderFactory,
+    IUnitOfWork unitOfWork,
     IHostEnvironment environment,
     ILogger<CartReservationService> logger) : ICartReservationService
 {
@@ -50,6 +53,11 @@ public sealed class CartReservationService(
         // manually seeded ApiProductIds from reaching a provider mutation endpoint.
         var snapshot = await catalogProviderFactory.Resolve(product.Source)
             .GetProductAsync(product.ApiProductId, cancellationToken);
+
+        // The local flag is a catalog cache, while this snapshot is the provider's live state.
+        // Persist changes discovered here so a rejected cart request does not leave the product
+        // advertised as available until the next background synchronization run.
+        await PersistProviderStatusAsync(product, snapshot.OutOfStock, cancellationToken);
 
         if (!snapshot.Found || snapshot.OutOfStock)
             throw new CartException(
@@ -99,5 +107,34 @@ public sealed class CartReservationService(
         }
 
         return reservationIds;
+    }
+
+    private async Task PersistProviderStatusAsync(
+        Product product,
+        bool outOfStock,
+        CancellationToken cancellationToken)
+    {
+        if (product.OutOfStock == outOfStock)
+            return;
+
+        var updatedAt = DateTime.UtcNow;
+        await unitOfWork.Product
+            .FindByCondition(candidate => candidate.Id == product.Id, trackChanges: false)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(candidate => candidate.OutOfStock, outOfStock)
+                    .SetProperty(candidate => candidate.UpdatedAt, updatedAt),
+                cancellationToken);
+
+        // Keep the instance used by the current request consistent as well. It may be tracked
+        // (checkout/update cart) or detached (add cart), depending on the calling flow.
+        product.OutOfStock = outOfStock;
+        product.UpdatedAt = updatedAt;
+
+        logger.LogInformation(
+            "Updated product {ProductId} stock status to {OutOfStock} from provider {Source}.",
+            product.Id,
+            outOfStock,
+            product.Source);
     }
 }
