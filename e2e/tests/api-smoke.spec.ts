@@ -327,7 +327,7 @@ test.describe('Hassa customer API smoke tests', () => {
       expect(await body<unknown>(checkout)).toMatchObject({
         isSuccess: false,
         stateCode: 502,
-        message: 'ZainCash configuration is missing: Msisdn, ReturnUrl.',
+        message: 'ZainCash configuration is missing: ClientId, ClientSecret, SuccessUrl, FailureUrl.',
         data: { provider: 0, reachedProvider: false, providerStatusCode: null, providerErrorCode: null }
       });
     } finally {

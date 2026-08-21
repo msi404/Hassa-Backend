@@ -28,7 +28,9 @@ public sealed class CartReservationService(
 {
     public bool RequiresProviderReservation(Product product)
         => product.Source == ProductSource.Nojoom
-           && product.ProductType is ProductType.Card or ProductType.CardPremium;
+           && product.ProductType is ProductType.Card
+               or ProductType.CardPremium
+               or ProductType.Subscription;
 
     public async Task<IReadOnlyList<string>> ReserveAsync(
         Product product,

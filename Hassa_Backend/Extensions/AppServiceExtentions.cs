@@ -389,6 +389,7 @@ public static class AppServicesExtensions
         services.Configure<SmsOptions>(ConfigProvider.config.GetSection("Sms"));
 
         services.Configure<BoxyOptions>(ConfigProvider.config.GetSection("Boxy"));
+        services.Configure<BoxyDeliverySyncOptions>(ConfigProvider.config.GetSection("BoxyDeliverySync"));
 
         // Config section was renamed "Cards" -> "nojoom"; keep this in sync with appsettings.json.
         services.Configure<CardsOptions>(ConfigProvider.config.GetSection("nojoom"));
@@ -437,11 +438,20 @@ public static class AppServicesExtensions
             ConfigProvider.config.GetValue<bool?>("BackgroundJobs:Enabled") ?? true;
         var backgroundJobsDisabledForTesting =
             ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs");
+        var boxyDeliverySyncEnabled =
+            ConfigProvider.config.GetValue<bool?>("BoxyDeliverySync:Enabled") ?? backgroundJobsEnabled;
 
         if (backgroundJobsEnabled && !backgroundJobsDisabledForTesting)
         {
             services.AddHostedService<ProductStatusSyncService>();
             services.AddHostedService<PaymentReconciliationService>();
+        }
+
+        // Boxy sync can be enabled on its own for local UAT work without turning on every
+        // live-provider background job. Testing:DisableBackgroundJobs remains the master test kill switch.
+        if (boxyDeliverySyncEnabled && !backgroundJobsDisabledForTesting)
+        {
+            services.AddHostedService<BoxyDeliverySyncService>();
         }
 
         services.AddScoped<IOTPServices, OTPService>();

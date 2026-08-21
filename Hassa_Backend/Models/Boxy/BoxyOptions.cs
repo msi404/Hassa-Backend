@@ -11,3 +11,10 @@ public sealed class BoxyOptions
     public string PickUpType { get; set; } = "PICK_UP";
     public string DefaultPackageSize { get; set; } = "M";
 }
+
+public sealed class BoxyDeliverySyncOptions
+{
+    public bool? Enabled { get; set; }
+    public int IntervalMinutes { get; set; } = 5;
+    public int MaxDeliveriesPerRun { get; set; } = 100;
+}

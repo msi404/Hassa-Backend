@@ -89,13 +89,13 @@ public sealed class BoxyDeliveryDispatchService(
         {
             Id = Guid.NewGuid(),
             CreatedAt = DateTime.UtcNow,
-            Status = DeliveryStatus.Dispatched,
+            Status = request.ReadyToPickUp ? DeliveryStatus.Dispatched : DeliveryStatus.Pending,
             Provider = "Boxy",
             ExternalReference = boxyOrder.Uid,
             Notes = string.IsNullOrWhiteSpace(boxyOrder.PlatformCode)
                 ? null
                 : $"Boxy platform code: {boxyOrder.PlatformCode}",
-            DispatchedAt = DateTime.UtcNow
+            DispatchedAt = request.ReadyToPickUp ? DateTime.UtcNow : null
         };
 
         context.Deliveries.Add(delivery);

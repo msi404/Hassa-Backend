@@ -52,22 +52,7 @@ public sealed class ProductService(
     {
         await createValidator.ValidateAndThrowAsync(dto);
 
-        var errors = new List<ValidationFailure>();
-
-        var brandExists = await UnitOfWork.Brand
-            .FindByCondition(b => b.Id == dto.BrandId, trackChanges: false)
-            .AnyAsync();
-        if (!brandExists)
-            errors.Add(new ValidationFailure(nameof(dto.BrandId), "Brand not found."));
-
-        var platformExists = await UnitOfWork.Platform
-            .FindByCondition(p => p.Id == dto.PlatformId, trackChanges: false)
-            .AnyAsync();
-        if (!platformExists)
-            errors.Add(new ValidationFailure(nameof(dto.PlatformId), "Platform not found."));
-
-        if (errors.Count > 0)
-            throw new ValidationException(errors);
+        await ValidateRequiredReferencesAsync(dto.BrandId, dto.PlatformId);
 
         var snapshot = await catalogProviderFactory.Resolve(dto.Source).GetProductAsync(dto.ApiProductId);
         if (!snapshot.Found)
@@ -75,15 +60,7 @@ public sealed class ProductService(
                 "Product {ApiProductId} from {Source} was not found upstream; creating with admin-supplied data only.",
                 dto.ApiProductId, dto.Source);
 
-        Guid? cardsRegionId = null;
-        if (dto.CardsRegionId is { } regionId && regionId != Guid.Empty)
-        {
-            var regionExists = await UnitOfWork.CardsRegion
-                .FindByCondition(r => r.Id == regionId, trackChanges: false)
-                .AnyAsync();
-            if (regionExists)
-                cardsRegionId = regionId;
-        }
+        var cardsRegionId = await ResolveCardsRegionIdAsync(dto.CardsRegionId);
 
         var entity = new Product
         {
@@ -120,5 +97,64 @@ public sealed class ProductService(
         });
 
         return entity.Adapt<ProductDTO>();
+    }
+
+    public override async Task<ProductDTO?> Update(Guid id, ProductUpdateDTO dto)
+    {
+        await updateValidator.ValidateAndThrowAsync(dto);
+
+        var entity = await Repository
+            .FindByCondition(product => product.Id == id, trackChanges: true)
+            .FirstOrDefaultAsync();
+        if (entity is null)
+            return null;
+
+        await ValidateRequiredReferencesAsync(dto.BrandId, dto.PlatformId);
+        var cardsRegionId = await ResolveCardsRegionIdAsync(dto.CardsRegionId);
+
+        dto.Adapt(entity);
+        entity.Id = id;
+        entity.CardsRegionId = cardsRegionId;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        await UnitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            Repository.Update(entity);
+            return Task.CompletedTask;
+        });
+
+        return entity.Adapt<ProductDTO>();
+    }
+
+    private async Task ValidateRequiredReferencesAsync(Guid brandId, Guid platformId)
+    {
+        var errors = new List<ValidationFailure>();
+
+        var brandExists = await UnitOfWork.Brand
+            .FindByCondition(brand => brand.Id == brandId, trackChanges: false)
+            .AnyAsync();
+        if (!brandExists)
+            errors.Add(new ValidationFailure(nameof(ProductUpdateDTO.BrandId), "Brand not found."));
+
+        var platformExists = await UnitOfWork.Platform
+            .FindByCondition(platform => platform.Id == platformId, trackChanges: false)
+            .AnyAsync();
+        if (!platformExists)
+            errors.Add(new ValidationFailure(nameof(ProductUpdateDTO.PlatformId), "Platform not found."));
+
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
+    }
+
+    private async Task<Guid?> ResolveCardsRegionIdAsync(Guid? cardsRegionId)
+    {
+        if (cardsRegionId is not { } regionId || regionId == Guid.Empty)
+            return null;
+
+        var regionExists = await UnitOfWork.CardsRegion
+            .FindByCondition(region => region.Id == regionId, trackChanges: false)
+            .AnyAsync();
+
+        return regionExists ? regionId : null;
     }
 }

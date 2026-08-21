@@ -10,6 +10,10 @@ public interface IBoxyClient
     Task<BoxyOrderResult> CreateOrderAsync(
         BoxyCreateOrderRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<BoxyOrderSnapshot> GetOrderAsync(
+        string orderUid,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class BoxyClient(
@@ -79,12 +83,85 @@ public sealed class BoxyClient(
             logger.LogError(
                 "Boxy create-order failed with HTTP {StatusCode}, provider code {ProviderCode}: {ProviderMessage}",
                 (int)response.StatusCode,
-                result?.Code,
+                ReadProviderCode(result?.Code),
                 providerMessage);
-            throw new BoxyApiException(providerMessage, (int)response.StatusCode, result?.Code);
+            throw new BoxyApiException(
+                providerMessage,
+                (int)response.StatusCode,
+                ReadProviderCode(result?.Code));
         }
 
         return boxyOrder;
+    }
+
+    public async Task<BoxyOrderSnapshot> GetOrderAsync(
+        string orderUid,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureConfigured();
+        if (string.IsNullOrWhiteSpace(orderUid))
+            throw new ArgumentException("A Boxy order UID is required.", nameof(orderUid));
+
+        using var message = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"merchants/orders/{Uri.EscapeDataString(orderUid)}");
+        message.Headers.Add("api-key", _options.ApiKey);
+        message.Headers.Add("api-secret", _options.ApiSecret);
+
+        using var response = await httpClient.SendAsync(message, cancellationToken);
+        var content = await response.Content.ReadAsStringAsync(cancellationToken);
+        BoxyApiResponse? result = null;
+
+        if (!string.IsNullOrWhiteSpace(content))
+        {
+            try
+            {
+                result = JsonSerializer.Deserialize<BoxyApiResponse>(content, SerializerOptions);
+            }
+            catch (JsonException ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Boxy returned an invalid order-status response with HTTP {StatusCode}",
+                    (int)response.StatusCode);
+            }
+        }
+
+        BoxyOrderSnapshot? snapshot = null;
+        if (response.IsSuccessStatusCode &&
+            string.Equals(result?.Status, "success", StringComparison.OrdinalIgnoreCase) &&
+            result?.Object is JsonElement responseObject &&
+            responseObject.ValueKind == JsonValueKind.Object)
+        {
+            try
+            {
+                snapshot = responseObject.Deserialize<BoxyOrderSnapshot>(SerializerOptions);
+            }
+            catch (JsonException ex)
+            {
+                logger.LogWarning(ex, "Boxy returned an unexpected order-status payload.");
+            }
+        }
+
+        if (!response.IsSuccessStatusCode ||
+            !string.Equals(result?.Status, "success", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(snapshot?.Uid))
+        {
+            var providerMessage = ExtractProviderMessage(content, result?.Message)
+                ?? "Boxy did not return the delivery order.";
+            logger.LogWarning(
+                "Boxy get-order failed for {OrderUid} with HTTP {StatusCode}, provider code {ProviderCode}: {ProviderMessage}",
+                orderUid,
+                (int)response.StatusCode,
+                ReadProviderCode(result?.Code),
+                providerMessage);
+            throw new BoxyApiException(
+                providerMessage,
+                (int)response.StatusCode,
+                ReadProviderCode(result?.Code));
+        }
+
+        return snapshot;
     }
 
     private void EnsureConfigured()
@@ -101,6 +178,14 @@ public sealed class BoxyClient(
         => string.IsNullOrWhiteSpace(value) ||
            string.Equals(value, "your-api-key", StringComparison.OrdinalIgnoreCase) ||
            string.Equals(value, "your-api-secret", StringComparison.OrdinalIgnoreCase);
+
+    private static string? ReadProviderCode(JsonElement? code)
+    {
+        if (code is not { } value || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString();
+    }
 
     private static string? ExtractProviderMessage(string content, string? parsedMessage)
     {
@@ -198,8 +283,8 @@ public sealed class BoxyClient(
 public sealed class BoxyApiException(
     string message,
     int statusCode,
-    int? providerCode = null) : Exception(message)
+    string? providerCode = null) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;
-    public int? ProviderCode { get; } = providerCode;
+    public string? ProviderCode { get; } = providerCode;
 }

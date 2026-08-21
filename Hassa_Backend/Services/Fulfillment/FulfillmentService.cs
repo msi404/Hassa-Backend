@@ -89,7 +89,9 @@ public sealed class FulfillmentService(
                 var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
                 order.DeliveryId = delivery.Id;
                 order.Delivery = delivery;
-                order.Status = OrderStatus.Sent;
+                order.Status = delivery.Status == DeliveryStatus.Pending
+                    ? OrderStatus.Processing
+                    : OrderStatus.Sent;
             }
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
@@ -106,7 +108,9 @@ public sealed class FulfillmentService(
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             order.Status = requiresDelivery
-                ? OrderStatus.Sent
+                ? order.Delivery?.Status == DeliveryStatus.Pending
+                    ? OrderStatus.Processing
+                    : OrderStatus.Sent
                 : fulfilled ? OrderStatus.Delivered : OrderStatus.Processing;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
@@ -247,7 +251,9 @@ public sealed class FulfillmentService(
     {
         var nojoomItems = order.OrderItems
             .Where(item => item.Product.Source == ProductSource.Nojoom
-                           && item.Product.ProductType is ProductType.Card or ProductType.CardPremium)
+                           && item.Product.ProductType is ProductType.Card
+                               or ProductType.CardPremium
+                               or ProductType.Subscription)
             .ToList();
 
         if (nojoomItems.Count == 0)
@@ -336,21 +342,35 @@ public sealed class FulfillmentService(
         if (missingReservations.Count > 0)
             errors.Add($"Missing Nojoom reservations for: {string.Join(", ", missingReservations.Distinct())}.");
 
+        var itemsById = nojoomItems.ToDictionary(item => item.Id);
+
         foreach (var row in rows.Where(row => row.Status != CardIssuanceStatus.Issued))
         {
             try
             {
                 var result = await cardsService.PurchaseCardAsync(row.BulkOrderId, cancellationToken);
-                if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.CardCode))
+                var item = itemsById[row.OrderItemId];
+                var isSubscription = item.Product.ProductType == ProductType.Subscription;
+                var purchaseSucceeded = isSubscription
+                    ? result.IsProviderConfirmed
+                    : result.IsSuccess && !string.IsNullOrWhiteSpace(result.CardCode);
+
+                if (!purchaseSucceeded)
                 {
                     row.Status = CardIssuanceStatus.Failed;
                     row.UpdatedAt = DateTime.UtcNow;
-                    errors.Add($"Nojoom did not issue card {row.Id}.");
+                    errors.Add(isSubscription
+                        ? $"Nojoom did not confirm subscription {row.Id}."
+                        : $"Nojoom did not issue card {row.Id}.");
                     continue;
                 }
 
-                row.EncryptedSerial = ProtectedSerialPrefix + serialProtector.Protect(result.CardCode);
+                row.EncryptedSerial = string.IsNullOrWhiteSpace(result.CardCode)
+                    ? string.Empty
+                    : ProtectedSerialPrefix + serialProtector.Protect(result.CardCode);
                 row.SerialCode = string.Empty;
+                if (result.CardId.HasValue)
+                    row.ReferenceId = result.CardId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 row.Status = CardIssuanceStatus.Issued;
                 row.UpdatedAt = DateTime.UtcNow;
             }
@@ -528,7 +548,9 @@ public sealed class FulfillmentService(
     private static bool IsProviderCardItem(OrderItem item)
         => item.Product.Source switch
         {
-            ProductSource.Nojoom => item.Product.ProductType is ProductType.Card or ProductType.CardPremium,
+            ProductSource.Nojoom => item.Product.ProductType is ProductType.Card
+                or ProductType.CardPremium
+                or ProductType.Subscription,
             ProductSource.LikeCard => item.Product.ProductType is not ProductType.Device and not ProductType.DevicePremium,
             _ => false
         };

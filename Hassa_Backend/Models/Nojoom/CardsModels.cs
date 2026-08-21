@@ -25,6 +25,7 @@ namespace Hassa_Backend.Models.Cards
     public sealed class CardPurchaseResult
     {
         public bool IsSuccess { get; set; }
+        public bool IsProviderConfirmed { get; set; }
         public string? CardCode { get; set; }
         public int? CardId { get; set; }
         public string? CardStatus { get; set; }
@@ -37,7 +38,11 @@ namespace Hassa_Backend.Models.Cards
         {
             var result = new CardPurchaseResult { RawJson = rawJson };
 
-            if (CardsJson.TryFindObjectWith(rawJson, "code", out var card))
+            // Key products contain a code, while account/subscription products may not. The
+            // common provider identity for both response shapes is the hold id.
+            if (CardsJson.TryFindObjectWith(rawJson, "hold_id", out var card)
+                || CardsJson.TryFindObjectWith(rawJson, "holdId", out card)
+                || CardsJson.TryFindObjectWith(rawJson, "code", out card))
             {
                 result.CardCode = CardsJson.ReadString(card, "code", "card_code", "cardCode", "pin");
                 result.CardId = CardsJson.ReadInt(card, "id", "card_id", "cardId");
@@ -47,7 +52,14 @@ namespace Hassa_Backend.Models.Cards
                 result.ProductionType = CardsJson.ReadString(card, "production_type", "productionType");
             }
 
-            result.IsSuccess = !string.IsNullOrWhiteSpace(result.CardCode);
+            var hasProviderReference = result.CardId.HasValue || !string.IsNullOrWhiteSpace(result.HoldId);
+            result.IsProviderConfirmed = hasProviderReference
+                && string.Equals(result.CardStatus, "sold", StringComparison.OrdinalIgnoreCase);
+
+            // Keep accepting the historical key-card response shape when it contains a code,
+            // even if the provider omitted its status. No-code products must use the stricter
+            // IsProviderConfirmed flag at fulfillment time.
+            result.IsSuccess = result.IsProviderConfirmed || !string.IsNullOrWhiteSpace(result.CardCode);
             return result;
         }
     }

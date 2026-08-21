@@ -84,8 +84,7 @@ public sealed class BoxyApiResponse
     public string Status { get; set; } = string.Empty;
 
     [JsonPropertyName("code")]
-    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
-    public int? Code { get; set; }
+    public JsonElement? Code { get; set; }
 
     [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
@@ -110,4 +109,46 @@ public sealed class BoxyOrderResult
 
     [JsonPropertyName("tracking_auth_code")]
     public string? TrackingAuthCode { get; set; }
+}
+
+public sealed class BoxyOrderSnapshot
+{
+    [JsonPropertyName("uid")]
+    public string Uid { get; set; } = string.Empty;
+
+    [JsonPropertyName("platform_code")]
+    public string PlatformCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("status")]
+    public BoxyOrderStatus Status { get; set; } = new();
+
+    [JsonPropertyName("tracking_page")]
+    public string? TrackingPage { get; set; }
+
+    [JsonPropertyName("tracking_auth_page")]
+    public string? TrackingAuthPage { get; set; }
+
+    [JsonPropertyName("exception_comment")]
+    public string? ExceptionComment { get; set; }
+
+    [JsonPropertyName("merchant_action_required")]
+    public JsonElement? MerchantActionRequired { get; set; }
+
+    [JsonPropertyName("merchant_action_required_merchant_text")]
+    public string? MerchantActionRequiredText { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+}
+
+public sealed class BoxyOrderStatus
+{
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("slug")]
+    public string? Slug { get; set; }
+
+    [JsonPropertyName("merchant_title")]
+    public string? MerchantTitle { get; set; }
 }

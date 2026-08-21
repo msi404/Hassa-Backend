@@ -70,7 +70,9 @@ public sealed class OrderService(
                 var delivery = await deliveryDispatchService.DispatchAsync(entity, ct);
                 entity.DeliveryId = delivery.Id;
                 entity.Delivery = delivery;
-                entity.Status = OrderStatus.Sent;
+                entity.Status = delivery.Status == DeliveryStatus.Pending
+                    ? OrderStatus.Processing
+                    : OrderStatus.Sent;
             }
 
             Repository.Update(entity);

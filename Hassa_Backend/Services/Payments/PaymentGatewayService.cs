@@ -409,7 +409,9 @@ public sealed class PaymentGatewayService(
                     var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
                     order.DeliveryId = delivery.Id;
                     order.Delivery = delivery;
-                    order.Status = OrderStatus.Sent;
+                    order.Status = delivery.Status == DeliveryStatus.Pending
+                        ? OrderStatus.Processing
+                        : OrderStatus.Sent;
                     unitOfWork.Order.Update(order);
                 }
             }
