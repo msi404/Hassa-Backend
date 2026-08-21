@@ -47,7 +47,7 @@ app.UseAuth();
 //await app.UseSeeder();
 //await app.UseDomainSeeder();
 //await app.UseSeedRolePermissions(Roles.SuperAdmin);
-
+/*
 // Seeders query the current EF model, so local/test databases must be migrated first.
 // Production migrations remain part of the deployment workflow.
 if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
@@ -58,9 +58,10 @@ if (app.Environment.IsEnvironment("Testing"))
     await app.UseE2eDataSeeder();
 
 // Demo catalog, customers, orders and payments - local development only.
+
 if (app.Environment.IsDevelopment())
     await app.UseDemoDataSeeder();
-
+*/
 app.UseCustomScalar();
 
 app.Use(async (context, next) =>
