@@ -79,6 +79,8 @@ Fulfilling a paid card/top-up order is a separate concern from both of the above
 
 Other outbound integrations (`SmsService`, `WhatsAppService`) are registered as typed `HttpClient`s and configured via `Options` bound from config sections (`Sms`, `WhatsApp`, `Cards`, `LikeCard`).
 
+`PURCHASE_FLOW.md` (repo root) is the authoritative walkthrough of the customer purchase flow — cart reservation, checkout/payment, `POST /api/Checkout/confirm`, and the Nojoom/LikeCard/Boxy fulfillment branches — including the `Product.Source`/`Product.ProductType` support matrix, retry/reconciliation semantics, and the status tables for `Payment`/`Order`/`CardIssuance`/`Delivery`. Consult it before changing anything in `CartService`, `CartReservationService`, `CheckoutService`, `PaymentGatewayService`, `FulfillmentService`, or `BoxyDeliveryDispatchService`.
+
 ### Response & error conventions
 
 - All controller actions return `BaseResponse<T>` (`Models/DTOs/Common/BaseResponse.cs`) via `StatusCode(response.StateCode, response)` — keep new endpoints consistent with this rather than returning bare `Ok()/BadRequest()` (some older endpoints like `RolePermissionController` predate this convention and use raw results — don't copy that pattern for new code).
