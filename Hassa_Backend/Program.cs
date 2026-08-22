@@ -45,7 +45,7 @@ app.UseCors("AllowAll");
 
 //await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
 app.UseAuth();
-await app.UseSeeder();
+//await app.UseSeeder();
 //await app.UseDomainSeeder();
 //await app.UseSeedRolePermissions(Roles.SuperAdmin);
 /*
