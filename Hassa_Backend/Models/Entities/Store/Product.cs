@@ -19,6 +19,7 @@ public class Product : BaseEntity
     public ProductSource Source { get; set; }
     public bool IsKey { get; set; }
     public ProductType ProductType { get; set; }
+    public string? PremiumPlanId { get; set; }
 
     public string Currency { get; set; } = string.Empty;
     public decimal Price { get; set; }

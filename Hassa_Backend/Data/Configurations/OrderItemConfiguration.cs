@@ -24,6 +24,7 @@ public sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.Property(i => i.TaxAmount).HasPrecision(18, 2);
         builder.Property(i => i.TotalPrice).HasPrecision(18, 2);
         builder.Property(i => i.ProviderReservationIds).HasColumnType("text[]");
+        builder.Property(i => i.BeinSubscriptionJson).HasColumnType("jsonb");
 
         builder.HasOne(i => i.Product)
             .WithMany()

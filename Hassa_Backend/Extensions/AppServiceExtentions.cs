@@ -11,6 +11,7 @@ using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.Catalog;
 using Hassa_Backend.Models.LikeCard;
+using Hassa_Backend.Models.BeinConnect;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Payments.QiCard;
 using Hassa_Backend.Models.Payments.Tabadul;
@@ -23,6 +24,7 @@ using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Services.Fulfillment;
 using Hassa_Backend.Services.LikeCard;
+using Hassa_Backend.Services.BeinConnect;
 using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Repositories;
 using Hassa_Backend.Services;
@@ -380,6 +382,7 @@ public static class AppServicesExtensions
         services.AddScoped<ICartReservationService, CartReservationService>();
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IFulfillmentService, FulfillmentService>();
+        services.AddScoped<IBeinConnectService, BeinConnectService>();
         services.AddScoped<IOfferService, OfferService>();
 
         services.AddScoped<IDeliveryDispatchService, BoxyDeliveryDispatchService>();
@@ -410,6 +413,16 @@ public static class AppServicesExtensions
         // Config section was renamed "Cards" -> "nojoom"; keep this in sync with appsettings.json.
         services.Configure<CardsOptions>(ConfigProvider.config.GetSection("nojoom"));
         services.Configure<LikeCardOptions>(ConfigProvider.config.GetSection("LikeCard"));
+        services.Configure<BeinConnectOptions>(ConfigProvider.config.GetSection("BeinConnect"));
+        services.PostConfigure<BeinConnectOptions>(options =>
+        {
+            var environmentBaseUrl = Environment.GetEnvironmentVariable("BEIN_CONNECT_BASE_URL");
+            var environmentApiKey = Environment.GetEnvironmentVariable("BEIN_CONNECT_API_KEY");
+            if (!string.IsNullOrWhiteSpace(environmentBaseUrl))
+                options.BaseUrl = environmentBaseUrl;
+            if (!string.IsNullOrWhiteSpace(environmentApiKey))
+                options.ApiKey = environmentApiKey;
+        });
         services.Configure<ProductSyncOptions>(ConfigProvider.config.GetSection("ProductSync"));
 
         services.AddHttpClient<ISmsService, SmsService>();
@@ -429,6 +442,17 @@ public static class AppServicesExtensions
 
         services.AddHttpClient<ILikeCardService, LikeCardService>()
             .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));
+
+        services.AddHttpClient<IBeinConnectClient, BeinConnectClient>((serviceProvider, client) =>
+            {
+                var options = serviceProvider
+                    .GetRequiredService<Microsoft.Extensions.Options.IOptions<BeinConnectOptions>>()
+                    .Value;
+                if (Uri.TryCreate(options.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var baseUri))
+                    client.BaseAddress = baseUri;
+                client.Timeout = TimeSpan.FromSeconds(15);
+            })
+            .RedactLoggedHeaders(["X-API-Key"]);
 
         services.AddScoped<ICatalogProviderClient, NojoomCatalogProvider>();
         services.AddScoped<ICatalogProviderClient, LikeCardCatalogProvider>();

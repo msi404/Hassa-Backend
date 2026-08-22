@@ -14,6 +14,11 @@ public sealed class ProductCreateDTOValidator : AbstractValidator<ProductCreateD
         RuleFor(x => x.CardCurrency).MaximumLength(10).When(x => x.CardCurrency is not null);
         RuleFor(x => x.BrandId).NotEmpty();
         RuleFor(x => x.PlatformId).NotEmpty();
+        RuleFor(x => x.PremiumPlanId).MaximumLength(128).When(x => x.PremiumPlanId is not null);
+        RuleFor(x => x.CartLimit)
+            .Equal(1)
+            .When(x => !string.IsNullOrWhiteSpace(x.PremiumPlanId))
+            .WithMessage("BeIN Connect products must have a cart limit of 1.");
         // CardsRegion is disabled for now - no longer required.
     }
 }
@@ -28,6 +33,11 @@ public sealed class ProductUpdateDTOValidator : AbstractValidator<ProductUpdateD
         RuleFor(x => x.CardCurrency).MaximumLength(10).When(x => x.CardCurrency is not null);
         RuleFor(x => x.BrandId).NotEmpty();
         RuleFor(x => x.PlatformId).NotEmpty();
+        RuleFor(x => x.PremiumPlanId).MaximumLength(128).When(x => x.PremiumPlanId is not null);
+        RuleFor(x => x.CartLimit)
+            .Equal(1)
+            .When(x => !string.IsNullOrWhiteSpace(x.PremiumPlanId))
+            .WithMessage("BeIN Connect products must have a cart limit of 1.");
         // CardsRegion is disabled for now - no longer required.
     }
 }
