@@ -117,7 +117,7 @@ public sealed class FulfillmentService(
             return Task.CompletedTask;
         }, cancellationToken);
 
-        var names = order.OrderItems.ToDictionary(i => i.Id, i => i.Name);
+        var items = order.OrderItems.ToDictionary(i => i.Id);
 
         var error = fulfilled
             ? null
@@ -134,10 +134,13 @@ public sealed class FulfillmentService(
             {
                 OrderItemId = c.OrderItemId,
                 ApiProductId = c.ApiProductId,
-                ProductName = names.GetValueOrDefault(c.OrderItemId, string.Empty),
+                ProductName = items.GetValueOrDefault(c.OrderItemId)?.Name ?? string.Empty,
                 SerialCode = DecryptForDisplay(c),
                 ValidTo = c.ValidTo,
-                Status = c.Status
+                Status = c.Status,
+                PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
+                RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId)),
+                BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId))
             }).ToList()
         };
     }
@@ -152,16 +155,19 @@ public sealed class FulfillmentService(
             .FindByCondition(c => c.OrderId == order.Id, trackChanges: false)
             .ToListAsync(cancellationToken);
 
-        var names = order.OrderItems.ToDictionary(i => i.Id, i => i.Name);
+        var items = order.OrderItems.ToDictionary(i => i.Id);
 
         return issuances.Select(c => new IssuedCardSummaryDTO
         {
             CardId = c.Id,
             OrderItemId = c.OrderItemId,
             ApiProductId = c.ApiProductId,
-            ProductName = names.GetValueOrDefault(c.OrderItemId, string.Empty),
+            ProductName = items.GetValueOrDefault(c.OrderItemId)?.Name ?? string.Empty,
             ValidTo = c.ValidTo,
-            Status = c.Status
+            Status = c.Status,
+            PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
+            RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId)),
+            BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId))
         }).ToList();
     }
 
@@ -177,16 +183,19 @@ public sealed class FulfillmentService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Card was not found.");
 
-        var name = order.OrderItems.FirstOrDefault(i => i.Id == issuance.OrderItemId)?.Name ?? string.Empty;
+        var item = order.OrderItems.FirstOrDefault(i => i.Id == issuance.OrderItemId);
 
         return new IssuedCardDTO
         {
             OrderItemId = issuance.OrderItemId,
             ApiProductId = issuance.ApiProductId,
-            ProductName = name,
+            ProductName = item?.Name ?? string.Empty,
             SerialCode = DecryptForDisplay(issuance),
             ValidTo = issuance.ValidTo,
-            Status = issuance.Status
+            Status = issuance.Status,
+            PremiumPlanId = item?.Product.PremiumPlanId,
+            RequiresBeinActivation = RequiresBeinActivation(item),
+            BeinSubscription = ReadBeinSubscription(item)
         };
     }
 
@@ -200,6 +209,7 @@ public sealed class FulfillmentService(
         return await unitOfWork.Order
             .FindByCondition(o => o.Id == orderId && o.UserId == userId, trackChanges: false)
             .Include(o => o.OrderItems)
+                .ThenInclude(item => item.Product)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Order was not found.");
     }
@@ -226,6 +236,27 @@ public sealed class FulfillmentService(
 
             logger.LogError(ex, "Failed to decrypt serial for issuance {IssuanceId}", issuance.Id);
             return string.Empty;
+        }
+    }
+
+    private static bool RequiresBeinActivation(OrderItem? item)
+        => item?.Product.ProductType == ProductType.CardPremium &&
+           !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) &&
+           string.IsNullOrWhiteSpace(item.BeinSubscriptionJson);
+
+    private static System.Text.Json.JsonElement? ReadBeinSubscription(OrderItem? item)
+    {
+        if (string.IsNullOrWhiteSpace(item?.BeinSubscriptionJson))
+            return null;
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(item.BeinSubscriptionJson);
+            return document.RootElement.Clone();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
         }
     }
 

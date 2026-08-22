@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hassa_Backend.Models.Enums;
 
 namespace Hassa_Backend.Models.DTOs.Core
@@ -15,6 +16,9 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string SerialCode { get; set; } = string.Empty;
         public string? ValidTo { get; set; }
         public CardIssuanceStatus Status { get; set; }
+        public string? PremiumPlanId { get; set; }
+        public bool RequiresBeinActivation { get; set; }
+        public JsonElement? BeinSubscription { get; set; }
     }
 
     /// <summary>
@@ -29,6 +33,9 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string ProductName { get; set; } = string.Empty;
         public string? ValidTo { get; set; }
         public CardIssuanceStatus Status { get; set; }
+        public string? PremiumPlanId { get; set; }
+        public bool RequiresBeinActivation { get; set; }
+        public JsonElement? BeinSubscription { get; set; }
     }
 
     public class OrderHistoryDetailDTO

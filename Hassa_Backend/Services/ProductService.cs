@@ -91,6 +91,7 @@ public sealed class ProductService(
             ApiProductId = dto.ApiProductId,
             Source = dto.Source,
             ProductType = dto.ProductType,
+            PremiumPlanId = dto.PremiumPlanId,
             IsKey = dto.IsKey,
             IsPublished = dto.IsPublished,
             OrderIndex = dto.OrderIndex,

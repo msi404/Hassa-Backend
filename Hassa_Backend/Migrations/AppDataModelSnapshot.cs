@@ -195,6 +195,9 @@ namespace Hassa_Backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BeinSubscriptionJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -898,6 +901,10 @@ namespace Hassa_Backend.Migrations
 
                     b.Property<Guid>("PlatformId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PremiumPlanId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.Property<decimal>("Price")
                         .HasPrecision(18, 2)
