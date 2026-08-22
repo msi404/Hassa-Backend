@@ -36,7 +36,7 @@ public sealed class FulfillmentService(
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
         var payment = await unitOfWork.Payment
-            .FindByCondition(p => p.Id == paymentId, trackChanges: true)
+            .FindByCondition(p => p.ProviderReference == paymentId.ToString(), trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Payment was not found.");
 
