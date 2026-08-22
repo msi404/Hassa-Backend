@@ -2,6 +2,7 @@ using Hassa_Backend.Extensions;
 using Hassa_Backend.Helpers;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
+using Hassa_Backend.Models.Entities.UserManagment;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,7 +45,7 @@ app.UseCors("AllowAll");
 
 //await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
 app.UseAuth();
-//await app.UseSeeder();
+await app.UseSeeder();
 //await app.UseDomainSeeder();
 //await app.UseSeedRolePermissions(Roles.SuperAdmin);
 /*
@@ -58,10 +59,10 @@ if (app.Environment.IsEnvironment("Testing"))
     await app.UseE2eDataSeeder();
 
 // Demo catalog, customers, orders and payments - local development only.
-
 if (app.Environment.IsDevelopment())
     await app.UseDemoDataSeeder();
 */
+
 app.UseCustomScalar();
 
 app.Use(async (context, next) =>
