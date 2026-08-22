@@ -74,6 +74,103 @@ public sealed class CartService(
         return cart!.Adapt<OrderDTO>();
     }
 
+    public async Task<OrderDTO> AddOfferAsync(Guid offerId, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId();
+        var now = DateTime.UtcNow;
+
+        var offer = await unitOfWork.Offer
+            .FindByCondition(o => o.Id == offerId, trackChanges: false)
+            .IgnoreQueryFilters()
+            .Where(o => !o.IsDeleted)
+            .Include(o => o.Items.Where(i => !i.IsDeleted))
+                .ThenInclude(i => i.Product)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new ResourceNotFoundException($"Offer '{offerId}' was not found.");
+
+        var unavailableReason = OfferAvailability.GetOfferUnavailableReason(offer, now);
+        if (unavailableReason is not null)
+            throw new CartException(
+                $"This offer cannot be added because {unavailableReason}.",
+                StatusCodes.Status409Conflict);
+
+        var products = offer.Items
+            .OrderBy(i => i.DisplayOrder)
+            .Select(i => i.Product)
+            .ToList();
+
+        var currencies = products
+            .Select(p => p.Currency.ToUpperInvariant())
+            .Distinct()
+            .ToList();
+        if (currencies.Count != 1)
+            throw new CartException("All products in an offer must use the same currency.");
+
+        var cart = await LoadCartAsync(userId, trackChanges: true, cancellationToken);
+        if (cart?.OfferId is not null)
+            throw new CartException("The cart already contains an offer.", StatusCodes.Status409Conflict);
+
+        var offerProductIds = products.Select(p => p.Id).ToHashSet();
+        if (cart is not null && cart.OrderItems.Any(i => offerProductIds.Contains(i.ProductId)))
+            throw new CartException(
+                "Remove existing offer products from the cart before adding this offer.",
+                StatusCodes.Status409Conflict);
+
+        foreach (var product in products)
+            EnsureProductCanBeReserved(product, quantity: 1, cart);
+
+        var reservations = new Dictionary<Guid, IReadOnlyList<string>>();
+        foreach (var product in products)
+            reservations[product.Id] = await reservationService.ReserveAsync(product, 1, cancellationToken);
+
+        var discountByProductId = AllocateOfferDiscount(products, offer.DiscountPrice);
+
+        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            if (cart is null)
+            {
+                cart = new Order
+                {
+                    Id = Guid.NewGuid(),
+                    CreatedAt = now,
+                    UserId = userId,
+                    Status = OrderStatus.Draft,
+                    PaymentStatus = PaymentStatus.Pending,
+                    Currency = currencies[0],
+                    OrderNumber = Order.GenerateNumber()
+                };
+
+                foreach (var product in products)
+                {
+                    var item = cart.AddOrIncrementItem(product, 1);
+                    item.AddProviderReservations(reservations[product.Id]);
+                }
+
+                cart.ApplyOffer(offer.Id, discountByProductId);
+                unitOfWork.Order.Create(cart);
+            }
+            else
+            {
+                if (cart.OrderItems.Count == 0)
+                    cart.Currency = currencies[0];
+
+                foreach (var product in products)
+                {
+                    var item = cart.AddOrIncrementItem(product, 1);
+                    item.AddProviderReservations(reservations[product.Id]);
+                    unitOfWork.OrderItem.Create(item);
+                }
+
+                cart.ApplyOffer(offer.Id, discountByProductId);
+                cart.UpdatedAt = now;
+            }
+
+            return Task.CompletedTask;
+        }, cancellationToken);
+
+        return cart!.Adapt<OrderDTO>();
+    }
+
     public async Task<OrderDTO> UpdateItemAsync(Guid orderItemId, int quantity, CancellationToken cancellationToken = default)
     {
         var cart = await RequireCartAsync(cancellationToken);
@@ -144,7 +241,9 @@ public sealed class CartService(
     private async Task<Order?> LoadCartAsync(Guid userId, bool trackChanges, CancellationToken cancellationToken)
         => await unitOfWork.Order
             .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges)
-            .Include(o => o.OrderItems)
+            .IgnoreQueryFilters()
+            .Where(o => !o.IsDeleted)
+            .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
                 .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -154,9 +253,10 @@ public sealed class CartService(
 
     private static void EnsureProductCanBeReserved(Product product, int quantity, Order? cart)
     {
-        if (!product.IsPublished || product.OutOfStock)
+        var unavailableReason = OfferAvailability.GetProductUnavailableReason(product);
+        if (unavailableReason is not null)
             throw new CartException(
-                $"Product '{product.Id}' is currently out of stock.",
+                $"Product '{product.Id}' is unavailable because {unavailableReason}.",
                 StatusCodes.Status409Conflict);
 
         if (product.CartLimit > 0 && quantity > product.CartLimit)
@@ -168,6 +268,59 @@ public sealed class CartService(
             && cart.OrderItems.Count > 0
             && !string.Equals(cart.Currency, product.Currency, StringComparison.OrdinalIgnoreCase))
             throw new CartException("All cart items must use the same currency.");
+    }
+
+    private static IReadOnlyDictionary<Guid, decimal> AllocateOfferDiscount(
+        IReadOnlyCollection<Product> products,
+        decimal requestedDiscount)
+    {
+        var weighted = products
+            .Select(product => new
+            {
+                product.Id,
+                AvailableAmount = Math.Max(0, product.Price - product.DiscountAmount)
+            })
+            .ToList();
+        var availableTotal = weighted.Sum(item => item.AvailableAmount);
+        var discount = decimal.Round(
+            Math.Min(Math.Max(0, requestedDiscount), availableTotal),
+            2,
+            MidpointRounding.AwayFromZero);
+
+        if (availableTotal <= 0 || discount <= 0)
+            return weighted.ToDictionary(item => item.Id, _ => 0m);
+
+        var shares = weighted
+            .Select(item =>
+            {
+                var raw = discount * item.AvailableAmount / availableTotal;
+                var roundedDown = decimal.Floor(raw * 100m) / 100m;
+                return new
+                {
+                    item.Id,
+                    item.AvailableAmount,
+                    Raw = raw,
+                    Amount = Math.Min(roundedDown, item.AvailableAmount)
+                };
+            })
+            .ToList();
+
+        var result = shares.ToDictionary(item => item.Id, item => item.Amount);
+        var remaining = discount - result.Values.Sum();
+        foreach (var share in shares.OrderByDescending(item => item.Raw - item.Amount))
+        {
+            if (remaining < 0.01m)
+                break;
+
+            var increment = Math.Min(0.01m, share.AvailableAmount - result[share.Id]);
+            if (increment <= 0)
+                continue;
+
+            result[share.Id] += increment;
+            remaining -= increment;
+        }
+
+        return result;
     }
 
     private static Guid RequireUserId()

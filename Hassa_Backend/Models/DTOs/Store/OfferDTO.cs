@@ -37,6 +37,8 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? ProductImage { get; set; }
         public decimal Price { get; set; }
         public int DisplayOrder { get; set; }
+        public bool IsAvailable { get; set; }
+        public string? UnavailableReason { get; set; }
     }
 
     public class OfferResponse
@@ -46,6 +48,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? Description { get; set; }
         public string? ImagePath { get; set; }
         public bool IsActive { get; set; }
+        public string? UnavailableReason { get; set; }
 
         public decimal OriginalPrice { get; set; }
         public decimal DiscountAmount { get; set; }
@@ -63,6 +66,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string Title { get; set; } = string.Empty;
         public string? ImagePath { get; set; }
         public bool IsActive { get; set; }
+        public string? UnavailableReason { get; set; }
 
         public decimal OriginalPrice { get; set; }
         public decimal DiscountAmount { get; set; }

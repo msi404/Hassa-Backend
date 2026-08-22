@@ -11,6 +11,7 @@ namespace Hassa_Backend.Models.DTOs.Core
         public decimal UnitPrice { get; set; }
         public decimal Subtotal { get; set; }
         public decimal DiscountAmount { get; set; }
+        public decimal OfferDiscountAmount { get; set; }
         public decimal TaxAmount { get; set; }
         public decimal TotalPrice { get; set; }
     }

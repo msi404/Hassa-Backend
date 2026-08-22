@@ -15,11 +15,9 @@ public interface IUserPaymentMethodService
     Task SetDefaultAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default);
     Task DeleteAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default);
 
-    /// Records (or refreshes) the card used for a successful payment so it can be shown as a
-    /// saved method later, and - when the gateway reported one - stores an encrypted token/binding
-    /// that can be charged directly later. Does not persist on its own - callers apply it as part
-    /// of their own unit of work/transaction.
-    Task UpsertFromPaymentAsync(
+    /// Records or refreshes the card returned by a successful standalone tokenization. Does not
+    /// persist on its own; the tokenization caller applies it in its unit of work/transaction.
+    Task UpsertFromTokenizationAsync(
         Guid userId,
         PaymentProvider provider,
         string? lastFour,
@@ -117,7 +115,7 @@ public sealed class UserPaymentMethodService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task UpsertFromPaymentAsync(
+    public async Task UpsertFromTokenizationAsync(
         Guid userId,
         PaymentProvider provider,
         string? lastFour,

@@ -23,6 +23,7 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Subtotal).HasPrecision(18, 2);
         builder.Property(o => o.DiscountAmount).HasPrecision(18, 2);
         builder.Property(o => o.PromotionDiscountAmount).HasPrecision(18, 2);
+        builder.Property(o => o.OfferDiscountAmount).HasPrecision(18, 2);
         builder.Property(o => o.TaxAmount).HasPrecision(18, 2);
         builder.Property(o => o.TotalAmount).HasPrecision(18, 2);
 
@@ -56,6 +57,11 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasOne(o => o.Promotion)
             .WithMany(p => p.Orders)
             .HasForeignKey(o => o.PromotionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(o => o.Offer)
+            .WithMany(o => o.Orders)
+            .HasForeignKey(o => o.OfferId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(o => o.Delivery)

@@ -13,6 +13,7 @@ namespace Hassa_Backend.Models.DTOs.Core
         public decimal Subtotal { get; set; }
         public decimal DiscountAmount { get; set; }
         public decimal PromotionDiscountAmount { get; set; }
+        public decimal OfferDiscountAmount { get; set; }
         public decimal TaxAmount { get; set; }
         public decimal TotalAmount { get; set; }
         public string? ExternalReference { get; set; }
@@ -26,6 +27,7 @@ namespace Hassa_Backend.Models.DTOs.Core
 
         public Guid? PaymentId { get; set; }
         public Guid? PromotionId { get; set; }
+        public Guid? OfferId { get; set; }
         public Guid? DeliveryId { get; set; }
         public DeliveryDTO? Delivery { get; set; }
     }

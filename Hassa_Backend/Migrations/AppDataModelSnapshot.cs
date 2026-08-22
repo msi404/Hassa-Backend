@@ -113,6 +113,13 @@ namespace Hassa_Backend.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<decimal>("OfferDiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("OfferId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("OrderNumber")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -169,6 +176,8 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("DeliveryId");
 
+                    b.HasIndex("OfferId");
+
                     b.HasIndex("OrderNumber");
 
                     b.HasIndex("PaymentId");
@@ -208,6 +217,10 @@ namespace Hassa_Backend.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<decimal>("OfferDiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
@@ -1568,6 +1581,11 @@ namespace Hassa_Backend.Migrations
                         .HasForeignKey("DeliveryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Hassa_Backend.Models.Entities.Store.Offer", "Offer")
+                        .WithMany("Orders")
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Hassa_Backend.Models.Entities.Core.Payment", "Payment")
                         .WithMany()
                         .HasForeignKey("PaymentId")
@@ -1587,6 +1605,8 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Delivery");
 
                     b.Navigation("DeliveryAddress");
+
+                    b.Navigation("Offer");
 
                     b.Navigation("Payment");
 
@@ -1862,6 +1882,8 @@ namespace Hassa_Backend.Migrations
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Offer", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("Orders");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Platform", b =>

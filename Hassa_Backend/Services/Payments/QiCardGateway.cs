@@ -45,9 +45,7 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             Currency = request.Currency,
             FinishPaymentUrl = _options.FinishPaymentUrl,
             NotificationUrl = _options.NotificationUrl,
-            AppChannel = request.AppChannel,
-            NeedPaymentToken = request.SavePaymentMethod,
-            TokenType = request.SavePaymentMethod ? _options.DefaultTokenType : null
+            AppChannel = request.AppChannel
         };
 
         return await CreatePaymentAsync(body, cancellationToken);

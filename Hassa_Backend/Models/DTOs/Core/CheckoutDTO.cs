@@ -16,8 +16,6 @@ namespace Hassa_Backend.Models.DTOs.Core
         /// When set, the saved method's own provider is used and Provider above is ignored.
         public Guid? PaymentMethodId { get; set; }
 
-        /// Ask the gateway to tokenize the card used for this payment, so it can be saved afterwards.
-        public bool SavePaymentMethod { get; set; }
     }
 
     public class CheckoutResponse

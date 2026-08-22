@@ -32,7 +32,10 @@ public sealed class CheckoutService(
 
         var order = await unitOfWork.Order
             .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: true)
-            .Include(o => o.OrderItems)
+            .IgnoreQueryFilters()
+            .Where(o => !o.IsDeleted)
+            .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
+                .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The cart is empty.");
 
@@ -72,13 +75,17 @@ public sealed class CheckoutService(
 
         var order = await unitOfWork.Order
             .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: true)
-            .Include(o => o.OrderItems)
+            .IgnoreQueryFilters()
+            .Where(o => !o.IsDeleted)
+            .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
                 .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The cart is empty.");
 
         if (order.OrderItems.Count == 0)
             throw new InvalidOperationException("The cart is empty.");
+
+        await EnsureOfferIsAvailableAsync(order, cancellationToken);
 
         var requiresDeliveryAddress = deliveryDispatchService.RequiresDispatch(order);
 
@@ -102,6 +109,9 @@ public sealed class CheckoutService(
         PromotionEvaluation? promotion = null;
         if (!string.IsNullOrWhiteSpace(request.PromoCode))
         {
+            if (order.OfferId.HasValue)
+                throw new InvalidOperationException("Promo codes cannot be combined with an offer.");
+
             var user = await userManager.FindByIdAsync(userId.ToString())
                 ?? throw new InvalidOperationException("The current user was not found.");
             promotion = await promotionService.EvaluateAsync(
@@ -130,7 +140,7 @@ public sealed class CheckoutService(
         }, cancellationToken);
 
         var payment = await paymentGatewayService.InitiatePaymentAsync(
-            order.Id, request.Provider, request.AppChannel, request.PaymentMethodId, request.SavePaymentMethod, cancellationToken);
+            order.Id, request.Provider, request.AppChannel, request.PaymentMethodId, cancellationToken);
 
         // Keep the order as a draft when the gateway declines registration so the
         // customer can correct the issue and retry checkout without a new cart.
@@ -167,13 +177,18 @@ public sealed class CheckoutService(
 
         var order = await unitOfWork.Order
             .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: false)
-            .Include(o => o.OrderItems)
+            .IgnoreQueryFilters()
+            .Where(o => !o.IsDeleted)
+            .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
                 .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The cart is empty.");
 
         if (order.OrderItems.Count == 0)
             throw new InvalidOperationException("The cart is empty.");
+
+        if (order.OfferId.HasValue)
+            throw new InvalidOperationException("Promo codes cannot be combined with an offer.");
 
         var user = await userManager.FindByIdAsync(userId.ToString())
             ?? throw new InvalidOperationException("The current user was not found.");
@@ -204,9 +219,12 @@ public sealed class CheckoutService(
     {
         foreach (var item in order.OrderItems)
         {
-            if (!item.Product.IsPublished || item.Product.OutOfStock)
+            var unavailableReason = OfferAvailability.GetProductUnavailableReason(item.Product);
+            if (unavailableReason is not null)
                 throw new CartException(
-                    $"Product '{item.ProductId}' is currently out of stock.",
+                    order.OfferId.HasValue
+                        ? $"The offer cannot be checked out because product '{item.ProductId}' is unavailable: {unavailableReason}."
+                        : $"Product '{item.ProductId}' is unavailable because {unavailableReason}.",
                     StatusCodes.Status409Conflict);
 
             if (reservationService.RequiresProviderReservation(item.Product))
@@ -224,6 +242,31 @@ public sealed class CheckoutService(
             // close to payment initiation as possible so an unavailable item never checks out.
             await reservationService.ReserveAsync(item.Product, 1, cancellationToken);
         }
+    }
+
+    private async Task EnsureOfferIsAvailableAsync(Order order, CancellationToken cancellationToken)
+    {
+        if (order.OfferId is not { } offerId)
+            return;
+
+        var offer = await unitOfWork.Offer
+            .FindByCondition(o => o.Id == offerId, trackChanges: false)
+            .IgnoreQueryFilters()
+            .Where(o => !o.IsDeleted)
+            .Include(o => o.Items.Where(i => !i.IsDeleted))
+                .ThenInclude(i => i.Product)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (offer is null)
+            throw new CartException(
+                "The offer attached to this cart was deleted and can no longer be checked out.",
+                StatusCodes.Status409Conflict);
+
+        var unavailableReason = OfferAvailability.GetOfferUnavailableReason(offer, DateTime.UtcNow);
+        if (unavailableReason is not null)
+            throw new CartException(
+                $"The offer cannot be checked out because {unavailableReason}.",
+                StatusCodes.Status409Conflict);
     }
 
     private static bool HasValidDeliveryInformation(Order order)

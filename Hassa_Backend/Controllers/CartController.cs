@@ -29,6 +29,14 @@ public sealed class CartController(ICartService cart) : ControllerBase
         return StatusCode(response.StateCode, response);
     }
 
+    [HttpPost("offers/{offerId:guid}")]
+    public async Task<IActionResult> AddOffer(Guid offerId, CancellationToken cancellationToken)
+    {
+        var updated = await cart.AddOfferAsync(offerId, cancellationToken);
+        var response = BaseResponse<OrderDTO>.Success(updated, "Offer added to cart.");
+        return StatusCode(response.StateCode, response);
+    }
+
     [HttpPut("items/{itemId:guid}")]
     public async Task<IActionResult> UpdateItem(Guid itemId, [FromBody] UpdateCartItemDTO dto, CancellationToken cancellationToken)
     {

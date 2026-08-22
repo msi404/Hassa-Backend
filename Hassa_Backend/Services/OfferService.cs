@@ -21,9 +21,6 @@ public sealed class OfferService(
     public static decimal CalculateFinalPrice(decimal originalPrice, decimal discount)
         => Math.Max(originalPrice - discount, 0m);
 
-    private static bool IsWithinWindow(Offer offer, DateTime now)
-        => offer.IsActive && now >= offer.StartDate && now <= offer.EndDate;
-
     private static DateTime ToUtc(DateTime value)
         => value.Kind switch
         {
@@ -35,7 +32,10 @@ public sealed class OfferService(
     public async Task<PagedList<object>> GetAll(OfferFilterDTO filter)
     {
         var now = DateTime.UtcNow;
-        var query = unitOfWork.Offer.FindAll(trackChanges: false);
+        var query = unitOfWork.Offer
+            .FindAll(trackChanges: false)
+            .IgnoreQueryFilters()
+            .Where(o => !o.IsDeleted);
 
         if (filter.Id.HasValue)
             query = query.Where(o => o.Id == filter.Id.Value);
@@ -55,8 +55,22 @@ public sealed class OfferService(
         if (filter.IsActive.HasValue)
         {
             query = filter.IsActive.Value
-                ? query.Where(o => o.IsActive && now >= o.StartDate && now <= o.EndDate)
-                : query.Where(o => !o.IsActive || now < o.StartDate || now > o.EndDate);
+                ? query.Where(o =>
+                    o.IsActive
+                    && now >= o.StartDate
+                    && now <= o.EndDate
+                    && o.Items.Any(i => !i.IsDeleted)
+                    && !o.Items.Any(i =>
+                        !i.IsDeleted
+                        && (i.Product.IsDeleted || !i.Product.IsPublished || i.Product.OutOfStock)))
+                : query.Where(o =>
+                    !o.IsActive
+                    || now < o.StartDate
+                    || now > o.EndDate
+                    || !o.Items.Any(i => !i.IsDeleted)
+                    || o.Items.Any(i =>
+                        !i.IsDeleted
+                        && (i.Product.IsDeleted || !i.Product.IsPublished || i.Product.OutOfStock)));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -68,10 +82,13 @@ public sealed class OfferService(
         var projected = query.Select(o => new OfferProjection
         {
             Offer = o,
-            OriginalPrice = o.Items.Where(i => i.Product != null).Sum(i => (decimal?)i.Product.Price) ?? 0m,
-            ItemCount = o.Items.Count(i => i.Product != null),
+            OriginalPrice = o.Items.Where(i => !i.IsDeleted).Sum(i => (decimal?)i.Product.Price) ?? 0m,
+            ItemCount = o.Items.Count(i => !i.IsDeleted),
+            HasUnavailableProduct = o.Items.Any(i =>
+                !i.IsDeleted
+                && (i.Product.IsDeleted || !i.Product.IsPublished || i.Product.OutOfStock)),
             Items = o.Items
-                .Where(i => i.Product != null)
+                .Where(i => !i.IsDeleted)
                 .OrderBy(i => i.DisplayOrder)
                 .Select(i => new OfferItemResponse
                 {
@@ -79,7 +96,15 @@ public sealed class OfferService(
                     ProductName = i.Product.Title,
                     ProductImage = i.Product.ImagePath,
                     Price = i.Product.Price,
-                    DisplayOrder = i.DisplayOrder
+                    DisplayOrder = i.DisplayOrder,
+                    IsAvailable = !i.Product.IsDeleted && i.Product.IsPublished && !i.Product.OutOfStock,
+                    UnavailableReason = i.Product.IsDeleted
+                        ? "The product was deleted."
+                        : !i.Product.IsPublished
+                            ? "The product is not published."
+                            : i.Product.OutOfStock
+                                ? "The product is out of stock."
+                                : null
                 })
                 .ToList()
         });
@@ -92,12 +117,14 @@ public sealed class OfferService(
             .Select(p =>
             {
                 var discount = CalculateDiscount(p.Offer.DiscountPrice);
+                var unavailableReason = GetProjectedUnavailableReason(p, now);
                 return (object)new OfferSummaryResponse
                 {
                     Id = p.Offer.Id,
                     Title = p.Offer.Title,
                     ImagePath = p.Offer.ImagePath,
-                    IsActive = IsWithinWindow(p.Offer, now) && p.ItemCount > 0,
+                    IsActive = unavailableReason is null,
+                    UnavailableReason = unavailableReason,
                     OriginalPrice = p.OriginalPrice,
                     DiscountAmount = discount,
                     FinalPrice = CalculateFinalPrice(p.OriginalPrice, discount),
@@ -116,8 +143,10 @@ public sealed class OfferService(
     {
         var offer = await unitOfWork.Offer
             .FindByCondition(o => o.Id == id, trackChanges: false)
-            .Include(o => o.Items)
-            .ThenInclude(i => i.Product)
+            .IgnoreQueryFilters()
+            .Where(o => !o.IsDeleted)
+            .Include(o => o.Items.Where(i => !i.IsDeleted))
+                .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync();
 
         return offer is null ? null : MapToResponse(offer);
@@ -126,7 +155,10 @@ public sealed class OfferService(
     public async Task<OfferResponse> Create(CreateOfferRequest request)
     {
         await createValidator.ValidateAndThrowAsync(request);
-        await EnsureProductsExistAsync(request.Items.Select(i => i.ProductId));
+        await EnsureOfferProductsAsync(
+            request.Items.Select(i => i.ProductId),
+            request.DiscountPrice,
+            request.IsActive);
 
         var now = DateTime.UtcNow;
         var offer = new Offer
@@ -172,7 +204,10 @@ public sealed class OfferService(
         if (offer is null)
             return null;
 
-        await EnsureProductsExistAsync(request.Items.Select(i => i.ProductId));
+        await EnsureOfferProductsAsync(
+            request.Items.Select(i => i.ProductId),
+            request.DiscountPrice,
+            request.IsActive);
 
         var now = DateTime.UtcNow;
         offer.Title = request.Title;
@@ -229,38 +264,93 @@ public sealed class OfferService(
         return true;
     }
 
-    private async Task EnsureProductsExistAsync(IEnumerable<Guid> productIds)
+    private async Task EnsureOfferProductsAsync(
+        IEnumerable<Guid> productIds,
+        decimal discountPrice,
+        bool requireAvailable)
     {
         var ids = productIds.Distinct().ToList();
         if (ids.Count == 0)
             return;
 
-        var existing = await unitOfWork.Product
+        var products = await unitOfWork.Product
             .FindByCondition(p => ids.Contains(p.Id), trackChanges: false)
-            .Select(p => p.Id)
+            .IgnoreQueryFilters()
+            .Select(p => new
+            {
+                p.Id,
+                p.IsDeleted,
+                p.IsPublished,
+                p.OutOfStock,
+                p.Currency,
+                p.Price,
+                p.DiscountAmount
+            })
             .ToListAsync();
 
-        var missing = ids.Except(existing).ToList();
-        if (missing.Count == 0)
-            return;
+        var missing = ids.Except(products.Select(p => p.Id)).ToList();
+        if (missing.Count > 0)
+        {
+            var failure = new ValidationFailure(
+                nameof(CreateOfferRequest.Items),
+                $"The following products do not exist: {string.Join(", ", missing)}.");
+            throw new ValidationException(new[] { failure });
+        }
 
-        var failure = new ValidationFailure(
-            nameof(CreateOfferRequest.Items),
-            $"The following products do not exist: {string.Join(", ", missing)}.");
-        throw new ValidationException(new[] { failure });
+        var deleted = products.Where(p => p.IsDeleted).Select(p => p.Id).ToList();
+        if (deleted.Count > 0)
+        {
+            var failure = new ValidationFailure(
+                nameof(CreateOfferRequest.Items),
+                $"Deleted products cannot be used in an offer: {string.Join(", ", deleted)}.");
+            throw new ValidationException(new[] { failure });
+        }
+
+        if (requireAvailable)
+        {
+            var unavailable = products
+                .Where(p => !p.IsPublished || p.OutOfStock)
+                .Select(p => p.Id)
+                .ToList();
+            if (unavailable.Count > 0)
+            {
+                var failure = new ValidationFailure(
+                    nameof(CreateOfferRequest.Items),
+                    $"An active offer cannot contain unpublished or out-of-stock products: {string.Join(", ", unavailable)}.");
+                throw new ValidationException(new[] { failure });
+            }
+        }
+
+        if (products.Select(p => p.Currency.ToUpperInvariant()).Distinct().Count() != 1)
+        {
+            var failure = new ValidationFailure(
+                nameof(CreateOfferRequest.Items),
+                "All products in an offer must use the same currency.");
+            throw new ValidationException(new[] { failure });
+        }
+
+        var availableTotal = products.Sum(p => Math.Max(0, p.Price - p.DiscountAmount));
+        if (discountPrice > availableTotal)
+        {
+            var failure = new ValidationFailure(
+                nameof(CreateOfferRequest.DiscountPrice),
+                "The offer discount cannot exceed the combined product price after product discounts.");
+            throw new ValidationException(new[] { failure });
+        }
     }
 
     private static OfferResponse MapToResponse(Offer offer)
     {
         var now = DateTime.UtcNow;
-        var validItems = offer.Items
-            .Where(i => i.Product is not null)
+        var configuredItems = offer.Items
+            .Where(i => !i.IsDeleted)
             .OrderBy(i => i.DisplayOrder)
             .ToList();
 
-        var original = CalculateOriginalPrice(validItems.Select(i => i.Product.Price));
+        var original = CalculateOriginalPrice(configuredItems.Select(i => i.Product.Price));
         var discount = CalculateDiscount(offer.DiscountPrice);
         var final = CalculateFinalPrice(original, discount);
+        var unavailableReason = OfferAvailability.GetOfferUnavailableReason(offer, now);
 
         return new OfferResponse
         {
@@ -268,23 +358,42 @@ public sealed class OfferService(
             Title = offer.Title,
             Description = offer.Description,
             ImagePath = offer.ImagePath,
-            IsActive = IsWithinWindow(offer, now) && validItems.Count > 0,
+            IsActive = unavailableReason is null,
+            UnavailableReason = unavailableReason,
             OriginalPrice = original,
             DiscountAmount = discount,
             FinalPrice = final,
             StartDate = offer.StartDate,
             EndDate = offer.EndDate,
-            Items = validItems
+            Items = configuredItems
                 .Select(i => new OfferItemResponse
                 {
                     ProductId = i.ProductId,
                     ProductName = i.Product.Title,
                     ProductImage = i.Product.ImagePath,
                     Price = i.Product.Price,
-                    DisplayOrder = i.DisplayOrder
+                    DisplayOrder = i.DisplayOrder,
+                    IsAvailable = OfferAvailability.IsProductAvailable(i.Product),
+                    UnavailableReason = OfferAvailability.GetProductUnavailableReason(i.Product)
                 })
                 .ToList()
         };
+    }
+
+    private static string? GetProjectedUnavailableReason(OfferProjection projection, DateTime now)
+    {
+        if (!projection.Offer.IsActive)
+            return "The offer is disabled.";
+        if (now < projection.Offer.StartDate)
+            return "The offer has not started.";
+        if (now > projection.Offer.EndDate)
+            return "The offer has expired.";
+        if (projection.ItemCount == 0)
+            return "The offer contains no products.";
+        if (projection.HasUnavailableProduct)
+            return "The offer contains one or more unavailable products.";
+
+        return null;
     }
 
     private static IQueryable<OfferProjection> ApplySort(
@@ -317,6 +426,7 @@ public sealed class OfferService(
         public Offer Offer { get; set; } = default!;
         public decimal OriginalPrice { get; set; }
         public int ItemCount { get; set; }
+        public bool HasUnavailableProduct { get; set; }
         public List<OfferItemResponse> Items { get; set; } = new();
     }
 }

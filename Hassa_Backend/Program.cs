@@ -16,7 +16,7 @@ AppServicesExtensions.AddCors(builder.Services);
 builder.Services.AddIdentityConfig();
 builder.Services.AddAuthConfig();
 builder.Services.CentralizeAPiRespose();
-builder.Services.AddServices();
+builder.Services.AddServices(builder.Environment);
 // 1. Configure Forwarded Headers
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {

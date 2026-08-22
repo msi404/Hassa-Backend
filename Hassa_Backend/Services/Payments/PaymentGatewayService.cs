@@ -17,7 +17,6 @@ public interface IPaymentGatewayService
         PaymentProvider provider,
         bool appChannel = false,
         Guid? paymentMethodId = null,
-        bool savePaymentMethod = false,
         CancellationToken cancellationToken = default);
 
     /// Starts a standalone "save this card, don't charge anything" flow. Throws
@@ -47,7 +46,6 @@ public sealed class PaymentGatewayService(
         PaymentProvider provider,
         bool appChannel = false,
         Guid? paymentMethodId = null,
-        bool savePaymentMethod = false,
         CancellationToken cancellationToken = default)
     {
         var order = await unitOfWork.Order
@@ -105,9 +103,7 @@ public sealed class PaymentGatewayService(
                 OrderReference = orderReference,
                 Amount = order.TotalAmount,
                 Currency = "IQD",
-                AppChannel = appChannel,
-                SavePaymentMethod = savePaymentMethod,
-                UserId = order.UserId
+                AppChannel = appChannel
             };
 
             result = await gateway.InitiateAsync(request, cancellationToken);
@@ -387,23 +383,6 @@ public sealed class PaymentGatewayService(
                 order.UpdatedAt = DateTime.UtcNow;
                 unitOfWork.Order.Update(order);
 
-                // Records what card was used for display ("Visa •••• 1234") and, when the gateway
-                // reported one (SavePaymentMethod:true request, or Tabadul creating a binding on
-                // its own), the token/binding that lets a later payment charge it directly.
-                if (paymentStatusChanged && result.Status == PaymentStatus.Paid)
-                {
-                    await userPaymentMethodService.UpsertFromPaymentAsync(
-                        order.UserId,
-                        payment.Provider,
-                        result.CardLastFour,
-                        result.CardBrand,
-                        result.Token,
-                        result.TokenType,
-                        result.TokenExpiresAt,
-                        payment.ProviderReference,
-                        cancellationToken);
-                }
-
                 if (shouldDispatch)
                 {
                     var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
@@ -437,7 +416,7 @@ public sealed class PaymentGatewayService(
 
             if (result.Status == PaymentStatus.Paid && !string.IsNullOrWhiteSpace(result.Token))
             {
-                await userPaymentMethodService.UpsertFromPaymentAsync(
+                await userPaymentMethodService.UpsertFromTokenizationAsync(
                     tokenization.UserId,
                     tokenization.Provider,
                     result.CardLastFour,

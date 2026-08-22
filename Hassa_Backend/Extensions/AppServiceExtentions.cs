@@ -278,9 +278,24 @@ public static class AppServicesExtensions
         return classAttr == null || classAttr.GroupNames.Contains(target);
     }
 
-    public static IServiceCollection AddServices(this IServiceCollection services)
+    public static IServiceCollection AddServices(this IServiceCollection services, IHostEnvironment environment)
     {
-        services.AddDataProtection().SetApplicationName("Hassa_Backend");
+        var configuredKeyRingPath = ConfigProvider.config["DataProtection:KeyRingPath"];
+        if (string.IsNullOrWhiteSpace(configuredKeyRingPath))
+            throw new InvalidOperationException("DataProtection:KeyRingPath must be configured.");
+
+        var keyRingPath = Path.IsPathRooted(configuredKeyRingPath)
+            ? Path.GetFullPath(configuredKeyRingPath)
+            : Path.GetFullPath(configuredKeyRingPath, environment.ContentRootPath);
+        Directory.CreateDirectory(keyRingPath);
+
+        var applicationName = ConfigProvider.config["DataProtection:ApplicationName"];
+        if (string.IsNullOrWhiteSpace(applicationName))
+            applicationName = "Hassa_Backend";
+
+        services.AddDataProtection()
+            .SetApplicationName(applicationName)
+            .PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
 
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IOrderItemRepository, OrderItemRepository>();

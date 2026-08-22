@@ -13,13 +13,6 @@ public sealed class InitiatePaymentRequest
     /// True when the customer is paying from the mobile app (QiCard mobile SDK) rather than a browser.
     public bool AppChannel { get; set; }
 
-    /// Ask the gateway to tokenize the card used for this payment (QiCard: needPaymentToken/tokenType;
-    /// Tabadul: send clientId so EPG can associate any binding it creates - see TabadulGateway).
-    public bool SavePaymentMethod { get; set; }
-
-    /// The current user's id, sent to Tabadul as clientId when known so bindings can be associated
-    /// with them. Null gateways that don't use it (QiCard, ZainCash) simply ignore this.
-    public Guid? UserId { get; set; }
 }
 
 /// A standalone "save a card, no charge" request - no order/amount involved.
@@ -129,8 +122,6 @@ public sealed class InitiatePaymentDto
     /// When set, the saved method's own provider is used and Provider above is ignored.
     public Guid? PaymentMethodId { get; set; }
 
-    /// Ask the gateway to tokenize the card used for this payment, so it can be saved afterwards.
-    public bool SavePaymentMethod { get; set; }
 }
 
 public sealed class TokenizeRequestDto

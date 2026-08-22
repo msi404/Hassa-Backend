@@ -40,7 +40,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
             ? _options.ReturnUrl
             : request.ReturnUrl;
 
-        return RegisterOrderAsync(request.OrderReference, request.Amount, returnUrl, request.UserId, bindingId: null, cancellationToken);
+        return RegisterOrderAsync(request.OrderReference, request.Amount, returnUrl, userId: null, bindingId: null, cancellationToken);
     }
 
     public Task<InitiatePaymentResult> InitiateTokenizationAsync(TokenizationRequest request, CancellationToken cancellationToken = default)

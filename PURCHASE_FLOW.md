@@ -85,6 +85,39 @@ Updating a quantity uses `PUT /api/Cart/items/{itemId}`. A quantity of `0` remov
 
 When a Nojoom digital quantity is reduced, extra hold IDs are removed locally. Nojoom has no explicit release endpoint in this integration, so those provider holds must expire provider-side.
 
+### 1a. Add an offer bundle to the cart
+
+Use `POST /api/Cart/offers/{offerId}`. One request adds one unit of every product configured in the offer. The offer must be active, inside its date window, contain available products, and use one currency. The same provider availability checks and Nojoom hold rules used for normal cart items also apply.
+
+`Offer.DiscountPrice` is the total discount for the whole bundle, not a discount repeated on every product. The backend distributes that amount proportionally using each product's price after its normal product discount. Each share is stored on its order item as `OfferDiscountAmount`; any rounding remainder is distributed in `0.01` currency-unit increments so the item shares add up to the bundle discount.
+
+For example, if an offer contains products worth `10,000` and `20,000` after their normal discounts and its `DiscountPrice` is `6,000`, the order-item offer discounts are `2,000` and `4,000` respectively.
+
+The cart rules are:
+
+- only one offer may be attached to a cart;
+- products already present separately must be removed before adding an offer that contains them;
+- promotion codes cannot be combined with an offer;
+- adding, removing, or changing any cart item clears the offer and its allocated discounts, but leaves the products in the cart at their normal prices;
+- the saved item-level allocation is a checkout snapshot, so editing the offer later does not change an existing cart.
+
+Offer availability is all-or-nothing. An offer is effectively active only when every configured product still exists, is published, and is locally in stock. Offer list/detail responses retain every configured item and expose `isAvailable` and `unavailableReason`; an unavailable product is never silently removed from the displayed bundle. The offer itself returns `isActive = false` and an `unavailableReason` when any item is unavailable.
+
+Adding or checking out an unavailable offer returns HTTP `409` and identifies the affected product. Checkout revalidates both the offer and every cart product before initiating payment, including soft-deleted products that normal catalog queries hide. Deleting a product automatically disables all offers containing it in the same transaction. Product deletion is rejected while the product belongs to a pending, confirmed, processing, or sent order, so an in-flight paid purchase cannot lose the product required for fulfillment.
+
+An inactive offer may be prepared with an unpublished or out-of-stock product, but it cannot be activated until every product is available. Deleted products cannot be added to either active or inactive offers. A temporarily out-of-stock offer becomes available again automatically when provider synchronization marks all its products in stock, provided the offer itself remains enabled and inside its date window.
+
+Offer-aware totals are calculated as:
+
+```text
+Subtotal             = sum(UnitPrice * Quantity)
+Product discount     = sum(UnitDiscount * Quantity)
+Offer discount       = sum(OrderItem.OfferDiscountAmount)
+DiscountAmount       = product discount + offer discount
+Tax                  = sum(UnitTax * Quantity)
+Total                = max(0, Subtotal - DiscountAmount + Tax)
+```
+
 ### 2. Collect delivery details for physical devices
 
 This step is required only when the order contains at least one Nojoom `Device` or `DevicePremium`.
@@ -115,7 +148,7 @@ Use `POST /api/Checkout/promotion/preview` before checkout to validate a code an
 }
 ```
 
-Promotion evaluation checks its active date window, global and per-user usage limits, eligible phone numbers, and configured product/brand/platform scope. The checkout endpoint evaluates the code again rather than trusting the preview.
+Promotion evaluation checks its active date window, global and per-user usage limits, eligible phone numbers, and configured product/brand/platform scope. The checkout endpoint evaluates the code again rather than trusting the preview. Promotion preview and checkout reject a promo code when the cart has an offer.
 
 Order totals are calculated as:
 
@@ -138,8 +171,7 @@ Use `POST /api/Checkout`:
   "comments": null,
   "promoCode": null,
   "appChannel": false,
-  "paymentMethodId": null,
-  "savePaymentMethod": false
+  "paymentMethodId": null
 }
 ```
 
@@ -165,7 +197,7 @@ During checkout the backend:
 
 The response contains the order, the backend `paymentId`, the gateway `redirectUrl`, and the payment status. The client must retain `paymentId`; it is required by the confirmation step.
 
-If `paymentMethodId` is present, the backend charges that saved method and ignores the request's `provider`; the saved method's provider is authoritative. `appChannel` selects the mobile-app path where a gateway supports it. `savePaymentMethod` asks a supporting provider to return a reusable token after successful payment.
+If `paymentMethodId` is present, the backend charges that saved method and ignores the request's `provider`; the saved method's provider is authoritative. `appChannel` selects the mobile-app path where a gateway supports it. New payment methods are saved separately through `POST /api/UserPaymentMethods/tokenize`; ordinary checkout payments never create saved methods.
 
 If gateway registration fails, a failed payment record and transaction are still stored, but checkout returns `502` and the order remains `Draft` so the customer can retry.
 

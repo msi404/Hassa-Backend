@@ -20,6 +20,7 @@ public class OrderItem : BaseEntity
 
     public decimal Subtotal { get; private set; }
     public decimal DiscountAmount { get; private set; }
+    public decimal OfferDiscountAmount { get; private set; }
     public decimal TaxAmount { get; private set; }
     public decimal TotalPrice { get; private set; }
 
@@ -69,6 +70,20 @@ public class OrderItem : BaseEntity
         ReservedAt = DateTime.UtcNow;
     }
 
+    public void ApplyOfferDiscount(decimal amount)
+    {
+        var productDiscount = UnitDiscount * Quantity;
+        var availableAmount = Math.Max(0, Subtotal - productDiscount);
+        OfferDiscountAmount = Math.Min(Math.Max(0, amount), availableAmount);
+        Recalculate();
+    }
+
+    public void ClearOfferDiscount()
+    {
+        OfferDiscountAmount = 0;
+        Recalculate();
+    }
+
     public void TrimProviderReservations(int quantity)
     {
         var keep = Math.Max(0, quantity);
@@ -82,8 +97,10 @@ public class OrderItem : BaseEntity
     private void Recalculate()
     {
         Subtotal = UnitPrice * Quantity;
-        DiscountAmount = UnitDiscount * Quantity;
+        var productDiscount = UnitDiscount * Quantity;
+        OfferDiscountAmount = Math.Min(OfferDiscountAmount, Math.Max(0, Subtotal - productDiscount));
+        DiscountAmount = productDiscount + OfferDiscountAmount;
         TaxAmount = UnitTax * Quantity;
-        TotalPrice = Subtotal - DiscountAmount + TaxAmount;
+        TotalPrice = Math.Max(0, Subtotal - DiscountAmount + TaxAmount);
     }
 }

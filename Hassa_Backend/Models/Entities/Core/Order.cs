@@ -17,6 +17,7 @@ public class Order : BaseEntity
     public decimal Subtotal { get; private set; }
     public decimal DiscountAmount { get; private set; }
     public decimal PromotionDiscountAmount { get; private set; }
+    public decimal OfferDiscountAmount { get; private set; }
     public decimal TaxAmount { get; private set; }
     public decimal TotalAmount { get; private set; }
 
@@ -38,6 +39,8 @@ public class Order : BaseEntity
 
     public Guid? PromotionId { get; set; }
     public Promotion? Promotion { get; set; }
+    public Guid? OfferId { get; private set; }
+    public Offer? Offer { get; private set; }
     public Guid? DeliveryId { get; set; }
     public Delivery? Delivery { get; set; }
 
@@ -47,6 +50,7 @@ public class Order : BaseEntity
     public void RecalculateTotals()
     {
         Subtotal = OrderItems.Sum(i => i.Subtotal);
+        OfferDiscountAmount = OrderItems.Sum(i => i.OfferDiscountAmount);
         DiscountAmount = OrderItems.Sum(i => i.DiscountAmount) + PromotionDiscountAmount;
         TaxAmount = OrderItems.Sum(i => i.TaxAmount);
         TotalAmount = Math.Max(0, Subtotal - DiscountAmount + TaxAmount);
@@ -54,6 +58,9 @@ public class Order : BaseEntity
 
     public void ApplyPromotion(Guid promotionId, decimal discountAmount)
     {
+        if (OfferId.HasValue)
+            throw new InvalidOperationException("Promo codes cannot be combined with an offer.");
+
         PromotionId = promotionId;
         PromotionDiscountAmount = Math.Max(0, discountAmount);
         RecalculateTotals();
@@ -64,6 +71,32 @@ public class Order : BaseEntity
         PromotionId = null;
         Promotion = null;
         PromotionDiscountAmount = 0;
+        RecalculateTotals();
+    }
+
+    public void ApplyOffer(Guid offerId, IReadOnlyDictionary<Guid, decimal> discountByProductId)
+    {
+        ClearPromotion();
+
+        OfferId = offerId;
+        Offer = null;
+        foreach (var item in OrderItems)
+        {
+            var amount = discountByProductId.GetValueOrDefault(item.ProductId);
+            item.ApplyOfferDiscount(amount);
+        }
+
+        OfferDiscountAmount = OrderItems.Sum(i => i.OfferDiscountAmount);
+        RecalculateTotals();
+    }
+
+    public void ClearOffer()
+    {
+        OfferId = null;
+        Offer = null;
+        OfferDiscountAmount = 0;
+        foreach (var item in OrderItems)
+            item.ClearOfferDiscount();
         RecalculateTotals();
     }
 
@@ -80,6 +113,7 @@ public class Order : BaseEntity
 
     public OrderItem AddOrIncrementItem(Product product, int quantity)
     {
+        ClearOffer();
         PromotionId = null;
         Promotion = null;
         PromotionDiscountAmount = 0;
@@ -100,6 +134,7 @@ public class Order : BaseEntity
 
     public void SetItemQuantity(Guid orderItemId, int quantity)
     {
+        ClearOffer();
         PromotionId = null;
         Promotion = null;
         PromotionDiscountAmount = 0;
@@ -116,6 +151,7 @@ public class Order : BaseEntity
 
     public void RemoveItem(Guid orderItemId)
     {
+        ClearOffer();
         PromotionId = null;
         Promotion = null;
         PromotionDiscountAmount = 0;

@@ -11,4 +11,5 @@ public class Offer : BaseEntity
     public DateTime EndDate { get; set; }
 
     public ICollection<OfferItem> Items { get; set; } = new List<OfferItem>();
+    public ICollection<Core.Order> Orders { get; set; } = new List<Core.Order>();
 }

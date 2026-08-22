@@ -371,3 +371,6 @@ FodyWeavers.xsd
 
 
 wwwroot/
+
+# ASP.NET Core Data Protection key ring (runtime secrets)
+Hassa_Backend/.data-protection-keys/

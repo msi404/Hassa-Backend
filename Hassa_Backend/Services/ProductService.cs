@@ -3,6 +3,7 @@ using FluentValidation.Results;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Entities.Store;
+using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Interfaces;
 using Mapster;
@@ -145,6 +146,65 @@ public sealed class ProductService(
         });
 
         return entity.Adapt<ProductDTO>();
+    }
+
+    public override async Task<bool> Delete(Guid id)
+    {
+        var product = await Repository
+            .FindByCondition(candidate => candidate.Id == id, trackChanges: true)
+            .FirstOrDefaultAsync();
+        if (product is null)
+            return false;
+
+        var belongsToActiveOrder = await UnitOfWork.OrderItem
+            .FindByCondition(
+                item => item.ProductId == id
+                        && (item.Order.Status == OrderStatus.Pending
+                            || item.Order.Status == OrderStatus.Confirmed
+                            || item.Order.Status == OrderStatus.Processing
+                            || item.Order.Status == OrderStatus.Sent),
+                trackChanges: false)
+            .AnyAsync();
+        if (belongsToActiveOrder)
+        {
+            throw new ValidationException([
+                new ValidationFailure(
+                    nameof(ProductDTO.Id),
+                    "The product cannot be deleted while it belongs to an active order.")
+            ]);
+        }
+
+        var affectedOffers = await UnitOfWork.Offer
+            .FindByCondition(
+                offer => offer.Items.Any(item => item.ProductId == id),
+                trackChanges: true)
+            .ToListAsync();
+
+        var now = DateTime.UtcNow;
+        product.IsDeleted = true;
+        product.DeletedAt = now;
+        product.UpdatedAt = now;
+
+        foreach (var offer in affectedOffers)
+        {
+            offer.IsActive = false;
+            offer.UpdatedAt = now;
+        }
+
+        await UnitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            Repository.Update(product);
+            foreach (var offer in affectedOffers)
+                UnitOfWork.Offer.Update(offer);
+            return Task.CompletedTask;
+        });
+
+        logger.LogInformation(
+            "Soft-deleted product {ProductId} and disabled {OfferCount} affected offers.",
+            id,
+            affectedOffers.Count);
+
+        return true;
     }
 
     private async Task ValidateRequiredReferencesAsync(Guid brandId, Guid platformId)

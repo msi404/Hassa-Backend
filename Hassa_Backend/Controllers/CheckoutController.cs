@@ -45,7 +45,9 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
         try
         {
             var result = await checkout.CheckoutAsync(request, cancellationToken);
-            var response = BaseResponse<CheckoutResponse>.Success(result, "Checkout completed.");
+            var response = BaseResponse<CheckoutResponse>.Success(
+                result,
+                "Checkout initiated. Complete the payment using the redirect URL.");
             return StatusCode(response.StateCode, response);
         }
         catch (PaymentInitiationException ex)
@@ -78,7 +80,10 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
         try
         {
             var result = await fulfillment.ConfirmAndFulfillAsync(request.PaymentId, cancellationToken);
-            var response = BaseResponse<FulfillmentResponse>.Success(result, "Payment confirmed.");
+            var message = result.Fulfilled
+                ? "Payment confirmed."
+                : result.Error ?? "Payment confirmation is incomplete.";
+            var response = BaseResponse<FulfillmentResponse>.Success(result, message);
             return StatusCode(response.StateCode, response);
         }
         catch (Exception ex) when (ex is InvalidOperationException or LikeCardApiException)
