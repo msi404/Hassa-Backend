@@ -149,6 +149,25 @@ test.describe('Hassa customer API smoke tests', () => {
     await api.dispose();
   });
 
+  test('payment-method API exposes authenticated setup recovery routes', async () => {
+    const publicApi = await request.newContext({ baseURL });
+    const openApi = await publicApi.get('/openapi/app.json');
+    expect(openApi.status()).toBe(200);
+    const paths = (await openApi.json()).paths;
+    expect(paths).toHaveProperty('/api/UserPaymentMethods/{id}/status');
+    expect(paths).toHaveProperty('/api/UserPaymentMethods/{id}/verify');
+
+    const tokenize = await publicApi.post('/api/UserPaymentMethods/tokenize', {
+      data: { provider: 1, returnUrl: 'not-a-valid-return-url' }
+    });
+    expect(tokenize.status()).toBe(401);
+    const status = await publicApi.get('/api/UserPaymentMethods/00000000-0000-0000-0000-000000000099/status');
+    expect(status.status()).toBe(401);
+    const verify = await publicApi.post('/api/UserPaymentMethods/00000000-0000-0000-0000-000000000099/verify');
+    expect(verify.status()).toBe(401);
+    await publicApi.dispose();
+  });
+
   test('customer can create an address without supplying a user ID', async () => {
     const publicApi = await request.newContext({ baseURL });
     const openApi = await publicApi.get('/openapi/app.json');

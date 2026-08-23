@@ -160,7 +160,43 @@ Tax                  = sum(UnitTax * Quantity)
 Total                = max(0, Subtotal - item discounts - promotion discount + Tax)
 ```
 
-### 4. Start checkout and payment
+### 4. Save and manage payment methods
+
+Standalone card setup currently uses QiCard (`provider = 1`):
+
+1. Call `POST /api/UserPaymentMethods/tokenize` with an absolute frontend `returnUrl`.
+2. The backend creates one `UserPaymentMethods` row with status `Pending` and returns its ID as
+   `tokenizationId`, together with the provider-hosted `redirectUrl`.
+3. Open `redirectUrl` and let the customer complete the provider form.
+4. After the provider returns to the frontend, call
+   `POST /api/UserPaymentMethods/{tokenizationId}/verify`. This actively fetches authoritative
+   provider status, encrypts the returned token, and changes the same row to `Active`.
+5. `GET /api/UserPaymentMethods/{tokenizationId}/status` reads the locally known setup state;
+   `GET /api/UserPaymentMethods` lists active, unexpired methods only.
+
+QiCard webhooks and background reconciliation run the same idempotent completion logic, so a
+public webhook is recommended but is no longer the frontend's only recovery path. Provider tokens
+are encrypted with the persisted ASP.NET Data Protection key ring; raw token-bearing status
+responses are not stored in the payment-method table.
+
+Setup status values are `Active = 0`, `Pending = 1`, `Failed = 2`, and `Expired = 3`. The first
+active method becomes the default. Use `PUT /api/UserPaymentMethods/{id}/default` to change it and
+`DELETE /api/UserPaymentMethods/{id}` to remove a method. Deleting the default promotes the newest
+remaining active method.
+
+QiCard saved-card checkout is customer-initiated and sends `recurrent = false`. New standalone
+tokens request `NON_RECUR`; because the cardholder authenticated that token during setup, the
+server-to-server token charge can send `withoutAuthenticate = true` rather than attempting a second
+3DS flow without browser/card data. This is controlled by `QiCard:AllowUnauthenticatedTokenCharges`
+and is enabled for UAT; keep it disabled in production unless QiCard approves it for that terminal.
+`UNAUTH` tokens are authentication-only and `AUTH` is reserved for flows that genuinely require
+broader or recurring capability.
+
+Tabadul cannot save a card without charging an order. When Tabadul returns a binding after a paid
+checkout, the backend stores or refreshes it in `UserPaymentMethods`. ZainCash does not support
+saved methods.
+
+### 5. Start checkout and payment
 
 Use `POST /api/Checkout`:
 
@@ -171,7 +207,8 @@ Use `POST /api/Checkout`:
   "comments": null,
   "promoCode": null,
   "appChannel": false,
-  "paymentMethodId": null
+  "paymentMethodId": null,
+  "savePaymentMethod": false
 }
 ```
 
@@ -197,13 +234,23 @@ During checkout the backend:
 
 The response contains the order, the backend `paymentId`, the gateway `redirectUrl`, and the payment status. The client must retain `paymentId`; it is required by the confirmation step.
 
-If `paymentMethodId` is present, the backend charges that saved method and ignores the request's `provider`; the saved method's provider is authoritative. `appChannel` selects the mobile-app path where a gateway supports it. New payment methods are saved separately through `POST /api/UserPaymentMethods/tokenize`; ordinary checkout payments never create saved methods.
+If `paymentMethodId` is present, the backend requires an owned, active, unexpired method, decrypts
+its token, and ignores the request's `provider`; the saved method's provider is authoritative.
+`appChannel` selects the mobile-app path where a gateway supports it. A token charge that succeeds
+synchronously completes the normal paid-order transition immediately and is not regressed to
+`Pending` by checkout. Tabadul may also return a new/updated binding after an ordinary paid order.
+
+For pay-and-save, leave `paymentMethodId = null` and send `savePaymentMethod = true`. The backend
+persists that consent on the payment, asks QiCard for a `NON_RECUR` token, and stores the encrypted
+token only after the payment is verified as paid. Callback, manual verification, reconciliation,
+and `POST /api/Checkout/confirm` all run the same idempotent capture logic. Supplying both
+`paymentMethodId` and `savePaymentMethod = true` is rejected. ZainCash does not support this flag.
 
 If gateway registration fails, a failed payment record and transaction are still stored, but checkout returns `502` and the order remains `Draft` so the customer can retry.
 
 > Current currency constraint: cart lines must share their product currency, but the gateway request and payment records are currently hard-coded to `IQD`. Products sold through this checkout should therefore use `IQD` unless the payment implementation is changed.
 
-### 5. Complete and record payment
+### 6. Complete and record payment
 
 The customer follows `redirectUrl` or completes the relevant app SDK flow. Payment state can then be updated by any of these mechanisms:
 
@@ -225,7 +272,7 @@ Callbacks update `Payment`, append a status transaction when the state changes, 
 
 For a paid physical order, callback/verification processing also attempts Boxy dispatch if no delivery exists. Repeated callbacks with the same state are ignored, except that a paid device order with a missing delivery retries dispatch.
 
-### 6. Confirm and fulfill the purchase
+### 7. Confirm and fulfill the purchase
 
 After the customer returns from the payment flow, call `POST /api/Checkout/confirm`:
 
@@ -301,6 +348,7 @@ Payment completion, order completion, and item issuance are separate states:
 | Layer | Important states | Meaning |
 |---|---|---|
 | Payment | `Pending`, `Paid`, `Failed`, `Refunded` | Result of the money movement |
+| User payment method | `Active`, `Pending`, `Failed`, `Expired` | Saved-token setup and usability |
 | Order | `Draft`, `Pending`, `Confirmed`, `Processing`, `Sent`, `Delivered`, `Rejected`, `Cancelled`, `Refunded` | Overall checkout/delivery lifecycle |
 | Card issuance | `Pending`, `Issued`, `Failed` | Per-unit digital delivery result |
 | Delivery | `Pending`, `Dispatched`, `Delivered`, `Failed` | Boxy shipment lifecycle |
@@ -309,6 +357,7 @@ Safe recovery actions are:
 
 - Gateway initiation failed: retry `POST /api/Checkout`; the cart remains `Draft`.
 - Payment remains pending: wait for a callback, call the payment verify endpoint, or allow reconciliation to update it.
+- Payment-method setup remains pending: call `POST /api/UserPaymentMethods/{id}/verify`; webhook and background reconciliation are fallback paths.
 - Digital issuance is pending or partially complete: call `POST /api/Checkout/confirm` again with the same `paymentId`. Existing issuance rows and issued serials are reused rather than creating a new purchase. Nojoom retries rows that are not yet issued; LikeCard refetches serials for pending rows from the existing bulk order.
 - A LikeCard issuance marked `Failed` is not changed back to `Pending` by confirmation. It requires operational investigation or an explicit recovery implementation.
 - Physical payment is paid but dispatch was interrupted: a repeated callback/verification or confirmation retries dispatch while `DeliveryId` is missing.
@@ -322,6 +371,7 @@ Provider calls and database writes cannot form one distributed transaction. A pr
 - Provider availability and Nojoom holds: [`Services/CartReservationService.cs`](Hassa_Backend/Services/CartReservationService.cs)
 - Checkout and promotion application: [`Services/CheckoutService.cs`](Hassa_Backend/Services/CheckoutService.cs)
 - Payment records, callbacks, verification, and reconciliation: [`Services/Payments/PaymentGatewayService.cs`](Hassa_Backend/Services/Payments/PaymentGatewayService.cs)
+- Encrypted saved methods, defaults, deletion, and token usability: [`Services/Payments/UserPaymentMethodService.cs`](Hassa_Backend/Services/Payments/UserPaymentMethodService.cs)
 - Digital issuance and fulfillment confirmation: [`Services/Fulfillment/FulfillmentService.cs`](Hassa_Backend/Services/Fulfillment/FulfillmentService.cs)
 - Physical device dispatch: [`Services/Delivery/BoxyDeliveryDispatchService.cs`](Hassa_Backend/Services/Delivery/BoxyDeliveryDispatchService.cs)
 - Delivery status synchronization: [`Services/BackgroundJobs/BoxyDeliverySyncService.cs`](Hassa_Backend/Services/BackgroundJobs/BoxyDeliverySyncService.cs)

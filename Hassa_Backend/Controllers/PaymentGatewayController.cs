@@ -20,7 +20,12 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
         try
         {
             var result = await paymentGatewayService.InitiatePaymentAsync(
-                dto.OrderId, dto.Provider, dto.AppChannel, dto.PaymentMethodId, cancellationToken);
+                dto.OrderId,
+                dto.Provider,
+                dto.AppChannel,
+                dto.PaymentMethodId,
+                dto.SavePaymentMethod,
+                cancellationToken);
 
             // A provider that refuses to start the payment returns no redirect URL; reporting that
             // as a success leaves the caller with an empty redirectUrl and no reason for it.

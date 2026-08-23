@@ -340,6 +340,9 @@ namespace Hassa_Backend.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("SavePaymentMethodRequested")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1133,54 +1136,6 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("ClientAddresses");
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.PaymentMethodTokenization", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("FailureReason")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<int>("Provider")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("ProviderReference")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("RawResponse")
-                        .HasColumnType("text");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId");
-
-                    b.HasIndex("Provider", "ProviderReference");
-
-                    b.ToTable("PaymentMethodTokenizations", (string)null);
-                });
-
             modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.Permission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1428,6 +1383,10 @@ namespace Hassa_Backend.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("boolean");
 
@@ -1448,6 +1407,9 @@ namespace Hassa_Backend.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Token")
                         .IsRequired()
                         .HasMaxLength(2048)
@@ -1455,6 +1417,10 @@ namespace Hassa_Backend.Migrations
 
                     b.Property<DateTime?>("TokenExpiresAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("TokenType")
                         .HasMaxLength(16)
@@ -1469,6 +1435,17 @@ namespace Hassa_Backend.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("Provider", "ProviderReference")
+                        .IsUnique()
+                        .HasFilter("\"ProviderReference\" IS NOT NULL AND \"ProviderReference\" <> '' AND \"IsDeleted\" = FALSE");
+
+                    b.HasIndex("UserId", "Provider", "TokenFingerprint")
+                        .HasFilter("\"TokenFingerprint\" IS NOT NULL AND \"IsDeleted\" = FALSE");
+
+                    b.HasIndex(new[] { "UserId" }, "UX_UserPaymentMethods_OneActiveDefault")
+                        .IsUnique()
+                        .HasFilter("\"IsDefault\" = TRUE AND \"IsDeleted\" = FALSE AND \"Status\" = 0");
 
                     b.ToTable("UserPaymentMethods", (string)null);
                 });
@@ -1762,17 +1739,6 @@ namespace Hassa_Backend.Migrations
                         .IsRequired();
 
                     b.Navigation("Region");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.UserManagment.PaymentMethodTokenization", b =>
-                {
-                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
 
                     b.Navigation("User");
                 });

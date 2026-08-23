@@ -18,5 +18,9 @@ public class Payment : BaseEntity
     public string PaymentId { get; set; } = string.Empty;
     public string ErrorMessage { get; set; } = string.Empty;
     public string GatewayResponse { get; set; } = string.Empty;
+
+    /// Durable customer consent/intent used by callbacks, manual verification, and reconciliation
+    /// to decide whether a token returned by the provider may be stored.
+    public bool SavePaymentMethodRequested { get; set; }
 }
 

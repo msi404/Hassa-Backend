@@ -108,12 +108,12 @@ namespace Hassa_Backend.Services.Auth
                 Gender = dto.Gender,
                 Email = dto.Email,
             };
-            var roleExists = await _roleManager.RoleExistsAsync("Customer");
+            var roleExists = await _roleManager.RoleExistsAsync(Roles.Customer);
             if (!roleExists)
             {
-                return BaseResponse<LoginResDTO>.Fail($"Role 'Customer' does not exist.", 400);
+                return BaseResponse<LoginResDTO>.Fail($"Role '{Roles.Customer}' does not exist.", 400);
             }
-            var createError = await TryCreateUserAsync(user, "Customer");
+            var createError = await TryCreateUserAsync(user, Roles.Customer);
             if (createError is not null)
                 return BaseResponse<LoginResDTO>.Fail(createError, 400);
             var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault();

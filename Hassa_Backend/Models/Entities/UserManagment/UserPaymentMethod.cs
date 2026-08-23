@@ -12,6 +12,12 @@ namespace Hassa_Backend.Models.Entities.UserManagment
         public PaymentType PaymentType { get; set; }
         public PaymentProvider Provider { get; set; }
 
+        /// <summary>
+        /// Pending while the provider-hosted setup is in progress; Active only after a usable
+        /// token has been verified and encrypted.
+        /// </summary>
+        public UserPaymentMethodStatus Status { get; set; } = UserPaymentMethodStatus.Active;
+
         public string? LastFour { get; set; }
 
         /// Card issuer/scheme (e.g. "VISA", "MASTERCARD"), when the gateway reports it. Display only.
@@ -24,6 +30,12 @@ namespace Hassa_Backend.Models.Entities.UserManagment
         /// when binding capture didn't succeed) - such methods display but can't be charged directly.
         public string Token { get; set; } = string.Empty;
 
+        /// <summary>
+        /// SHA-256 fingerprint used only to identify the same provider token without decrypting
+        /// every saved method. This is not usable for charging.
+        /// </summary>
+        public string? TokenFingerprint { get; set; }
+
         /// QiCard's token kind (AUTH/NON_RECUR/UNAUTH). Null for Tabadul or when no token was captured.
         public string? TokenType { get; set; }
 
@@ -32,6 +44,9 @@ namespace Hassa_Backend.Models.Entities.UserManagment
 
         /// The provider's paymentId/orderId that produced Token, for audit/debugging.
         public string? ProviderReference { get; set; }
+
+        /// <summary>Safe, user-facing reason a setup attempt failed. Raw gateway payloads are not stored here.</summary>
+        public string? FailureReason { get; set; }
 
         public bool IsDefault { get; set; } = false;
 

@@ -45,7 +45,9 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             Currency = request.Currency,
             FinishPaymentUrl = _options.FinishPaymentUrl,
             NotificationUrl = _options.NotificationUrl,
-            AppChannel = request.AppChannel
+            AppChannel = request.AppChannel,
+            NeedPaymentToken = request.SavePaymentMethod,
+            TokenType = request.SavePaymentMethod ? _options.DefaultTokenType : null
         };
 
         return await CreatePaymentAsync(body, cancellationToken);
@@ -74,6 +76,7 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             RequestId = Guid.NewGuid().ToString(),
             Amount = request.Amount,
             Currency = request.Currency,
+            WithoutAuthenticate = _options.AllowUnauthenticatedTokenCharges,
             PaymentData = new QiCardTokenPaymentData { PaymentToken = request.Token },
             FinishPaymentUrl = _options.FinishPaymentUrl,
             NotificationUrl = _options.NotificationUrl
@@ -85,7 +88,15 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
         if (!response.IsSuccessStatusCode)
         {
             _logger.LogError("QiCard charge-token error: {Error}", content);
-            throw new HttpRequestException($"QiCard returned {(int)response.StatusCode}: {content}");
+            var error = ReadProviderError(content, $"QiCard returned HTTP {(int)response.StatusCode}.");
+            return new InitiatePaymentResult
+            {
+                Status = PaymentStatus.Failed,
+                RawResponse = content,
+                Error = error.Message,
+                ProviderStatusCode = (int)response.StatusCode,
+                ProviderErrorCode = error.Code
+            };
         }
 
         var payment = JsonSerializer.Deserialize<QiCardPaymentResponse>(content);
@@ -96,16 +107,32 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             return new InitiatePaymentResult
             {
                 Status = PaymentStatus.Failed,
-                RawResponse = content
+                RawResponse = content,
+                Error = "QiCard did not return a payment ID."
             };
+        }
+
+        var status = MapStatus(payment.Status, payment.Canceled);
+        var failureReason = GetFailureReason(payment, status);
+        if (status == PaymentStatus.Failed)
+        {
+            _logger.LogWarning(
+                "QiCard token charge ended with status {Status}, canceled={Canceled}, resultCode={ResultCode}, resultDescription={ResultDescription}.",
+                payment.Status,
+                payment.Canceled,
+                payment.Details?.ResultCode,
+                payment.Details?.ResultDescription);
         }
 
         return new InitiatePaymentResult
         {
             ProviderReference = payment.PaymentId,
             RedirectUrl = payment.FormUrl ?? string.Empty,
-            Status = MapStatus(payment.Status, payment.Canceled),
-            RawResponse = content
+            Status = status,
+            RawResponse = content,
+            Error = failureReason,
+            ProviderStatusCode = (int)response.StatusCode,
+            ProviderErrorCode = status == PaymentStatus.Failed ? payment.Details?.ResultCode : null
         };
     }
 
@@ -117,7 +144,15 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
         if (!response.IsSuccessStatusCode)
         {
             _logger.LogError("QiCard create payment error: {Error}", content);
-            throw new HttpRequestException($"QiCard returned {(int)response.StatusCode}: {content}");
+            var error = ReadProviderError(content, $"QiCard returned HTTP {(int)response.StatusCode}.");
+            return new InitiatePaymentResult
+            {
+                Status = PaymentStatus.Failed,
+                RawResponse = content,
+                Error = error.Message,
+                ProviderStatusCode = (int)response.StatusCode,
+                ProviderErrorCode = error.Code
+            };
         }
 
         var payment = JsonSerializer.Deserialize<QiCardPaymentResponse>(content);
@@ -128,16 +163,21 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             return new InitiatePaymentResult
             {
                 Status = PaymentStatus.Failed,
-                RawResponse = content
+                RawResponse = content,
+                Error = "QiCard did not return a payment ID and form URL."
             };
         }
 
+        var status = MapStatus(payment.Status, payment.Canceled);
         return new InitiatePaymentResult
         {
             ProviderReference = payment.PaymentId,
             RedirectUrl = payment.FormUrl,
-            Status = MapStatus(payment.Status, payment.Canceled),
-            RawResponse = content
+            Status = status,
+            RawResponse = content,
+            Error = GetFailureReason(payment, status),
+            ProviderStatusCode = (int)response.StatusCode,
+            ProviderErrorCode = status == PaymentStatus.Failed ? payment.Details?.ResultCode : null
         };
     }
 
@@ -152,19 +192,45 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             throw new HttpRequestException($"QiCard returned {(int)response.StatusCode}: {content}");
         }
 
-        var payment = JsonSerializer.Deserialize<QiCardPaymentResponse>(content);
+        QiCardPaymentResponse? payment;
+        try
+        {
+            payment = JsonSerializer.Deserialize<QiCardPaymentResponse>(content);
+        }
+        catch (JsonException)
+        {
+            return new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                ProviderReference = providerReference,
+                RawResponse = content,
+                Error = "QiCard returned an unreadable payment status."
+            };
+        }
+        if (payment is null)
+        {
+            return new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                ProviderReference = providerReference,
+                RawResponse = content,
+                Error = "QiCard returned an unreadable payment status."
+            };
+        }
         var (lastFour, brand) = ExtractCardInfo(content);
 
+        var status = MapStatus(payment.Status, payment.Canceled);
         return new PaymentVerificationResult
         {
-            Status = MapStatus(payment?.Status, payment?.Canceled ?? false),
+            Status = status,
             ProviderReference = providerReference,
             RawResponse = content,
+            Error = GetFailureReason(payment, status),
             CardLastFour = lastFour,
             CardBrand = brand,
-            Token = payment?.PaymentToken?.Token,
-            TokenType = payment?.PaymentToken?.Type,
-            TokenExpiresAt = payment?.PaymentToken?.ValidTo
+            Token = payment.PaymentToken?.Token,
+            TokenType = payment.PaymentToken?.Type,
+            TokenExpiresAt = payment.PaymentToken?.ValidTo
         };
     }
 
@@ -213,6 +279,32 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             ? value.GetString()
             : null;
 
+    private static (string Message, string? Code) ReadProviderError(string content, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return (fallback, null);
+
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("error", out var error) || error.ValueKind != JsonValueKind.Object)
+                return (fallback, null);
+
+            var description = error.TryGetProperty("description", out var descriptionElement)
+                ? descriptionElement.ToString()
+                : null;
+            var code = error.TryGetProperty("code", out var codeElement)
+                ? codeElement.ToString()
+                : null;
+            return (string.IsNullOrWhiteSpace(description) ? fallback : description, code);
+        }
+        catch (JsonException)
+        {
+            return (fallback, null);
+        }
+    }
+
     public async Task<PaymentVerificationResult> HandleCallbackAsync(PaymentCallbackData data, CancellationToken cancellationToken = default)
     {
         if (!VerifySignature(data))
@@ -226,9 +318,22 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             };
         }
 
-        var payload = string.IsNullOrWhiteSpace(data.RawBody)
-            ? null
-            : JsonSerializer.Deserialize<QiCardWebhookPayload>(data.RawBody);
+        QiCardWebhookPayload? payload;
+        try
+        {
+            payload = string.IsNullOrWhiteSpace(data.RawBody)
+                ? null
+                : JsonSerializer.Deserialize<QiCardWebhookPayload>(data.RawBody);
+        }
+        catch (JsonException)
+        {
+            return new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                Error = "Invalid QiCard webhook payload.",
+                RawResponse = data.RawBody
+            };
+        }
 
         if (payload?.PaymentId is null)
         {
@@ -292,6 +397,25 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             "FAILED" => PaymentStatus.Failed,
             "AUTHENTICATION_FAILED" => PaymentStatus.Failed,
             _ => PaymentStatus.Pending
+        };
+    }
+
+    private static string? GetFailureReason(QiCardPaymentResponse payment, PaymentStatus status)
+    {
+        if (status != PaymentStatus.Failed)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(payment.Details?.ResultDescription))
+            return payment.Details.ResultDescription;
+
+        if (payment.Canceled)
+            return "QiCard payment was canceled.";
+
+        return payment.Status?.ToUpperInvariant() switch
+        {
+            "AUTHENTICATION_FAILED" => "QiCard cardholder authentication failed.",
+            "FAILED" => "QiCard declined the payment.",
+            _ => "QiCard returned a failed payment state."
         };
     }
 }

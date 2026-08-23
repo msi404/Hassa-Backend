@@ -70,6 +70,9 @@ public sealed class CheckoutService(
 
     public async Task<CheckoutResponse> CheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default)
     {
+        if (request.PaymentMethodId.HasValue && request.SavePaymentMethod)
+            throw new InvalidOperationException("Choose an existing payment method or save a new one, not both.");
+
         var userId = CurrentUser.GetUserId()
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
@@ -140,20 +143,28 @@ public sealed class CheckoutService(
         }, cancellationToken);
 
         var payment = await paymentGatewayService.InitiatePaymentAsync(
-            order.Id, request.Provider, request.AppChannel, request.PaymentMethodId, cancellationToken);
+            order.Id,
+            request.Provider,
+            request.AppChannel,
+            request.PaymentMethodId,
+            request.SavePaymentMethod,
+            cancellationToken);
 
         // Keep the order as a draft when the gateway declines registration so the
         // customer can correct the issue and retry checkout without a new cart.
         if (payment.Status == PaymentStatus.Failed)
             throw new PaymentInitiationException(
-                request.Provider,
+                payment.Provider,
                 payment.Error ?? "The payment provider could not initiate the payment.",
                 payment.ProviderStatusCode,
                 payment.ProviderErrorCode);
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
-            order.Status = OrderStatus.Pending;
+            // Token charges may complete synchronously and PaymentGatewayService may already have
+            // confirmed/dispatched the order. Do not regress it back to Pending.
+            if (payment.Status == PaymentStatus.Pending)
+                order.Status = OrderStatus.Pending;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
             return Task.CompletedTask;

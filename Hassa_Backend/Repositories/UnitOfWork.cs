@@ -18,7 +18,6 @@ public sealed class UnitOfWork(
     Lazy<IRegionRepository> regionRepository,
     Lazy<IClientAddressRepository> clientAddressRepository,
     Lazy<IUserPaymentMethodRepository> userPaymentMethodRepository,
-    Lazy<IPaymentMethodTokenizationRepository> paymentMethodTokenizationRepository,
     Lazy<IBrandRepository> brandRepository,
     Lazy<IBannerRepository> bannerRepository,
     Lazy<IPlatformRepository> platformRepository,
@@ -43,7 +42,6 @@ public sealed class UnitOfWork(
     public IRegionRepository Region => regionRepository.Value;
     public IClientAddressRepository ClientAddress => clientAddressRepository.Value;
     public IUserPaymentMethodRepository UserPaymentMethod => userPaymentMethodRepository.Value;
-    public IPaymentMethodTokenizationRepository PaymentMethodTokenization => paymentMethodTokenizationRepository.Value;
 
     public IBrandRepository Brand => brandRepository.Value;
     public IBannerRepository Banner => bannerRepository.Value;
@@ -70,7 +68,6 @@ public sealed class UnitOfWork(
             _ when typeof(T) == typeof(Region) => Region,
             _ when typeof(T) == typeof(ClientAddress) => ClientAddress,
             _ when typeof(T) == typeof(UserPaymentMethod) => UserPaymentMethod,
-            _ when typeof(T) == typeof(PaymentMethodTokenization) => PaymentMethodTokenization,
             _ when typeof(T) == typeof(Brand) => Brand,
             _ when typeof(T) == typeof(Banner) => Banner,
             _ when typeof(T) == typeof(Platform) => Platform,

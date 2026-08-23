@@ -308,7 +308,6 @@ public static class AppServicesExtensions
         services.AddScoped<IRegionRepository, RegionRepository>();
         services.AddScoped<IClientAddressRepository, ClientAddressRepository>();
         services.AddScoped<IUserPaymentMethodRepository, UserPaymentMethodRepository>();
-        services.AddScoped<IPaymentMethodTokenizationRepository, PaymentMethodTokenizationRepository>();
         services.AddScoped<IBrandRepository, BrandRepository>();
         services.AddScoped<IBannerRepository, BannerRepository>();
         services.AddScoped<IPlatformRepository, PlatformRepository>();
@@ -329,7 +328,6 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IRegionRepository>(provider.GetRequiredService<IRegionRepository>));
         services.AddScoped(provider => new Lazy<IClientAddressRepository>(provider.GetRequiredService<IClientAddressRepository>));
         services.AddScoped(provider => new Lazy<IUserPaymentMethodRepository>(provider.GetRequiredService<IUserPaymentMethodRepository>));
-        services.AddScoped(provider => new Lazy<IPaymentMethodTokenizationRepository>(provider.GetRequiredService<IPaymentMethodTokenizationRepository>));
         services.AddScoped(provider => new Lazy<IBrandRepository>(provider.GetRequiredService<IBrandRepository>));
         services.AddScoped(provider => new Lazy<IBannerRepository>(provider.GetRequiredService<IBannerRepository>));
         services.AddScoped(provider => new Lazy<IPlatformRepository>(provider.GetRequiredService<IPlatformRepository>));
