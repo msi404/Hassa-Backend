@@ -29,6 +29,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 builder.Services.AddScalarOpenApiConfig();
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+});
 var app = builder.Build();
 
 CurrentUser.Configure(app.Services.GetRequiredService<IHttpContextAccessor>());
@@ -38,6 +43,7 @@ app.UseExceptionHandler();
 
 app.UseHsts();
 app.UseHttpsRedirection();
+app.UseSecurityHeaders();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseCors("AllowAll");
