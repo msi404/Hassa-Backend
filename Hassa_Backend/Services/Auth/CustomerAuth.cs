@@ -93,7 +93,7 @@ namespace Hassa_Backend.Services.Auth
                 return BaseResponse<LoginResDTO>.Fail(verification1.Message ?? "Invalid or expired OTP", 401);
 
 
-            return await IssueLoginResponseAsync(user, role, "Login Successful");
+            return await IssueLoginResponseAsync(user, role, "Login Successful", dto.Platform);
 
         }
 
@@ -119,7 +119,7 @@ namespace Hassa_Backend.Services.Auth
             var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault();
 
 
-            return await IssueLoginResponseAsync(user, role, "Login Successful");
+            return await IssueLoginResponseAsync(user, role, "Login Successful", dto.Platform);
 
         }
 
@@ -146,7 +146,7 @@ namespace Hassa_Backend.Services.Auth
 
             var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? Roles.User;
 
-            return await IssueLoginResponseAsync(user, role, "Verification complete");
+            return await IssueLoginResponseAsync(user, role, "Verification complete", form.Platform);
         }
 
         public async Task<BaseResponse<string>> SendOTP(string phoneNumber, OtpDeliveryChannel channel)
@@ -238,13 +238,13 @@ namespace Hassa_Backend.Services.Auth
             return null;
         }
 
-        private async Task<BaseResponse<LoginResDTO>> IssueLoginResponseAsync(User user, string role, string successMessage)
+        private async Task<BaseResponse<LoginResDTO>> IssueLoginResponseAsync(User user, string role, string successMessage, ClientPlatform platform)
         {
             var secretKey = ConfigProvider.config["Jwt:SecretKey"];
             if (string.IsNullOrWhiteSpace(secretKey))
                 return BaseResponse<LoginResDTO>.Fail("Server configuration error", 500);
 
-            var token = JwtToken.GenToken(user.Id, role, JwtIssuer, JwtExpiryDays, secretKey);
+            var token = JwtToken.GenToken(user.Id, role, JwtIssuer, JwtExpiryDays, secretKey, platform);
             var permissions = await GetPermissionsAsync(role);
 
             var response = new LoginResDTO

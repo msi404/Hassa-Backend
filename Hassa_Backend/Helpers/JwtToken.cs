@@ -1,4 +1,5 @@
-﻿using Microsoft.IdentityModel.Tokens;
+﻿using Hassa_Backend.Models.Enums;
+using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -7,9 +8,9 @@ namespace Hassa_Backend.Helpers;
 
 public static class JwtToken
 {
-    private static SymmetricSecurityKey _key;
+    public const string ClientPlatformClaimType = "platform";
 
-    public static string GenToken(Guid userId, string role, string issuer, int days, string secretKey)
+    public static string GenToken(Guid userId, string role, string issuer, int days, string secretKey, ClientPlatform platform)
     {
         if (string.IsNullOrWhiteSpace(secretKey))
             throw new ArgumentException("JWT secret key is missing.", nameof(secretKey));
@@ -22,8 +23,9 @@ public static class JwtToken
             Subject = new ClaimsIdentity(new List<Claim>
     {
         new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
-        new Claim(ClaimTypes.Role, role)
-    }), 
+        new Claim(ClaimTypes.Role, role),
+        new Claim(ClientPlatformClaimType, platform.ToString())
+    }),
             Expires = DateTime.UtcNow.AddDays(days),
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(bytes),

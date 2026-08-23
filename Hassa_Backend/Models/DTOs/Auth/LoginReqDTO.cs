@@ -16,6 +16,9 @@ namespace Hassa_Backend.Models.DTOs.Auth
         public string Code { get; set; } = string.Empty;
 
         public bool IsAuth { get; set; }
+
+        [EnumDataType(typeof(ClientPlatform))]
+        public ClientPlatform Platform { get; set; } = ClientPlatform.Web;
     }
 
     public class CustomerLoginRequest
@@ -40,5 +43,7 @@ namespace Hassa_Backend.Models.DTOs.Auth
         public string Name { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
 
+        [EnumDataType(typeof(ClientPlatform))]
+        public ClientPlatform Platform { get; set; } = ClientPlatform.Web;
     }
 }
