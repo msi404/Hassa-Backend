@@ -370,7 +370,9 @@ MigrationBackup/
 FodyWeavers.xsd
 
 
-wwwroot/
+wwwroot/*
+!wwwroot/Images/
+!wwwroot/uploads/
 
 # ASP.NET Core Data Protection key ring (runtime secrets)
 Hassa_Backend/.data-protection-keys/
