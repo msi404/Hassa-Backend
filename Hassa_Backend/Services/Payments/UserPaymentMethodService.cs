@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Entities.UserManagment;
@@ -12,25 +14,28 @@ public sealed record DecryptedPaymentMethod(string Token, PaymentProvider Provid
 public interface IUserPaymentMethodService
 {
     Task<IReadOnlyList<UserPaymentMethodDTO>> GetForUserAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<UserPaymentMethodStatusDTO> GetStatusAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default);
     Task SetDefaultAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default);
     Task DeleteAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default);
 
-    /// Records or refreshes the card returned by a successful standalone tokenization. Does not
-    /// persist on its own; the tokenization caller applies it in its unit of work/transaction.
-    Task UpsertFromTokenizationAsync(
+    /// <summary>
+    /// Encrypts and activates a verified provider token. When pendingPaymentMethodId is supplied,
+    /// that setup row is completed in place; otherwise this records a token produced as a side
+    /// effect of a paid order (for example, a Tabadul binding).
+    /// Changes are staged in the current unit of work and are saved by the caller's transaction.
+    /// </summary>
+    Task<Guid> UpsertVerifiedTokenAsync(
         Guid userId,
         PaymentProvider provider,
         string? lastFour,
         string? cardBrand,
-        string? token = null,
+        string token,
         string? tokenType = null,
         DateTime? tokenExpiresAt = null,
         string? providerReference = null,
+        Guid? pendingPaymentMethodId = null,
         CancellationToken cancellationToken = default);
 
-    /// Decrypts the stored token/binding for a saved method so it can be charged directly.
-    /// Throws InvalidOperationException if the method isn't found, doesn't belong to the caller,
-    /// has no usable token, or the token has expired.
     Task<DecryptedPaymentMethod> GetDecryptedTokenAsync(
         Guid userId,
         Guid paymentMethodId,
@@ -44,11 +49,19 @@ public sealed class UserPaymentMethodService(
     private const string ProtectedTokenPrefix = "hassa-dp:v1:";
     private readonly IDataProtector tokenProtector = dataProtectionProvider.CreateProtector(
         "Hassa_Backend.UserPaymentMethod.Token.v1");
+
     public async Task<IReadOnlyList<UserPaymentMethodDTO>> GetForUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default)
-        => await unitOfWork.UserPaymentMethod
-            .FindByCondition(m => m.UserId == userId, trackChanges: false)
+    {
+        var now = DateTime.UtcNow;
+        return await unitOfWork.UserPaymentMethod
+            .FindByCondition(m =>
+                m.UserId == userId &&
+                m.Status == UserPaymentMethodStatus.Active &&
+                m.Token != "" &&
+                (!m.TokenExpiresAt.HasValue || m.TokenExpiresAt > now),
+                trackChanges: false)
             .OrderByDescending(m => m.IsDefault)
             .ThenByDescending(m => m.CreatedAt)
             .Select(m => new UserPaymentMethodDTO
@@ -59,121 +72,260 @@ public sealed class UserPaymentMethodService(
                 LastFour = m.LastFour,
                 CardBrand = m.CardBrand,
                 IsDefault = m.IsDefault,
+                TokenType = m.TokenType,
+                TokenExpiresAt = m.TokenExpiresAt,
                 CreatedAt = m.CreatedAt
             })
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<UserPaymentMethodStatusDTO> GetStatusAsync(
+        Guid userId,
+        Guid paymentMethodId,
+        CancellationToken cancellationToken = default)
+    {
+        var method = await unitOfWork.UserPaymentMethod
+            .FindByCondition(m => m.Id == paymentMethodId && m.UserId == userId, trackChanges: false)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Payment method setup was not found.");
+
+        var effectiveStatus = method.Status == UserPaymentMethodStatus.Active &&
+                              method.TokenExpiresAt is { } expiresAt &&
+                              expiresAt <= DateTime.UtcNow
+            ? UserPaymentMethodStatus.Expired
+            : method.Status;
+
+        return new UserPaymentMethodStatusDTO
+        {
+            Id = method.Id,
+            Provider = method.Provider,
+            Status = effectiveStatus,
+            FailureReason = method.FailureReason,
+            PaymentMethod = effectiveStatus == UserPaymentMethodStatus.Active ? ToDto(method) : null
+        };
+    }
 
     public async Task SetDefaultAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default)
     {
-        var methods = await unitOfWork.UserPaymentMethod
-            .FindByCondition(m => m.UserId == userId, trackChanges: true)
-            .ToListAsync(cancellationToken);
-
-        if (methods.All(m => m.Id != paymentMethodId))
-            throw new InvalidOperationException("Payment method was not found.");
-
-        foreach (var method in methods)
+        await unitOfWork.ExecuteInTransactionAsync(async _ =>
         {
-            var shouldBeDefault = method.Id == paymentMethodId;
-            if (method.IsDefault == shouldBeDefault)
-                continue;
+            var now = DateTime.UtcNow;
+            var methods = await unitOfWork.UserPaymentMethod
+                .FindByCondition(m => m.UserId == userId, trackChanges: true)
+                .ToListAsync(cancellationToken);
 
-            method.IsDefault = shouldBeDefault;
-            method.UpdatedAt = DateTime.UtcNow;
-            unitOfWork.UserPaymentMethod.Update(method);
-        }
+            var selected = methods.FirstOrDefault(m =>
+                m.Id == paymentMethodId &&
+                m.Status == UserPaymentMethodStatus.Active &&
+                !string.IsNullOrWhiteSpace(m.Token) &&
+                (!m.TokenExpiresAt.HasValue || m.TokenExpiresAt > now));
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+            if (selected is null)
+                throw new InvalidOperationException("An active payment method was not found.");
+
+            if (selected.IsDefault && methods.Count(m => m.IsDefault) == 1)
+                return;
+
+            foreach (var method in methods.Where(m => m.IsDefault))
+            {
+                method.IsDefault = false;
+                method.UpdatedAt = now;
+                unitOfWork.UserPaymentMethod.Update(method);
+            }
+
+            // The filtered unique index is immediate in PostgreSQL, so release the previous
+            // default before assigning the new one while retaining transaction atomicity.
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+
+            selected.IsDefault = true;
+            selected.UpdatedAt = now;
+            unitOfWork.UserPaymentMethod.Update(selected);
+        }, cancellationToken);
     }
 
     public async Task DeleteAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default)
     {
-        var method = await unitOfWork.UserPaymentMethod
-            .FindByCondition(m => m.Id == paymentMethodId && m.UserId == userId, trackChanges: true)
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException("Payment method was not found.");
+        await unitOfWork.ExecuteInTransactionAsync(async _ =>
+        {
+            var methods = await unitOfWork.UserPaymentMethod
+                .FindByCondition(m => m.UserId == userId, trackChanges: true)
+                .ToListAsync(cancellationToken);
 
-        var wasDefault = method.IsDefault;
-        unitOfWork.UserPaymentMethod.Delete(method);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+            var method = methods.FirstOrDefault(m => m.Id == paymentMethodId)
+                ?? throw new InvalidOperationException("Payment method was not found.");
 
-        if (!wasDefault)
-            return;
+            var wasDefault = method.IsDefault;
+            unitOfWork.UserPaymentMethod.Delete(method);
 
-        // Promote the most recently used remaining method so the user always has a default.
-        var next = await unitOfWork.UserPaymentMethod
-            .FindByCondition(m => m.UserId == userId, trackChanges: true)
-            .OrderByDescending(m => m.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+            // Release the unique active-default slot before promoting another method.
+            await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        if (next is null)
-            return;
+            if (!wasDefault)
+                return;
 
-        next.IsDefault = true;
-        next.UpdatedAt = DateTime.UtcNow;
-        unitOfWork.UserPaymentMethod.Update(next);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+            var now = DateTime.UtcNow;
+            var next = methods
+                .Where(m => m.Id != method.Id &&
+                            m.Status == UserPaymentMethodStatus.Active &&
+                            !string.IsNullOrWhiteSpace(m.Token) &&
+                            (!m.TokenExpiresAt.HasValue || m.TokenExpiresAt > now))
+                .OrderByDescending(m => m.CreatedAt)
+                .FirstOrDefault();
+
+            if (next is null)
+                return;
+
+            next.IsDefault = true;
+            next.UpdatedAt = now;
+            unitOfWork.UserPaymentMethod.Update(next);
+        }, cancellationToken);
     }
 
-    public async Task UpsertFromTokenizationAsync(
+    public async Task<Guid> UpsertVerifiedTokenAsync(
         Guid userId,
         PaymentProvider provider,
         string? lastFour,
         string? cardBrand,
-        string? token = null,
+        string token,
         string? tokenType = null,
         DateTime? tokenExpiresAt = null,
         string? providerReference = null,
+        Guid? pendingPaymentMethodId = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(lastFour) && string.IsNullOrWhiteSpace(token))
-            return;
+        if (string.IsNullOrWhiteSpace(token))
+            throw new InvalidOperationException("The provider completed setup without returning a reusable token.");
 
-        var protectedToken = string.IsNullOrWhiteSpace(token)
-            ? null
-            : ProtectedTokenPrefix + tokenProtector.Protect(token);
+        var fingerprint = Fingerprint(token);
+        UserPaymentMethod? method = null;
 
-        var existing = string.IsNullOrWhiteSpace(lastFour)
-            ? null
-            : await unitOfWork.UserPaymentMethod
-                .FindByCondition(m => m.UserId == userId && m.Provider == provider && m.LastFour == lastFour, trackChanges: true)
-                .FirstOrDefaultAsync(cancellationToken);
-
-        if (existing is not null)
+        if (pendingPaymentMethodId.HasValue)
         {
-            if (!string.IsNullOrWhiteSpace(cardBrand))
-                existing.CardBrand = cardBrand;
-            if (protectedToken is not null)
+            method = await unitOfWork.UserPaymentMethod
+                .FindByCondition(m =>
+                    m.Id == pendingPaymentMethodId.Value &&
+                    m.UserId == userId &&
+                    m.Provider == provider,
+                    trackChanges: true)
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new InvalidOperationException("Payment method setup was not found.");
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(providerReference))
             {
-                existing.Token = protectedToken;
-                existing.TokenType = tokenType;
-                existing.TokenExpiresAt = tokenExpiresAt;
-                existing.ProviderReference = providerReference;
+                method = await unitOfWork.UserPaymentMethod
+                    .FindByCondition(m =>
+                        m.UserId == userId &&
+                        m.Provider == provider &&
+                        m.ProviderReference == providerReference,
+                        trackChanges: true)
+                    .FirstOrDefaultAsync(cancellationToken);
             }
-            existing.UpdatedAt = DateTime.UtcNow;
-            unitOfWork.UserPaymentMethod.Update(existing);
-            return;
+
+            method ??= await unitOfWork.UserPaymentMethod
+                    .FindByCondition(m =>
+                        m.UserId == userId &&
+                        m.Provider == provider &&
+                        m.TokenFingerprint == fingerprint,
+                        trackChanges: true)
+                    .FirstOrDefaultAsync(cancellationToken);
         }
 
-        var hasAny = await unitOfWork.UserPaymentMethod
-            .FindByCondition(m => m.UserId == userId, trackChanges: false)
-            .AnyAsync(cancellationToken);
-
-        unitOfWork.UserPaymentMethod.Create(new UserPaymentMethod
+        var now = DateTime.UtcNow;
+        if (method is null)
         {
-            Id = Guid.NewGuid(),
-            CreatedAt = DateTime.UtcNow,
-            UserId = userId,
-            PaymentType = PaymentType.CreditCard,
-            Provider = provider,
-            LastFour = lastFour,
-            CardBrand = cardBrand,
-            Token = protectedToken ?? string.Empty,
-            TokenType = tokenType,
-            TokenExpiresAt = tokenExpiresAt,
-            ProviderReference = providerReference,
-            IsDefault = !hasAny
-        });
+            var hasActiveMethod = await unitOfWork.UserPaymentMethod
+                .FindByCondition(m =>
+                    m.UserId == userId &&
+                    m.Status == UserPaymentMethodStatus.Active &&
+                    m.Token != "",
+                    trackChanges: false)
+                .AnyAsync(cancellationToken);
+
+            method = new UserPaymentMethod
+            {
+                Id = Guid.NewGuid(),
+                CreatedAt = now,
+                UserId = userId,
+                PaymentType = PaymentType.CreditCard,
+                Provider = provider,
+                IsDefault = !hasActiveMethod
+            };
+            unitOfWork.UserPaymentMethod.Create(method);
+        }
+
+        if (pendingPaymentMethodId.HasValue)
+        {
+            var duplicate = await unitOfWork.UserPaymentMethod
+                .FindByCondition(m =>
+                    m.Id != method.Id &&
+                    m.UserId == userId &&
+                    m.Provider == provider &&
+                    m.Status == UserPaymentMethodStatus.Active &&
+                    m.TokenFingerprint == fingerprint,
+                    trackChanges: true)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (duplicate is null)
+            {
+                // Rows created before TokenFingerprint was introduced are backfilled lazily and
+                // still participate in duplicate detection.
+                var legacyCandidates = await unitOfWork.UserPaymentMethod
+                    .FindByCondition(m =>
+                        m.Id != method.Id &&
+                        m.UserId == userId &&
+                        m.Provider == provider &&
+                        m.Status == UserPaymentMethodStatus.Active &&
+                        m.TokenFingerprint == null,
+                        trackChanges: true)
+                    .ToListAsync(cancellationToken);
+
+                duplicate = legacyCandidates.FirstOrDefault(candidate =>
+                    TryUnprotect(candidate.Token, out var candidateToken) &&
+                    Fingerprint(candidateToken) == fingerprint);
+            }
+
+            if (duplicate is not null)
+            {
+                method.IsDefault = duplicate.IsDefault;
+                duplicate.IsDefault = false;
+                unitOfWork.UserPaymentMethod.Update(duplicate);
+                unitOfWork.UserPaymentMethod.Delete(duplicate);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        method.Status = UserPaymentMethodStatus.Active;
+        method.PaymentType = PaymentType.CreditCard;
+        if (!string.IsNullOrWhiteSpace(lastFour))
+            method.LastFour = lastFour;
+        if (!string.IsNullOrWhiteSpace(cardBrand))
+            method.CardBrand = cardBrand;
+        method.Token = ProtectedTokenPrefix + tokenProtector.Protect(token);
+        method.TokenFingerprint = fingerprint;
+        method.TokenType = tokenType;
+        method.TokenExpiresAt = NormalizeUtc(tokenExpiresAt);
+        method.ProviderReference = providerReference;
+        method.FailureReason = null;
+        method.CreatedAt = NormalizeUtc(method.CreatedAt);
+        method.DeletedAt = NormalizeUtc(method.DeletedAt);
+        method.UpdatedAt = now;
+
+        if (!method.IsDefault)
+        {
+            var hasOtherActiveMethod = await unitOfWork.UserPaymentMethod
+                .FindByCondition(m =>
+                    m.UserId == userId &&
+                    m.Id != method.Id &&
+                    m.Status == UserPaymentMethodStatus.Active &&
+                    m.Token != "",
+                    trackChanges: false)
+                .AnyAsync(cancellationToken);
+            method.IsDefault = !hasOtherActiveMethod;
+        }
+
+        return method.Id;
     }
 
     public async Task<DecryptedPaymentMethod> GetDecryptedTokenAsync(
@@ -186,6 +338,9 @@ public sealed class UserPaymentMethodService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Payment method was not found.");
 
+        if (method.Status != UserPaymentMethodStatus.Active)
+            throw new InvalidOperationException("This payment method is not active.");
+
         if (string.IsNullOrWhiteSpace(method.Token))
             throw new InvalidOperationException("This payment method has no saved token to charge.");
 
@@ -195,7 +350,62 @@ public sealed class UserPaymentMethodService(
         if (!method.Token.StartsWith(ProtectedTokenPrefix, StringComparison.Ordinal))
             throw new InvalidOperationException("This payment method's saved token is unreadable.");
 
-        var token = tokenProtector.Unprotect(method.Token[ProtectedTokenPrefix.Length..]);
-        return new DecryptedPaymentMethod(token, method.Provider);
+        try
+        {
+            var token = tokenProtector.Unprotect(method.Token[ProtectedTokenPrefix.Length..]);
+            return new DecryptedPaymentMethod(token, method.Provider);
+        }
+        catch (CryptographicException)
+        {
+            throw new InvalidOperationException("This payment method's saved token is unreadable.");
+        }
     }
+
+    private static string Fingerprint(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    private static DateTime? NormalizeUtc(DateTime? value)
+    {
+        if (!value.HasValue)
+            return null;
+
+        return value.Value.Kind switch
+        {
+            DateTimeKind.Utc => value.Value,
+            DateTimeKind.Local => value.Value.ToUniversalTime(),
+            // Gateway timestamps without an offset represent UTC. Npgsql deliberately rejects
+            // DateTimeKind.Unspecified for PostgreSQL "timestamp with time zone" columns.
+            _ => DateTime.SpecifyKind(value.Value, DateTimeKind.Utc)
+        };
+    }
+
+    private bool TryUnprotect(string protectedToken, out string token)
+    {
+        token = string.Empty;
+        if (!protectedToken.StartsWith(ProtectedTokenPrefix, StringComparison.Ordinal))
+            return false;
+
+        try
+        {
+            token = tokenProtector.Unprotect(protectedToken[ProtectedTokenPrefix.Length..]);
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private static UserPaymentMethodDTO ToDto(UserPaymentMethod method) => new()
+    {
+        Id = method.Id,
+        PaymentType = method.PaymentType,
+        Provider = method.Provider,
+        LastFour = method.LastFour,
+        CardBrand = method.CardBrand,
+        IsDefault = method.IsDefault,
+        TokenType = method.TokenType,
+        TokenExpiresAt = method.TokenExpiresAt,
+        CreatedAt = method.CreatedAt
+    };
 }

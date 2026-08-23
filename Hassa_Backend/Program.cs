@@ -43,7 +43,7 @@ app.UseRouting();
 app.UseCors("AllowAll");
 
 
-//await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User);
+await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User, Roles.Customer);
 app.UseAuth();
 await app.UseSeeder();
 //await app.UseDomainSeeder();

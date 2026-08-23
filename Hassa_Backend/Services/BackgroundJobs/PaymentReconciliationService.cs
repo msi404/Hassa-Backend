@@ -40,9 +40,13 @@ public sealed class PaymentReconciliationService(
         var minAge = TimeSpan.FromMinutes(Math.Max(0, options.Value.PendingMinAgeMinutes));
         var maxAge = TimeSpan.FromHours(Math.Max(1, options.Value.PendingMaxAgeHours));
 
-        var updated = await paymentGatewayService.ReconcilePendingPaymentsAsync(minAge, maxAge, cancellationToken);
+        var updatedPayments = await paymentGatewayService.ReconcilePendingPaymentsAsync(minAge, maxAge, cancellationToken);
+        var updatedMethods = await paymentGatewayService.ReconcilePendingPaymentMethodsAsync(minAge, maxAge, cancellationToken);
 
-        if (updated > 0)
-            logger.LogInformation("Payment reconciliation: updated {Count} pending payment(s).", updated);
+        if (updatedPayments > 0 || updatedMethods > 0)
+            logger.LogInformation(
+                "Payment reconciliation: updated {PaymentCount} payment(s) and {PaymentMethodCount} payment method(s).",
+                updatedPayments,
+                updatedMethods);
     }
 }

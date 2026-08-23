@@ -16,7 +16,7 @@ namespace Hassa_Backend.Services.Fulfillment;
 
 public sealed class FulfillmentService(
     IUnitOfWork unitOfWork,
-    IPaymentGatewayFactory gatewayFactory,
+    IPaymentGatewayService paymentGatewayService,
     ILikeCardService likeCardService,
     ICardsService cardsService,
     ICartReservationService reservationService,
@@ -36,7 +36,9 @@ public sealed class FulfillmentService(
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
         var payment = await unitOfWork.Payment
-            .FindByCondition(p => p.ProviderReference == paymentId.ToString(), trackChanges: true)
+            // Checkout returns our Payment.Id. ProviderReference is QiCard's separate payment ID
+            // and is used only for the subsequent provider verification call.
+            .FindByCondition(p => p.Id == paymentId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Payment was not found.");
 
@@ -50,8 +52,9 @@ public sealed class FulfillmentService(
         if (order.UserId != userId)
             throw new InvalidOperationException("This payment does not belong to the current user.");
 
-        var verification = await gatewayFactory.Resolve(payment.Provider)
-            .VerifyAsync(payment.ProviderReference, cancellationToken);
+        // Use the central result handler so status transitions, transactions, delivery retries,
+        // and an explicitly requested saved payment method are all completed idempotently.
+        var verification = await paymentGatewayService.VerifyPaymentAsync(payment.Id, cancellationToken);
 
         if (verification.Status != PaymentStatus.Paid)
         {

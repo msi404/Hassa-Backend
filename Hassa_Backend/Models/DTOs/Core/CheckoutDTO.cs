@@ -16,6 +16,10 @@ namespace Hassa_Backend.Models.DTOs.Core
         /// When set, the saved method's own provider is used and Provider above is ignored.
         public Guid? PaymentMethodId { get; set; }
 
+        /// Request token generation while paying with a new card. Mutually exclusive with
+        /// PaymentMethodId because an already-saved method does not need to be saved again.
+        public bool SavePaymentMethod { get; set; }
+
     }
 
     public class CheckoutResponse

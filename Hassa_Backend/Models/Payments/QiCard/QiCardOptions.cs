@@ -14,9 +14,12 @@ public class QiCardOptions
     /// (with a warning logged) while this is blank.
     public string PublicKey { get; set; } = "";
 
-    /// Token kind requested when tokenizing a card: AUTH / NON_RECUR / UNAUTH. The doc doesn't
-    /// define these - UNAUTH is a best guess for "chargeable later without cardholder
-    /// re-authentication" (a real saved-card/one-tap experience). Confirm with QiCard once
-    /// ChargeTokenAsync can be tested end-to-end in sandbox; change here if UNAUTH still 3DS-challenges.
-    public string DefaultTokenType { get; set; } = "UNAUTH";
+    /// Token kind requested when tokenizing a card: AUTH / NON_RECUR / UNAUTH. Customer-selected
+    /// saved-card checkout is non-recurring, so NON_RECUR provides the required payment capability
+    /// without granting recurring/off-session capability.
+    public string DefaultTokenType { get; set; } = "NON_RECUR";
+
+    /// QiCard documents withoutAuthenticate as a sandbox/testing switch. Keep this false in
+    /// production unless QiCard explicitly enables and approves the server-to-server token flow.
+    public bool AllowUnauthenticatedTokenCharges { get; set; }
 }

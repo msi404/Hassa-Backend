@@ -13,6 +13,13 @@ public sealed class InitiatePaymentRequest
     /// True when the customer is paying from the mobile app (QiCard mobile SDK) rather than a browser.
     public bool AppChannel { get; set; }
 
+    /// User known to the merchant. Gateways that support customer-bound saved methods use this
+    /// as their client identifier; gateways that do not need it ignore it.
+    public Guid? UserId { get; set; }
+
+    /// Generate and persist a reusable payment method after this payment succeeds.
+    public bool SavePaymentMethod { get; set; }
+
 }
 
 /// A standalone "save a card, no charge" request - no order/amount involved.
@@ -80,6 +87,7 @@ public sealed class PaymentCallbackData
 public sealed class PaymentInitiationResponse
 {
     public Guid PaymentId { get; set; }
+    public PaymentProvider Provider { get; set; }
     public string ProviderReference { get; set; } = string.Empty;
     public string RedirectUrl { get; set; } = string.Empty;
     public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
@@ -122,6 +130,9 @@ public sealed class InitiatePaymentDto
     /// When set, the saved method's own provider is used and Provider above is ignored.
     public Guid? PaymentMethodId { get; set; }
 
+    /// Generate and persist a reusable method while paying with a new card.
+    public bool SavePaymentMethod { get; set; }
+
 }
 
 public sealed class TokenizeRequestDto
@@ -135,7 +146,7 @@ public sealed class TokenizationInitiationResponse
     public Guid TokenizationId { get; set; }
     public string ProviderReference { get; set; } = string.Empty;
     public string RedirectUrl { get; set; } = string.Empty;
-    public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
+    public UserPaymentMethodStatus Status { get; set; } = UserPaymentMethodStatus.Pending;
     public string? Error { get; set; }
     public int? ProviderStatusCode { get; set; }
     public string? ProviderErrorCode { get; set; }

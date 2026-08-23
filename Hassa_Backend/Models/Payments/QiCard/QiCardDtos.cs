@@ -8,7 +8,8 @@ public sealed class QiCardCreatePaymentRequest
     public string RequestId { get; set; } = string.Empty;
 
     [JsonPropertyName("amount")]
-    public decimal Amount { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? Amount { get; set; }
 
     [JsonPropertyName("currency")]
     public string Currency { get; set; } = "IQD";
@@ -45,9 +46,16 @@ public sealed class QiCardChargeTokenRequest
     [JsonPropertyName("requestId")]
     public string RequestId { get; set; } = string.Empty;
 
-    /// True for a merchant-initiated/off-session charge using a previously saved token.
+    /// Saved methods in checkout are selected by the customer and are not subscription charges.
+    /// Sending true requires a token with recurring capability and makes QiCard reject UNAUTH and
+    /// NON_RECUR tokens with error 35 (INVALID_TOKEN_TYPE).
     [JsonPropertyName("recurrent")]
-    public bool Recurrent { get; set; } = true;
+    public bool Recurrent { get; set; }
+
+    /// The customer authenticated the card while creating the NON_RECUR token. This backend
+    /// charge has no browser/card data with which to start another 3DS challenge.
+    [JsonPropertyName("withoutAuthenticate")]
+    public bool WithoutAuthenticate { get; set; }
 
     [JsonPropertyName("amount")]
     public decimal Amount { get; set; }
@@ -100,9 +108,21 @@ public sealed class QiCardPaymentResponse
     [JsonPropertyName("tokenGenerationRequested")]
     public bool TokenGenerationRequested { get; set; }
 
+    [JsonPropertyName("details")]
+    public QiCardPaymentDetails? Details { get; set; }
+
     /// Present once the underlying payment reaches SUCCESS, when a token was requested.
     [JsonPropertyName("paymentToken")]
     public QiCardPaymentToken? PaymentToken { get; set; }
+}
+
+public sealed class QiCardPaymentDetails
+{
+    [JsonPropertyName("resultCode")]
+    public string? ResultCode { get; set; }
+
+    [JsonPropertyName("resultDescription")]
+    public string? ResultDescription { get; set; }
 }
 
 public sealed class QiCardPaymentToken

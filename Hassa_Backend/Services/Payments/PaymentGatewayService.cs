@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
+using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
@@ -17,6 +18,7 @@ public interface IPaymentGatewayService
         PaymentProvider provider,
         bool appChannel = false,
         Guid? paymentMethodId = null,
+        bool savePaymentMethod = false,
         CancellationToken cancellationToken = default);
 
     /// Starts a standalone "save this card, don't charge anything" flow. Throws
@@ -27,27 +29,40 @@ public interface IPaymentGatewayService
         string returnUrl,
         CancellationToken cancellationToken = default);
 
+    /// Re-fetches provider status for a payment-method setup and completes the same
+    /// UserPaymentMethods row. This is the frontend recovery path when a webhook is delayed/missed.
+    Task<UserPaymentMethodStatusDTO> VerifyPaymentMethodAsync(
+        Guid userId,
+        Guid paymentMethodId,
+        CancellationToken cancellationToken = default);
+
     Task<PaymentVerificationResult> VerifyPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default);
     Task<PaymentVerificationResult> HandleCallbackAsync(PaymentProvider provider, PaymentCallbackData data, CancellationToken cancellationToken = default);
 
     /// Re-checks provider status for payments stuck in Pending, for gateways (like QiCard) whose
     /// webhook may be missed or delayed. Only considers payments in the [minAge, maxAge) age window.
     Task<int> ReconcilePendingPaymentsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default);
+    Task<int> ReconcilePendingPaymentMethodsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default);
 }
 
 public sealed class PaymentGatewayService(
     IUnitOfWork unitOfWork,
     IPaymentGatewayFactory gatewayFactory,
     IUserPaymentMethodService userPaymentMethodService,
-    IDeliveryDispatchService deliveryDispatchService) : IPaymentGatewayService
+    IDeliveryDispatchService deliveryDispatchService,
+    ILogger<PaymentGatewayService> logger) : IPaymentGatewayService
 {
     public async Task<PaymentInitiationResponse> InitiatePaymentAsync(
         Guid orderId,
         PaymentProvider provider,
         bool appChannel = false,
         Guid? paymentMethodId = null,
+        bool savePaymentMethod = false,
         CancellationToken cancellationToken = default)
     {
+        if (paymentMethodId.HasValue && savePaymentMethod)
+            throw new InvalidOperationException("Choose an existing payment method or save a new one, not both.");
+
         var order = await unitOfWork.Order
             .FindByCondition(o => o.Id == orderId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
@@ -97,13 +112,18 @@ public sealed class PaymentGatewayService(
             effectiveProvider = provider;
             var gateway = gatewayFactory.Resolve(provider);
 
+            if (savePaymentMethod && gateway is not ITokenizingPaymentGateway)
+                throw new InvalidOperationException($"{provider} does not support saving payment methods.");
+
             var request = new InitiatePaymentRequest
             {
                 OrderId = order.Id,
                 OrderReference = orderReference,
                 Amount = order.TotalAmount,
                 Currency = "IQD",
-                AppChannel = appChannel
+                AppChannel = appChannel,
+                UserId = order.UserId,
+                SavePaymentMethod = savePaymentMethod
             };
 
             result = await gateway.InitiateAsync(request, cancellationToken);
@@ -124,7 +144,8 @@ public sealed class PaymentGatewayService(
             RedirectUrl = result.RedirectUrl,
             PaymentStatus = result.Status,
             GatewayResponse = result.RawResponse,
-            ErrorMessage = result.Error ?? string.Empty
+            ErrorMessage = result.Error ?? string.Empty,
+            SavePaymentMethodRequested = savePaymentMethod
         };
 
         var transaction = new PaymentTransaction
@@ -135,9 +156,13 @@ public sealed class PaymentGatewayService(
             Provider = effectiveProvider.ToString(),
             TransactionId = string.IsNullOrWhiteSpace(result.ProviderReference) ? payment.Id.ToString() : result.ProviderReference,
             ProviderReference = result.ProviderReference,
-            Status = result.Status == PaymentStatus.Failed
-                ? PaymentTransactionStatus.Failed
-                : PaymentTransactionStatus.Initiated,
+            Status = result.Status switch
+            {
+                PaymentStatus.Paid => PaymentTransactionStatus.Succeeded,
+                PaymentStatus.Failed => PaymentTransactionStatus.Failed,
+                PaymentStatus.Refunded => PaymentTransactionStatus.Refunded,
+                _ => PaymentTransactionStatus.Initiated
+            },
             Amount = order.TotalAmount,
             Currency = "IQD",
             RequestPayload = JsonSerializer.Serialize(loggedRequest),
@@ -156,9 +181,22 @@ public sealed class PaymentGatewayService(
             return Task.CompletedTask;
         }, cancellationToken);
 
+        // A saved-token charge can complete synchronously. Run the normal paid-order transition
+        // immediately instead of waiting for a callback that may contain no new state.
+        if (result.Status == PaymentStatus.Paid)
+        {
+            await ApplyResultAsync(payment, new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Paid,
+                ProviderReference = result.ProviderReference,
+                RawResponse = result.RawResponse
+            }, cancellationToken);
+        }
+
         return new PaymentInitiationResponse
         {
             PaymentId = payment.Id,
+            Provider = effectiveProvider,
             ProviderReference = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
             Status = result.Status,
@@ -189,37 +227,71 @@ public sealed class PaymentGatewayService(
         {
             throw new InvalidOperationException(ex.Message);
         }
+        catch (HttpRequestException ex)
+        {
+            result = new InitiatePaymentResult
+            {
+                Status = PaymentStatus.Failed,
+                Error = "The payment provider could not be reached.",
+                ProviderStatusCode = ex.StatusCode.HasValue ? (int)ex.StatusCode.Value : null
+            };
+            logger.LogWarning(ex, "Payment-method setup initiation failed for {Provider}.", provider);
+        }
 
-        var tokenization = new PaymentMethodTokenization
+        var paymentMethod = new UserPaymentMethod
         {
             Id = Guid.NewGuid(),
             CreatedAt = DateTime.UtcNow,
             UserId = userId,
+            PaymentType = PaymentType.CreditCard,
             Provider = provider,
             ProviderReference = result.ProviderReference,
             Status = result.Status == PaymentStatus.Failed
-                ? PaymentTransactionStatus.Failed
-                : PaymentTransactionStatus.Initiated,
-            RawResponse = result.RawResponse,
-            FailureReason = result.Error
+                ? UserPaymentMethodStatus.Failed
+                : UserPaymentMethodStatus.Pending,
+            FailureReason = result.Error,
+            IsDefault = false
         };
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
-            unitOfWork.PaymentMethodTokenization.Create(tokenization);
+            unitOfWork.UserPaymentMethod.Create(paymentMethod);
             return Task.CompletedTask;
         }, cancellationToken);
 
         return new TokenizationInitiationResponse
         {
-            TokenizationId = tokenization.Id,
+            // Kept as TokenizationId for API compatibility; it is now the UserPaymentMethods ID.
+            TokenizationId = paymentMethod.Id,
             ProviderReference = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
-            Status = result.Status,
+            Status = paymentMethod.Status,
             Error = result.Error,
             ProviderStatusCode = result.ProviderStatusCode,
             ProviderErrorCode = result.ProviderErrorCode
         };
+    }
+
+    public async Task<UserPaymentMethodStatusDTO> VerifyPaymentMethodAsync(
+        Guid userId,
+        Guid paymentMethodId,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureCurrentUserOwns(userId);
+
+        var method = await unitOfWork.UserPaymentMethod
+            .FindByCondition(m => m.Id == paymentMethodId && m.UserId == userId, trackChanges: true)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Payment method setup was not found.");
+
+        if (string.IsNullOrWhiteSpace(method.ProviderReference))
+            throw new InvalidOperationException("Payment method setup has no provider reference to verify.");
+
+        var result = await gatewayFactory.Resolve(method.Provider)
+            .VerifyAsync(method.ProviderReference, cancellationToken);
+
+        await ApplyPaymentMethodResultAsync(method, result, cancellationToken);
+        return await userPaymentMethodService.GetStatusAsync(userId, paymentMethodId, cancellationToken);
     }
 
     private ITokenizingPaymentGateway ResolveTokenizing(PaymentProvider provider)
@@ -271,14 +343,13 @@ public sealed class PaymentGatewayService(
             return result;
         }
 
-        // No matching Payment (real order) - this notification may be for a standalone
-        // "save a card, no charge" request instead.
-        var tokenization = await unitOfWork.PaymentMethodTokenization
-            .FindByCondition(t => t.Provider == provider && t.ProviderReference == result.ProviderReference, trackChanges: true)
+        // No matching order payment: this may be a pending UserPaymentMethods setup.
+        var paymentMethod = await unitOfWork.UserPaymentMethod
+            .FindByCondition(m => m.Provider == provider && m.ProviderReference == result.ProviderReference, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (tokenization is not null)
-            await ApplyTokenizationResultAsync(tokenization, result, cancellationToken);
+        if (paymentMethod is not null)
+            await ApplyPaymentMethodResultAsync(paymentMethod, result, cancellationToken);
 
         return result;
     }
@@ -316,6 +387,53 @@ public sealed class PaymentGatewayService(
         return updated;
     }
 
+    public async Task<int> ReconcilePendingPaymentMethodsAsync(
+        TimeSpan minAge,
+        TimeSpan maxAge,
+        CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        var newestEligible = now - minAge;
+        var oldestEligible = now - maxAge;
+
+        var pending = await unitOfWork.UserPaymentMethod
+            .FindByCondition(m =>
+                m.Status == UserPaymentMethodStatus.Pending &&
+                m.ProviderReference != null &&
+                m.ProviderReference != "" &&
+                m.CreatedAt <= newestEligible &&
+                m.CreatedAt >= oldestEligible,
+                trackChanges: true)
+            .ToListAsync(cancellationToken);
+
+        var updated = 0;
+        foreach (var method in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                var result = await gatewayFactory.Resolve(method.Provider)
+                    .VerifyAsync(method.ProviderReference!, cancellationToken);
+
+                if (result.Status == PaymentStatus.Pending)
+                    continue;
+
+                await ApplyPaymentMethodResultAsync(method, result, cancellationToken);
+                updated++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex,
+                    "Payment-method reconciliation failed for method {PaymentMethodId} ({Provider}).",
+                    method.Id,
+                    method.Provider);
+            }
+        }
+
+        return updated;
+    }
+
     private async Task ApplyResultAsync(Payment payment, PaymentVerificationResult result, CancellationToken cancellationToken)
     {
         var order = await unitOfWork.Order
@@ -328,12 +446,19 @@ public sealed class PaymentGatewayService(
         var shouldDispatch = result.Status == PaymentStatus.Paid &&
                              order is not null &&
                              order.DeliveryId is null &&
-                             deliveryDispatchService.RequiresDispatch(order);
+                              deliveryDispatchService.RequiresDispatch(order);
+        var shouldCapturePaymentMethod = result.Status == PaymentStatus.Paid &&
+                                         payment.SavePaymentMethodRequested &&
+                                         !string.IsNullOrWhiteSpace(result.Token) &&
+                                         order is not null;
+        var shouldFinalizePaidOrder = result.Status == PaymentStatus.Paid &&
+                                      order is not null &&
+                                      order.Status is OrderStatus.Draft or OrderStatus.Pending;
 
         // Gateway callbacks and customer retries can deliver the same state more than once.
         // A paid physical order without a delivery is the exception: retry its interrupted dispatch
         // without adding another payment transaction to the ledger.
-        if (!paymentStatusChanged && !shouldDispatch)
+        if (!paymentStatusChanged && !shouldDispatch && !shouldCapturePaymentMethod && !shouldFinalizePaidOrder)
             return;
 
         var transaction = paymentStatusChanged ? new PaymentTransaction
@@ -393,40 +518,87 @@ public sealed class PaymentGatewayService(
                         : OrderStatus.Sent;
                     unitOfWork.Order.Update(order);
                 }
+
+                if (shouldCapturePaymentMethod)
+                {
+                    await userPaymentMethodService.UpsertVerifiedTokenAsync(
+                        order.UserId,
+                        payment.Provider,
+                        result.CardLastFour,
+                        result.CardBrand,
+                        result.Token!,
+                        result.TokenType,
+                        result.TokenExpiresAt,
+                        result.ProviderReference,
+                        pendingPaymentMethodId: null,
+                        cancellationToken);
+                }
             }
         }, cancellationToken);
     }
 
-    private async Task ApplyTokenizationResultAsync(
-        PaymentMethodTokenization tokenization,
+    private async Task ApplyPaymentMethodResultAsync(
+        UserPaymentMethod paymentMethod,
         PaymentVerificationResult result,
         CancellationToken cancellationToken)
     {
-        var newStatus = MapStatus(result.Status);
-        if (tokenization.Status == newStatus)
-            return;
-
         await unitOfWork.ExecuteInTransactionAsync(async _ =>
         {
-            tokenization.Status = newStatus;
-            tokenization.RawResponse = result.RawResponse;
-            tokenization.FailureReason = result.Error;
-            tokenization.UpdatedAt = DateTime.UtcNow;
-            unitOfWork.PaymentMethodTokenization.Update(tokenization);
-
             if (result.Status == PaymentStatus.Paid && !string.IsNullOrWhiteSpace(result.Token))
             {
-                await userPaymentMethodService.UpsertFromTokenizationAsync(
-                    tokenization.UserId,
-                    tokenization.Provider,
+                await userPaymentMethodService.UpsertVerifiedTokenAsync(
+                    paymentMethod.UserId,
+                    paymentMethod.Provider,
                     result.CardLastFour,
                     result.CardBrand,
-                    result.Token,
+                    result.Token!,
                     result.TokenType,
                     result.TokenExpiresAt,
-                    tokenization.ProviderReference,
+                    paymentMethod.ProviderReference,
+                    paymentMethod.Id,
                     cancellationToken);
+                return;
             }
+
+            // A provider can report SUCCESS before the reusable token becomes visible. Keep the
+            // row pending so a later callback/manual verify/reconciliation can finish it.
+            paymentMethod.Status = result.Status switch
+            {
+                PaymentStatus.Failed => UserPaymentMethodStatus.Failed,
+                PaymentStatus.Refunded => UserPaymentMethodStatus.Failed,
+                _ => UserPaymentMethodStatus.Pending
+            };
+            paymentMethod.FailureReason = result.Status == PaymentStatus.Paid
+                ? "The provider completed setup but has not returned a reusable token yet."
+                : result.Error;
+            paymentMethod.UpdatedAt = DateTime.UtcNow;
+
+            if (paymentMethod.Status == UserPaymentMethodStatus.Failed && paymentMethod.IsDefault)
+            {
+                paymentMethod.IsDefault = false;
+                unitOfWork.UserPaymentMethod.Update(paymentMethod);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+
+                var replacement = await unitOfWork.UserPaymentMethod
+                    .FindByCondition(m =>
+                        m.UserId == paymentMethod.UserId &&
+                        m.Id != paymentMethod.Id &&
+                        m.Status == UserPaymentMethodStatus.Active &&
+                        m.Token != "" &&
+                        (!m.TokenExpiresAt.HasValue || m.TokenExpiresAt > DateTime.UtcNow),
+                        trackChanges: true)
+                    .OrderByDescending(m => m.CreatedAt)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (replacement is not null)
+                {
+                    replacement.IsDefault = true;
+                    replacement.UpdatedAt = DateTime.UtcNow;
+                    unitOfWork.UserPaymentMethod.Update(replacement);
+                }
+            }
+
+            unitOfWork.UserPaymentMethod.Update(paymentMethod);
         }, cancellationToken);
     }
 
