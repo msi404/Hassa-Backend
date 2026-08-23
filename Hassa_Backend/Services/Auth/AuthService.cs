@@ -211,7 +211,7 @@ namespace Hassa_Backend.Services.Auth
             if (string.IsNullOrWhiteSpace(secretKey))
                 return BaseResponse<LoginResDTO>.Fail("Server configuration error", 500);
 
-            var token = JwtToken.GenToken(user.Id, role, JwtIssuer, JwtExpiryDays, secretKey);
+            var token = JwtToken.GenToken(user.Id, role, JwtIssuer, JwtExpiryDays, secretKey, ClientPlatform.Web);
             var permissions = await GetPermissionsAsync(role);
 
             var response = new LoginResDTO

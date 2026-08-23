@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Hassa_Backend.Models.Entities.UserManagment;
+using Hassa_Backend.Models.Enums;
 using Microsoft.AspNetCore.Identity;
 
 namespace Hassa_Backend.Helpers;
@@ -36,5 +37,13 @@ public static class CurrentUser
 
         return Guid.TryParse(id, out var guid) ? guid : null;
     }
-    
+
+    public static bool IsMobileUser()
+    {
+        var platform = _httpContextAccessor?.HttpContext?
+            .User.FindFirstValue(JwtToken.ClientPlatformClaimType);
+
+        return string.Equals(platform, nameof(ClientPlatform.Mobile), StringComparison.OrdinalIgnoreCase);
+    }
+
 }

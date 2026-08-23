@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using Hassa_Backend.Models.Enums;
 
 namespace Hassa_Backend.Models.DTOs.Auth.OTP
 {
@@ -7,6 +8,9 @@ namespace Hassa_Backend.Models.DTOs.Auth.OTP
 
         public string PhoneNumber { get; set; } = string.Empty;
         public string OTPCode { get; set; } = string.Empty;
+        
+        [EnumDataType(typeof(ClientPlatform))]
+        public ClientPlatform Platform { get; set; } = ClientPlatform.Web;
     }
 
     public class OtpEntry
