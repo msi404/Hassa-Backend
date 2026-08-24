@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Hassa_Backend.Extensions;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Entities.UserManagment;
@@ -62,8 +63,7 @@ public sealed class UserPaymentMethodService(
                 m.Token != "" &&
                 (!m.TokenExpiresAt.HasValue || m.TokenExpiresAt > now),
                 trackChanges: false)
-            .OrderByDescending(m => m.IsDefault)
-            .ThenByDescending(m => m.CreatedAt)
+            .OrderByMostRecentlyChanged()
             .Select(m => new UserPaymentMethodDTO
             {
                 Id = m.Id,

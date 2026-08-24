@@ -1,5 +1,6 @@
 ﻿using Hassa_Backend.Data;
 using Hassa_Backend.Models.Entities.UserManagment;
+using Hassa_Backend.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -66,7 +67,9 @@ namespace Hassa_Backend.Services.Auth
 
         public async Task<List<Permission>> GetPermissions()
         {
-            return await _context.Permissions.ToListAsync();
+            return await _context.Permissions
+                .OrderByMostRecentlyChanged()
+                .ToListAsync();
 
         }
         public async Task<ApplicationRole> CreateRoleAsync(string roleName)

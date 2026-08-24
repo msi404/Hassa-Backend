@@ -18,6 +18,7 @@ public sealed class LikeCardServiceTests
     [InlineData(CipherEncoding.Base64)]
     [InlineData(CipherEncoding.Base64Url)]
     [InlineData(CipherEncoding.Hex)]
+    [InlineData(CipherEncoding.DoubleBase64)]
     public void DecryptSerial_accepts_provider_ciphertext_encodings(CipherEncoding encoding)
     {
         // A short serial produces one 16-byte AES block. Its 32-character hex transport was
@@ -32,6 +33,10 @@ public sealed class LikeCardServiceTests
                 .Replace('+', '-')
                 .Replace('/', '_'),
             CipherEncoding.Hex => Convert.ToHexString(cipherBytes).ToLowerInvariant(),
+            // PHP openssl_encrypt with options=0 returns Base64 text. Some provider integrations
+            // Base64 that text again before putting it in JSON.
+            CipherEncoding.DoubleBase64 => Convert.ToBase64String(
+                Encoding.ASCII.GetBytes(Convert.ToBase64String(cipherBytes))),
             _ => throw new ArgumentOutOfRangeException(nameof(encoding))
         };
 
@@ -49,6 +54,20 @@ public sealed class LikeCardServiceTests
             CreateService().DecryptSerial(encoded));
 
         Assert.Contains("AES block size", exception.Message);
+    }
+
+    [Fact]
+    public void DecryptSerial_detects_nested_base64_even_when_the_outer_payload_is_aes_aligned()
+    {
+        // 40 plaintext bytes encrypt to 48 bytes. Their Base64 representation is 64 ASCII bytes,
+        // which is itself AES-aligned and must still be recognized as a nested transport layer.
+        const string serial = "1234567890123456789012345678901234567890";
+        var innerBase64 = Convert.ToBase64String(Encrypt(serial));
+        var doubleBase64 = Convert.ToBase64String(Encoding.ASCII.GetBytes(innerBase64));
+
+        var result = CreateService().DecryptSerial(doubleBase64);
+
+        Assert.Equal(serial, result);
     }
 
     [Fact]
@@ -148,7 +167,8 @@ public sealed class LikeCardServiceTests
     {
         Base64,
         Base64Url,
-        Hex
+        Hex,
+        DoubleBase64
     }
 
     private sealed class SequencedHandler(Func<int, HttpResponseMessage> responseFactory) : HttpMessageHandler

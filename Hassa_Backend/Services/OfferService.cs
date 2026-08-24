@@ -415,9 +415,15 @@ public sealed class OfferService(
             "finalprice" => desc
                 ? query.OrderByDescending(p => p.OriginalPrice - p.Offer.DiscountPrice)
                 : query.OrderBy(p => p.OriginalPrice - p.Offer.DiscountPrice),
-            _ => desc
+            "createdat" => desc
                 ? query.OrderByDescending(p => p.Offer.CreatedAt)
-                : query.OrderBy(p => p.Offer.CreatedAt)
+                : query.OrderBy(p => p.Offer.CreatedAt),
+            "updatedat" => desc
+                ? query.OrderByDescending(p => p.Offer.UpdatedAt)
+                : query.OrderBy(p => p.Offer.UpdatedAt),
+            _ => query
+                .OrderByDescending(p => p.Offer.UpdatedAt ?? p.Offer.CreatedAt)
+                .ThenByDescending(p => p.Offer.Id)
         };
     }
 

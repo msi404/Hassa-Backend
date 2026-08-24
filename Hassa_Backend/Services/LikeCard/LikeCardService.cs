@@ -242,10 +242,50 @@ public sealed class LikeCardService : ILikeCardService
             }
         }
 
+        // PHP integrations commonly call openssl_encrypt without OPENSSL_RAW_DATA (which already
+        // returns Base64) and then Base64-encode that result once more for transport. Detect that
+        // nested representation before checking AES alignment.
+        if (TryDecodeNestedBase64(cipherBytes, out var nestedCipherBytes))
+            cipherBytes = nestedCipherBytes;
+
         if (cipherBytes.Length == 0 || cipherBytes.Length % 16 != 0)
             throw new CryptographicException("LikeCard serial ciphertext is not aligned to the AES block size.");
 
         return cipherBytes;
+    }
+
+    private static bool TryDecodeNestedBase64(byte[] bytes, out byte[] cipherBytes)
+    {
+        cipherBytes = [];
+        if (bytes.Length == 0 || bytes.Any(value => value > 0x7F))
+            return false;
+
+        var encoded = Encoding.ASCII.GetString(bytes);
+        if (encoded.Any(character =>
+                !char.IsAsciiLetterOrDigit(character)
+                && character is not '+' and not '/' and not '-' and not '_' and not '='))
+            return false;
+
+        var normalized = encoded.Replace('-', '+').Replace('_', '/');
+        var remainder = normalized.Length % 4;
+        if (remainder == 1)
+            return false;
+        if (remainder > 0)
+            normalized = normalized.PadRight(normalized.Length + 4 - remainder, '=');
+
+        try
+        {
+            var decoded = Convert.FromBase64String(normalized);
+            if (decoded.Length == 0 || decoded.Length % 16 != 0)
+                return false;
+
+            cipherBytes = decoded;
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     private string GenerateHash(long unixTimeSeconds)

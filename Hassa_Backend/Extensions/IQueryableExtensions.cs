@@ -163,14 +163,10 @@ namespace Hassa_Backend.Extensions
             bool descending;
             if (property == null)
             {
-                property = typeof(T).GetProperty("CreatedAt");
-                if (property == null) return query;
-                descending = true;
+                return query.OrderByMostRecentlyChanged();
             }
-            else
-            {
-                descending = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
-            }
+
+            descending = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
 
             var parameter = Expression.Parameter(typeof(T), "e");
             var propertyAccess = Expression.Property(parameter, property);
@@ -182,6 +178,56 @@ namespace Hassa_Backend.Extensions
                 .MakeGenericMethod(typeof(T), property.PropertyType);
 
             return (IQueryable<T>)method.Invoke(null, new object[] { query, lambda })!;
+        }
+
+        /// <summary>
+        /// Default record ordering used when the client did not request a sort: the latest update
+        /// wins, otherwise creation time is used. Id is a deterministic tie-breaker for paging.
+        /// </summary>
+        public static IQueryable<T> OrderByMostRecentlyChanged<T>(this IQueryable<T> query)
+        {
+            var type = typeof(T);
+            var updatedAt = type.GetProperty("UpdatedAt", System.Reflection.BindingFlags.IgnoreCase
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            var createdAt = type.GetProperty("CreatedAt", System.Reflection.BindingFlags.IgnoreCase
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+
+            var timestampProperty = updatedAt ?? createdAt;
+            if (timestampProperty == null)
+                return query;
+
+            var parameter = Expression.Parameter(type, "e");
+            Expression timestamp = Expression.Property(parameter, timestampProperty);
+            if (updatedAt is not null
+                && createdAt is not null
+                && updatedAt.PropertyType == createdAt.PropertyType
+                && Nullable.GetUnderlyingType(updatedAt.PropertyType) is not null)
+            {
+                timestamp = Expression.Coalesce(
+                    Expression.Property(parameter, updatedAt),
+                    Expression.Property(parameter, createdAt));
+            }
+
+            var timestampLambda = Expression.Lambda(timestamp, parameter);
+            var orderByDescending = typeof(Queryable).GetMethods()
+                .First(method => method.Name == nameof(Queryable.OrderByDescending)
+                                 && method.GetParameters().Length == 2)
+                .MakeGenericMethod(type, timestamp.Type);
+            var ordered = (IQueryable<T>)orderByDescending.Invoke(null, new object[] { query, timestampLambda })!;
+
+            var id = type.GetProperty("Id", System.Reflection.BindingFlags.IgnoreCase
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            if (id is null)
+                return ordered;
+
+            var idLambda = Expression.Lambda(Expression.Property(parameter, id), parameter);
+            var thenByDescending = typeof(Queryable).GetMethods()
+                .First(method => method.Name == nameof(Queryable.ThenByDescending)
+                                 && method.GetParameters().Length == 2)
+                .MakeGenericMethod(type, id.PropertyType);
+            return (IQueryable<T>)thenByDescending.Invoke(
+                null,
+                new object[] { (IOrderedQueryable<T>)ordered, idLambda })!;
         }
 
         public static Expression<Func<T, bool>> AndAlso<T>(this Expression<Func<T, bool>> expr1, Expression<Func<T, bool>> expr2)

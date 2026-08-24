@@ -1,5 +1,6 @@
 using FluentValidation;
 using FluentValidation.Results;
+using Hassa_Backend.Extensions;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Store;
@@ -89,14 +90,15 @@ public sealed class PromotionService
         if (filter.EndDate.HasValue)
             query = query.Where(p => p.Context.CreatedAt <= filter.EndDate.Value);
 
-        query = query.OrderByDescending(p => p.Context.CreatedAt);
-        var totalCount = await query.CountAsync(cancellationToken);
+        var contextQuery = query
+            .Select(p => p.Context)
+            .ApplySort(filter.SortBy, filter.SortDir);
+        var totalCount = await contextQuery.CountAsync(cancellationToken);
         var pageNumber = Math.Max(1, filter.PageNumber);
         var pageSize = Math.Max(1, filter.PageSize);
-        var contexts = await query
+        var contexts = await contextQuery
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => p.Context)
             .ToListAsync(cancellationToken);
 
         return new PagedList<PromotionContextDTO>(

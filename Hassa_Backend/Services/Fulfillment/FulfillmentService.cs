@@ -1,4 +1,5 @@
 using Hassa_Backend.Helpers;
+using Hassa_Backend.Extensions;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Entities.Core;
@@ -36,9 +37,9 @@ public sealed class FulfillmentService(
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
         var payment = await unitOfWork.Payment
-            // Checkout returns our Payment.Id. ProviderReference is QiCard's separate payment ID
-            // and is used only for the subsequent provider verification call.
-            .FindByCondition(p => p.ProviderReference == paymentId.ToString(), trackChanges: true)
+            // Checkout returns our local Payment.Id. ProviderReference is a separate gateway ID
+            // and must never be used to resolve the confirm request.
+            .FindByCondition(p => p.Id == paymentId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Payment was not found.");
 
@@ -122,10 +123,16 @@ public sealed class FulfillmentService(
 
         var items = order.OrderItems.ToDictionary(i => i.Id);
 
+        var hasFailedIssuance = issuances.Any(c => c.Status == CardIssuanceStatus.Failed);
+        var hasPendingIssuance = issuances.Any(c => c.Status == CardIssuanceStatus.Pending);
         var error = fulfilled
             ? null
             : issuanceError
-              ?? "Some cards are still being issued. Try confirming again shortly.";
+              ?? (hasFailedIssuance
+                  ? "Some cards failed to issue. Please contact support or try confirming again."
+                  : hasPendingIssuance
+                      ? "Some cards are still being issued. Try confirming again shortly."
+                      : "Card fulfillment did not complete.");
 
         return new FulfillmentResponse
         {
@@ -156,6 +163,7 @@ public sealed class FulfillmentService(
 
         var issuances = await unitOfWork.CardIssuance
             .FindByCondition(c => c.OrderId == order.Id, trackChanges: false)
+            .OrderByMostRecentlyChanged()
             .ToListAsync(cancellationToken);
 
         var items = order.OrderItems.ToDictionary(i => i.Id);

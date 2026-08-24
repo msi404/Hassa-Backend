@@ -1,6 +1,7 @@
 using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.LikeCard;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Services.Fulfillment;
@@ -45,9 +46,17 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
         try
         {
             var result = await checkout.CheckoutAsync(request, cancellationToken);
+            var message = result.PaymentStatus switch
+            {
+                PaymentStatus.Paid => "Payment completed. Confirm the checkout to fulfill the order.",
+                PaymentStatus.Pending when !string.IsNullOrWhiteSpace(result.RedirectUrl) =>
+                    "Checkout initiated. Complete the payment using the redirect URL.",
+                PaymentStatus.Pending => "Payment initiated and is awaiting confirmation.",
+                _ => "Checkout could not be completed."
+            };
             var response = BaseResponse<CheckoutResponse>.Success(
                 result,
-                "Checkout initiated. Complete the payment using the redirect URL.");
+                message);
             return StatusCode(response.StateCode, response);
         }
         catch (PaymentInitiationException ex)
@@ -80,10 +89,43 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
         try
         {
             var result = await fulfillment.ConfirmAndFulfillAsync(request.PaymentId, cancellationToken);
-            var message = result.Fulfilled
-                ? "Payment confirmed."
-                : result.Error ?? "Payment confirmation is incomplete.";
-            var response = BaseResponse<FulfillmentResponse>.Success(result, message);
+            BaseResponse<FulfillmentResponse> response;
+
+            if (result.Fulfilled)
+            {
+                response = BaseResponse<FulfillmentResponse>.Success(result, "Payment confirmed.");
+            }
+            else if (result.Cards.Any(card => card.Status == CardIssuanceStatus.Failed)
+                     || (result.PaymentStatus == PaymentStatus.Paid
+                         && !result.Cards.Any(card => card.Status == CardIssuanceStatus.Pending)))
+            {
+                response = new BaseResponse<FulfillmentResponse>
+                {
+                    StateCode = StatusCodes.Status502BadGateway,
+                    IsSuccess = false,
+                    Message = result.Error ?? "Card issuance failed.",
+                    Data = result
+                };
+            }
+            else if (result.PaymentStatus == PaymentStatus.Pending
+                     || result.Cards.Any(card => card.Status == CardIssuanceStatus.Pending))
+            {
+                response = BaseResponse<FulfillmentResponse>.Success(
+                    result,
+                    result.Error ?? "Payment or card issuance is still processing.",
+                    StatusCodes.Status202Accepted);
+            }
+            else
+            {
+                response = new BaseResponse<FulfillmentResponse>
+                {
+                    StateCode = StatusCodes.Status409Conflict,
+                    IsSuccess = false,
+                    Message = result.Error ?? "Payment confirmation failed.",
+                    Data = result
+                };
+            }
+
             return StatusCode(response.StateCode, response);
         }
         catch (Exception ex) when (ex is InvalidOperationException or LikeCardApiException)

@@ -9,6 +9,11 @@ using Hassa_Backend.Repositories;
 using Hassa_Backend.Services;
 using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.DTOs.UserManagment;
+using Hassa_Backend.Models.Cards;
+using Hassa_Backend.Models.LikeCard;
+using Hassa_Backend.Services.Fulfillment;
+using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Payments.QiCard;
@@ -226,6 +231,66 @@ public sealed class UserPaymentMethodServiceTests
         Assert.Null(draft.PaymentId);
         Assert.Equal(PaymentStatus.Pending, draft.PaymentStatus);
         Assert.Equal(PaymentStatus.Failed, (await fixture.Context.Payments.SingleAsync()).PaymentStatus);
+    }
+
+    [Fact]
+    public async Task Fulfillment_confirm_resolves_the_local_payment_id_not_the_provider_reference()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Confirmed,
+            PaymentStatus = PaymentStatus.Paid,
+            CreatedAt = DateTime.UtcNow
+        };
+        order.AddOrIncrementItem(new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Non-card product",
+            Currency = "IQD",
+            Price = 1,
+            Source = ProductSource.LikeCard,
+            ProductType = ProductType.Device,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        }, 1);
+        var payment = new Payment
+        {
+            Id = Guid.NewGuid(),
+            OrderId = order.Id,
+            Provider = PaymentProvider.QiCard,
+            ProviderReference = "different-provider-reference",
+            PaymentId = "different-provider-reference",
+            PaymentStatus = PaymentStatus.Paid,
+            Amount = 1,
+            Currency = "IQD",
+            Gateway = "QiCard"
+        };
+        fixture.Context.Orders.Add(order);
+        fixture.Context.Payments.Add(payment);
+        order.PaymentId = payment.Id;
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        var service = new FulfillmentService(
+            fixture.UnitOfWork,
+            new PaidPaymentGatewayService(payment.Id),
+            new UnusedLikeCardService(),
+            new UnusedCardsService(),
+            new NoCartReservationService(),
+            new NoDeliveryDispatchService(),
+            new EphemeralDataProtectionProvider(),
+            NullLogger<FulfillmentService>.Instance);
+
+        var result = await service.ConfirmAndFulfillAsync(payment.Id);
+
+        Assert.True(result.Fulfilled);
+        Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
     }
 
     [Fact]
@@ -512,6 +577,49 @@ public sealed class UserPaymentMethodServiceTests
             Task.FromResult<IReadOnlyList<string>>([]);
     }
 
+    private sealed class PaidPaymentGatewayService(Guid expectedPaymentId) : IPaymentGatewayService
+    {
+        public Task<PaymentVerificationResult> VerifyPaymentAsync(
+            Guid paymentId,
+            CancellationToken cancellationToken = default)
+        {
+            Assert.Equal(expectedPaymentId, paymentId);
+            return Task.FromResult(new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Paid,
+                ProviderReference = "different-provider-reference"
+            });
+        }
+
+        public Task<PaymentInitiationResponse> InitiatePaymentAsync(Guid orderId, PaymentProvider provider, bool appChannel = false, Guid? paymentMethodId = null, bool savePaymentMethod = false, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<TokenizationInitiationResponse> InitiateTokenizationAsync(Guid userId, PaymentProvider provider, string returnUrl, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<UserPaymentMethodStatusDTO> VerifyPaymentMethodAsync(Guid userId, Guid paymentMethodId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PaymentVerificationResult> HandleCallbackAsync(PaymentProvider provider, PaymentCallbackData data, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> ReconcilePendingPaymentsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> ReconcilePendingPaymentMethodsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class UnusedLikeCardService : ILikeCardService
+    {
+        public Task<LikeCardBalanceResult> GetBalanceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardCategory>> GetCategoriesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetProductsAsync(IEnumerable<int> productIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetProductsByCategoryAsync(int categoryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetAllProductsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LikeCardBulkOrderResult> CreateBulkOrderAsync(string referenceId, IEnumerable<LikeCardOrderItemRequest> items, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LikeCardBulkOrderDetailsResult> GetBulkOrderAsync(string bulkOrderId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public string DecryptSerial(string encryptedSerial) => throw new NotSupportedException();
+    }
+
+    private sealed class UnusedCardsService : ICardsService
+    {
+        public Task<JsonElement> GetCardsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<JsonElement> GetWalletBalanceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<JsonElement> GetTransactionsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CardHoldResult> HoldCardAsync(string companyCardTypeId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CardPurchaseResult> PurchaseCardAsync(string holdId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
     private sealed class TestUnitOfWork(AppData context) : IUnitOfWork
     {
         public IUserPaymentMethodRepository UserPaymentMethod { get; } = new UserPaymentMethodRepository(context);
@@ -530,7 +638,7 @@ public sealed class UserPaymentMethodServiceTests
         public ICardsRegionRepository CardsRegion => null!;
         public IPromotionRepository Promotion => null!;
         public IProductRepository Product { get; } = new ProductRepository(context);
-        public ICardIssuanceRepository CardIssuance => null!;
+        public ICardIssuanceRepository CardIssuance { get; } = new CardIssuanceRepository(context);
         public IOfferRepository Offer => null!;
         public IOfferItemRepository OfferItem => null!;
 

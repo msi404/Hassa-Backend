@@ -13,6 +13,7 @@ public static class DbSetExtensions
         if (query == null)
             return null;
 
+        query = query.ApplySort(filter.SortBy, filter.SortDir);
         return await PagedList<T>.Create(query, filter.PageNumber, filter.PageSize);
     }
 }

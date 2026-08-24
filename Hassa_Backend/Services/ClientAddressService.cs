@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hassa_Backend.Extensions;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Entities.UserManagment;
@@ -20,7 +21,7 @@ public sealed class ClientAddressService(
         CancellationToken cancellationToken = default)
         => await Repository
             .FindByCondition(address => address.UserId == userId, trackChanges: false)
-            .OrderByDescending(address => address.CreatedAt)
+            .OrderByMostRecentlyChanged()
             .ProjectToType<ClientAddressDTO>()
             .ToListAsync(cancellationToken);
 
