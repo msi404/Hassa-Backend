@@ -1,16 +1,24 @@
 using Hassa_Backend.Data;
+using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
+using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Repositories;
+using Hassa_Backend.Services;
+using Hassa_Backend.Services.Deliveries;
+using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Payments.QiCard;
 using Hassa_Backend.Validators.Payments;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using System.Security.Claims;
 using System.Text.Json;
 using Xunit;
 
@@ -69,6 +77,155 @@ public sealed class UserPaymentMethodServiceTests
         using var document = JsonDocument.Parse(handler.RequestBody!);
         Assert.True(document.RootElement.GetProperty("needPaymentToken").GetBoolean());
         Assert.Equal("NON_RECUR", document.RootElement.GetProperty("tokenType").GetString());
+    }
+
+    [Fact]
+    public async Task Checkout_pay_and_save_returns_a_pending_id_then_verification_activates_it()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        CurrentUser.Configure(new HttpContextAccessor
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                    "Test"))
+            }
+        });
+
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            CreatedAt = DateTime.UtcNow
+        };
+        order.AddOrIncrementItem(new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Test card",
+            Currency = "IQD",
+            Price = 10_000,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        }, 1);
+        fixture.Context.Orders.Add(order);
+        await fixture.Context.SaveChangesAsync();
+
+        var gateway = new FakeTokenizingGateway();
+        var service = new PaymentGatewayService(
+            fixture.UnitOfWork,
+            new PaymentGatewayFactory([gateway]),
+            fixture.Service,
+            new NoDeliveryDispatchService(),
+            NullLogger<PaymentGatewayService>.Instance);
+
+        var result = await service.InitiatePaymentAsync(
+            order.Id,
+            PaymentProvider.QiCard,
+            savePaymentMethod: true);
+
+        Assert.NotNull(result.TokenizationId);
+        var method = await fixture.Context.UserPaymentMethods.SingleAsync();
+        Assert.Equal(result.TokenizationId, method.Id);
+        Assert.Equal(userId, method.UserId);
+        Assert.Equal(PaymentProvider.QiCard, method.Provider);
+        Assert.Equal("provider-payment-id", method.ProviderReference);
+        Assert.Equal(UserPaymentMethodStatus.Pending, method.Status);
+        var payment = await fixture.Context.Payments.SingleAsync();
+        Assert.True(payment.SavePaymentMethodRequested);
+
+        var verification = await service.VerifyPaymentAsync(payment.Id);
+
+        Assert.Equal(PaymentStatus.Paid, verification.Status);
+        var activated = await fixture.Context.UserPaymentMethods.SingleAsync();
+        Assert.Equal(result.TokenizationId, activated.Id);
+        Assert.Equal(UserPaymentMethodStatus.Active, activated.Status);
+        Assert.Equal("8582", activated.LastFour);
+        Assert.NotEqual("provider-secret-token", activated.Token);
+    }
+
+    [Fact]
+    public async Task Adding_an_item_does_not_create_a_payment_and_clearing_soft_deletes_the_cart()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Test card",
+            Currency = "IQD",
+            Price = 10_000,
+            IsPublished = true,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        fixture.Context.Products.Add(product);
+        await fixture.Context.SaveChangesAsync();
+        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+
+        var cart = await service.AddItemAsync(new AddCartItemDTO
+        {
+            ProductId = product.Id,
+            Quantity = 1
+        });
+
+        Assert.Null(cart.PaymentId);
+        Assert.Empty(fixture.Context.Payments);
+        var orderId = cart.Id;
+        var itemId = Assert.Single(cart.OrderItems).Id;
+
+        var cleared = await service.ClearAsync();
+
+        Assert.Null(cleared);
+        Assert.Empty(fixture.Context.Orders);
+        Assert.Empty(fixture.Context.OrderItems);
+        Assert.True((await fixture.Context.Orders.IgnoreQueryFilters().SingleAsync(o => o.Id == orderId)).IsDeleted);
+        Assert.True((await fixture.Context.OrderItems.IgnoreQueryFilters().SingleAsync(i => i.Id == itemId)).IsDeleted);
+    }
+
+    [Fact]
+    public async Task Failed_payment_registration_does_not_attach_a_payment_id_to_the_draft_cart()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            CreatedAt = DateTime.UtcNow
+        };
+        order.AddOrIncrementItem(new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Test card",
+            Currency = "IQD",
+            Price = 10_000,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        }, 1);
+        fixture.Context.Orders.Add(order);
+        await fixture.Context.SaveChangesAsync();
+        var service = new PaymentGatewayService(
+            fixture.UnitOfWork,
+            new PaymentGatewayFactory([new FakeTokenizingGateway(PaymentStatus.Failed)]),
+            fixture.Service,
+            new NoDeliveryDispatchService(),
+            NullLogger<PaymentGatewayService>.Instance);
+
+        var result = await service.InitiatePaymentAsync(order.Id, PaymentProvider.QiCard);
+
+        Assert.Equal(PaymentStatus.Failed, result.Status);
+        var draft = await fixture.Context.Orders.SingleAsync();
+        Assert.Null(draft.PaymentId);
+        Assert.Equal(PaymentStatus.Pending, draft.PaymentStatus);
+        Assert.Equal(PaymentStatus.Failed, (await fixture.Context.Payments.SingleAsync()).PaymentStatus);
     }
 
     [Fact]
@@ -256,6 +413,17 @@ public sealed class UserPaymentMethodServiceTests
         return new TestFixture(context, unitOfWork, service);
     }
 
+    private static void ConfigureCurrentUser(Guid userId) =>
+        CurrentUser.Configure(new HttpContextAccessor
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                    "Test"))
+            }
+        });
+
     private sealed record TestFixture(
         AppData Context,
         TestUnitOfWork UnitOfWork,
@@ -279,13 +447,78 @@ public sealed class UserPaymentMethodServiceTests
         }
     }
 
+    private sealed class FakeTokenizingGateway(PaymentStatus initiationStatus = PaymentStatus.Pending)
+        : IPaymentGateway, ITokenizingPaymentGateway
+    {
+        public PaymentProvider Provider => PaymentProvider.QiCard;
+
+        public Task<InitiatePaymentResult> InitiateAsync(
+            InitiatePaymentRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new InitiatePaymentResult
+            {
+                ProviderReference = "provider-payment-id",
+                RedirectUrl = "https://provider/form",
+                Status = initiationStatus,
+                Error = initiationStatus == PaymentStatus.Failed ? "Provider rejected registration." : null
+            });
+
+        public Task<PaymentVerificationResult> VerifyAsync(
+            string providerReference,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PaymentVerificationResult
+            {
+                ProviderReference = providerReference,
+                Status = PaymentStatus.Paid,
+                Token = "provider-secret-token",
+                CardLastFour = "8582",
+                CardBrand = "MASTER_CARD"
+            });
+
+        public Task<PaymentVerificationResult> HandleCallbackAsync(
+            PaymentCallbackData data,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<InitiatePaymentResult> InitiateTokenizationAsync(
+            TokenizationRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<InitiatePaymentResult> ChargeTokenAsync(
+            ChargeTokenRequest request,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class NoDeliveryDispatchService : IDeliveryDispatchService
+    {
+        public bool RequiresDispatch(Order order) => false;
+
+        public Task<Delivery> DispatchAsync(
+            Order order,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class NoCartReservationService : ICartReservationService
+    {
+        public bool RequiresProviderReservation(Product product) => false;
+
+        public Task<IReadOnlyList<string>> ReserveAsync(
+            Product product,
+            int quantity,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
     private sealed class TestUnitOfWork(AppData context) : IUnitOfWork
     {
         public IUserPaymentMethodRepository UserPaymentMethod { get; } = new UserPaymentMethodRepository(context);
-        public IOrderRepository Order => null!;
-        public IOrderItemRepository OrderItem => null!;
-        public IPaymentRepository Payment => null!;
-        public IPaymentTransactionRepository PaymentTransaction => null!;
+        public IOrderRepository Order { get; } = new OrderRepository(context);
+        public IOrderItemRepository OrderItem { get; } = new OrderItemRepository(context);
+        public IPaymentRepository Payment { get; } = new PaymentRepository(context);
+        public IPaymentTransactionRepository PaymentTransaction { get; } = new PaymentTransactionRepository(context);
         public IDeliveryRepository Delivery => null!;
         public IProvinceRepository Province => null!;
         public IRegionRepository Region => null!;
@@ -296,7 +529,7 @@ public sealed class UserPaymentMethodServiceTests
         public IPlatformTypeRepository PlatformType => null!;
         public ICardsRegionRepository CardsRegion => null!;
         public IPromotionRepository Promotion => null!;
-        public IProductRepository Product => null!;
+        public IProductRepository Product { get; } = new ProductRepository(context);
         public ICardIssuanceRepository CardIssuance => null!;
         public IOfferRepository Offer => null!;
         public IOfferItemRepository OfferItem => null!;

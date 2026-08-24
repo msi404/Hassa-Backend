@@ -87,6 +87,11 @@ public sealed class PaymentCallbackData
 public sealed class PaymentInitiationResponse
 {
     public Guid PaymentId { get; set; }
+
+    /// Pending UserPaymentMethods row created for a pay-and-save checkout. The frontend can use
+    /// this ID with /api/UserPaymentMethods/{id}/status and /verify after payment completes.
+    public Guid? TokenizationId { get; set; }
+
     public PaymentProvider Provider { get; set; }
     public string ProviderReference { get; set; } = string.Empty;
     public string RedirectUrl { get; set; } = string.Empty;

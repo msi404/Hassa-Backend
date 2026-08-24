@@ -223,19 +223,18 @@ public sealed class CartService(
     public async Task<OrderDTO?> ClearAsync(CancellationToken cancellationToken = default)
     {
         var cart = await LoadCartAsync(RequireUserId(), trackChanges: true, cancellationToken);
-        if (cart is null || cart.OrderItems.Count == 0)
+        if (cart is null)
             return null;
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             foreach (var item in cart.OrderItems.ToList())
-                cart.RemoveItem(item.Id);
-            cart.ClearDeliveryInformation();
-            cart.UpdatedAt = DateTime.UtcNow;
+                unitOfWork.OrderItem.Delete(item);
+            unitOfWork.Order.Delete(cart);
             return Task.CompletedTask;
         }, cancellationToken);
 
-        return cart.Adapt<OrderDTO>();
+        return null;
     }
 
     private async Task<Order?> LoadCartAsync(Guid userId, bool trackChanges, CancellationToken cancellationToken)

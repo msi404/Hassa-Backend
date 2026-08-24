@@ -438,8 +438,13 @@ public static class AppServicesExtensions
         services.AddHttpClient<ICardsService, CardsService>()
             .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));
 
-        services.AddHttpClient<ILikeCardService, LikeCardService>()
-            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHttpClient<ILikeCardService, LikeCardService>((serviceProvider, client) =>
+        {
+            var options = serviceProvider
+                .GetRequiredService<Microsoft.Extensions.Options.IOptions<LikeCardOptions>>()
+                .Value;
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.RequestTimeoutSeconds, 5, 120));
+        });
 
         services.AddHttpClient<IBeinConnectClient, BeinConnectClient>((serviceProvider, client) =>
             {

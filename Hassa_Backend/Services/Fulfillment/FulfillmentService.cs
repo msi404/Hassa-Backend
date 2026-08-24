@@ -541,14 +541,34 @@ public sealed class FulfillmentService(
 
         foreach (var detail in details.Orders)
         {
-            var pending = rows
-                .Where(r => r.ApiProductId == detail.ProductId && r.Status == CardIssuanceStatus.Pending)
+            var productRows = rows
+                .Where(r => r.ApiProductId == detail.ProductId)
                 .ToList();
+            var claimedRows = new HashSet<Guid>();
 
-            for (var i = 0; i < detail.Serials.Count && i < pending.Count; i++)
+            foreach (var serial in detail.Serials)
             {
-                var serial = detail.Serials[i];
-                var row = pending[i];
+                // On a retry, bind the provider serial back to the row where it was first stored.
+                // This both recovers Failed rows and prevents an already-issued serial from being
+                // assigned to a different row when only part of a bulk order needs another pass.
+                var row = productRows.FirstOrDefault(r =>
+                    string.Equals(r.EncryptedSerial, serial.SerialCode, StringComparison.Ordinal));
+
+                if (row?.Status == CardIssuanceStatus.Issued)
+                    continue;
+
+                row ??= productRows.FirstOrDefault(r =>
+                    !claimedRows.Contains(r.Id)
+                    && r.Status is CardIssuanceStatus.Pending or CardIssuanceStatus.Failed
+                    && string.IsNullOrWhiteSpace(r.EncryptedSerial));
+                row ??= productRows.FirstOrDefault(r =>
+                    !claimedRows.Contains(r.Id)
+                    && r.Status is CardIssuanceStatus.Pending or CardIssuanceStatus.Failed);
+
+                if (row is null)
+                    continue;
+
+                claimedRows.Add(row.Id);
                 row.EncryptedSerial = serial.SerialCode;
                 row.ValidTo = serial.ValidTo;
                 try
@@ -575,8 +595,12 @@ public sealed class FulfillmentService(
             return Task.CompletedTask;
         }, cancellationToken);
 
-        var stillPending = rows.Any(r => r.Status == CardIssuanceStatus.Pending);
-        return stillPending ? "Some cards are still being issued. Try confirming again shortly." : null;
+        if (rows.Any(r => r.Status == CardIssuanceStatus.Failed))
+            return "Some issued cards could not be decrypted. Verify the LikeCard encryption settings and try again.";
+
+        return rows.Any(r => r.Status == CardIssuanceStatus.Pending)
+            ? "Some cards are still being issued. Try confirming again shortly."
+            : null;
     }
 
     private static bool IsProviderCardItem(OrderItem item)

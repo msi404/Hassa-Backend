@@ -174,6 +174,7 @@ public sealed class CheckoutService(
         {
             Order = order.Adapt<OrderDTO>(),
             PaymentId = payment.PaymentId,
+            TokenizationId = payment.TokenizationId,
             RedirectUrl = payment.RedirectUrl,
             PaymentStatus = payment.Status
         };

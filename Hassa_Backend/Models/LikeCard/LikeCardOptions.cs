@@ -11,4 +11,8 @@ public class LikeCardOptions
     public string SecretIV { get; set; } = "";
     public string SecurityCode { get; set; } = "";
     public int LangId { get; set; } = 1;
+    public int RequestTimeoutSeconds { get; set; } = 45;
+    public int MaxConcurrentCatalogRequests { get; set; } = 2;
+    public int TransientRetryCount { get; set; } = 1;
+    public int TransientRetryDelayMilliseconds { get; set; } = 750;
 }

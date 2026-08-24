@@ -6,7 +6,6 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string Title { get; set; } = string.Empty;
         public string TitleEn { get; set; } = string.Empty;
         public string ImagePath { get; set; } = string.Empty;
-        public ICollection<ProductDTO> Products { get; set; } = new List<ProductDTO>();
     }
 
     public class BrandSimplifiedDTO

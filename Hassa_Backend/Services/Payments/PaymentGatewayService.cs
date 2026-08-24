@@ -170,12 +170,37 @@ public sealed class PaymentGatewayService(
             FailureReason = result.Error
         };
 
+        UserPaymentMethod? pendingPaymentMethod = null;
+        if (savePaymentMethod
+            && !paymentMethodId.HasValue
+            && result.Status != PaymentStatus.Failed
+            && !string.IsNullOrWhiteSpace(result.ProviderReference))
+        {
+            pendingPaymentMethod = new UserPaymentMethod
+            {
+                Id = Guid.NewGuid(),
+                CreatedAt = DateTime.UtcNow,
+                UserId = order.UserId,
+                PaymentType = PaymentType.CreditCard,
+                Provider = effectiveProvider,
+                ProviderReference = result.ProviderReference,
+                Status = UserPaymentMethodStatus.Pending,
+                IsDefault = false
+            };
+        }
+
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             unitOfWork.Payment.Create(payment);
             unitOfWork.PaymentTransaction.Create(transaction);
-            order.PaymentId = payment.Id;
-            order.PaymentStatus = result.Status;
+            if (pendingPaymentMethod is not null)
+                unitOfWork.UserPaymentMethod.Create(pendingPaymentMethod);
+            // A rejected registration is retained as a payment-attempt audit record, but it must
+            // not become the current payment of the reusable draft cart.
+            order.PaymentId = result.Status == PaymentStatus.Failed ? null : payment.Id;
+            order.PaymentStatus = result.Status == PaymentStatus.Failed
+                ? PaymentStatus.Pending
+                : result.Status;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
             return Task.CompletedTask;
@@ -196,6 +221,7 @@ public sealed class PaymentGatewayService(
         return new PaymentInitiationResponse
         {
             PaymentId = payment.Id,
+            TokenizationId = pendingPaymentMethod?.Id,
             Provider = effectiveProvider,
             ProviderReference = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
@@ -443,6 +469,22 @@ public sealed class PaymentGatewayService(
             .FirstOrDefaultAsync(cancellationToken);
 
         var paymentStatusChanged = payment.PaymentStatus != result.Status;
+        UserPaymentMethod? pendingPaymentMethod = null;
+        if (payment.SavePaymentMethodRequested
+            && order is not null
+            && !string.IsNullOrWhiteSpace(payment.ProviderReference))
+        {
+            pendingPaymentMethod = await unitOfWork.UserPaymentMethod
+                .FindByCondition(m =>
+                    m.UserId == order.UserId
+                    && m.Provider == payment.Provider
+                    && m.ProviderReference == payment.ProviderReference
+                    && (m.Status == UserPaymentMethodStatus.Pending
+                        || m.Status == UserPaymentMethodStatus.Failed),
+                    trackChanges: true)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
         var shouldDispatch = result.Status == PaymentStatus.Paid &&
                              order is not null &&
                              order.DeliveryId is null &&
@@ -451,6 +493,8 @@ public sealed class PaymentGatewayService(
                                          payment.SavePaymentMethodRequested &&
                                          !string.IsNullOrWhiteSpace(result.Token) &&
                                          order is not null;
+        var shouldUpdatePendingPaymentMethod = pendingPaymentMethod is not null
+                                               && result.Status != PaymentStatus.Pending;
         var shouldFinalizePaidOrder = result.Status == PaymentStatus.Paid &&
                                       order is not null &&
                                       order.Status is OrderStatus.Draft or OrderStatus.Pending;
@@ -458,7 +502,11 @@ public sealed class PaymentGatewayService(
         // Gateway callbacks and customer retries can deliver the same state more than once.
         // A paid physical order without a delivery is the exception: retry its interrupted dispatch
         // without adding another payment transaction to the ledger.
-        if (!paymentStatusChanged && !shouldDispatch && !shouldCapturePaymentMethod && !shouldFinalizePaidOrder)
+        if (!paymentStatusChanged
+            && !shouldDispatch
+            && !shouldCapturePaymentMethod
+            && !shouldUpdatePendingPaymentMethod
+            && !shouldFinalizePaidOrder)
             return;
 
         var transaction = paymentStatusChanged ? new PaymentTransaction
@@ -530,8 +578,22 @@ public sealed class PaymentGatewayService(
                         result.TokenType,
                         result.TokenExpiresAt,
                         result.ProviderReference,
-                        pendingPaymentMethodId: null,
+                        pendingPaymentMethod?.Id,
                         cancellationToken);
+                }
+                else if (shouldUpdatePendingPaymentMethod)
+                {
+                    pendingPaymentMethod!.Status = result.Status switch
+                    {
+                        PaymentStatus.Failed => UserPaymentMethodStatus.Failed,
+                        PaymentStatus.Refunded => UserPaymentMethodStatus.Failed,
+                        _ => UserPaymentMethodStatus.Pending
+                    };
+                    pendingPaymentMethod.FailureReason = result.Status == PaymentStatus.Paid
+                        ? "The payment succeeded, but the provider has not returned a reusable token yet."
+                        : result.Error;
+                    pendingPaymentMethod.UpdatedAt = DateTime.UtcNow;
+                    unitOfWork.UserPaymentMethod.Update(pendingPaymentMethod);
                 }
             }
         }, cancellationToken);

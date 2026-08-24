@@ -26,6 +26,7 @@ namespace Hassa_Backend.Models.DTOs.Core
     {
         public OrderDTO Order { get; set; } = default!;
         public Guid PaymentId { get; set; }
+        public Guid? TokenizationId { get; set; }
         public string RedirectUrl { get; set; } = string.Empty;
         public PaymentStatus PaymentStatus { get; set; }
     }

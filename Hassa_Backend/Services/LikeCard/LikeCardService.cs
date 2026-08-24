@@ -12,8 +12,6 @@ public sealed class LikeCardService : ILikeCardService
 {
     private const string CategoriesCacheKey = "likecard:categories";
     private const string AllProductsCacheKey = "likecard:all-products";
-    private const int MaxConcurrentCategoryRequests = 5;
-
     private readonly HttpClient _httpClient;
     private readonly LikeCardOptions _options;
     private readonly IMemoryCache _cache;
@@ -60,7 +58,9 @@ public sealed class LikeCardService : ILikeCardService
         CollectLeafIds(categories, leafIds);
 
         var results = new ConcurrentBag<LikeCardProduct>();
-        using var throttle = new SemaphoreSlim(MaxConcurrentCategoryRequests);
+        var failedCategoryIds = new ConcurrentBag<int>();
+        var maxConcurrency = Math.Clamp(_options.MaxConcurrentCatalogRequests, 1, 5);
+        using var throttle = new SemaphoreSlim(maxConcurrency);
 
         var tasks = leafIds.Select(async categoryId =>
         {
@@ -71,8 +71,13 @@ public sealed class LikeCardService : ILikeCardService
                 foreach (var product in products)
                     results.Add(product);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
+                failedCategoryIds.Add(categoryId);
                 _logger.LogWarning(ex, "Failed to fetch LikeCard products for leaf category {CategoryId}", categoryId);
             }
             finally
@@ -82,6 +87,12 @@ public sealed class LikeCardService : ILikeCardService
         });
 
         await Task.WhenAll(tasks);
+
+        if (!failedCategoryIds.IsEmpty)
+        {
+            throw new LikeCardApiException(
+                $"The LikeCard catalog could not be loaded completely ({failedCategoryIds.Count} categories failed).");
+        }
 
         var combined = results
             .GroupBy(p => p.ProductId)
@@ -121,12 +132,30 @@ public sealed class LikeCardService : ILikeCardService
 
     public async Task<List<LikeCardProduct>> GetProductsByCategoryAsync(int categoryId, CancellationToken cancellationToken = default)
     {
-        var root = await PostAsync("products", new Dictionary<string, string>
-        {
-            ["categoryId"] = categoryId.ToString()
-        }, cancellationToken);
+        var cacheKey = $"likecard:category:{categoryId}";
+        if (_cache.TryGetValue(cacheKey, out List<LikeCardProduct>? cached) && cached is not null)
+            return cached;
 
-        return ReadProductList(root);
+        JsonElement root;
+        try
+        {
+            root = await PostAsync("products", new Dictionary<string, string>
+            {
+                ["categoryId"] = categoryId.ToString()
+            }, cancellationToken);
+        }
+        catch (LikeCardApiException ex) when (
+            string.Equals(ex.Message, "No available products", StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogDebug("LikeCard leaf category {CategoryId} contains no products.", categoryId);
+            var empty = new List<LikeCardProduct>();
+            _cache.Set(cacheKey, empty, TimeSpan.FromMinutes(15));
+            return empty;
+        }
+
+        var products = ReadProductList(root);
+        _cache.Set(cacheKey, products, TimeSpan.FromMinutes(15));
+        return products;
     }
 
     public async Task<LikeCardBulkOrderResult> CreateBulkOrderAsync(
@@ -167,7 +196,7 @@ public sealed class LikeCardService : ILikeCardService
     {
         var key = Encoding.ASCII.GetBytes(Sha256Hex(_options.SecretKey))[..32];
         var iv = Encoding.ASCII.GetBytes(Sha256Hex(_options.SecretIV))[..16];
-        var cipherBytes = Convert.FromBase64String(encryptedSerial);
+        var cipherBytes = DecodeCipherBytes(encryptedSerial);
 
         using var aes = Aes.Create();
         aes.Mode = CipherMode.CBC;
@@ -178,6 +207,45 @@ public sealed class LikeCardService : ILikeCardService
         using var decryptor = aes.CreateDecryptor();
         var plainBytes = decryptor.TransformFinalBlock(cipherBytes, 0, cipherBytes.Length);
         return Encoding.UTF8.GetString(plainBytes);
+    }
+
+    private static byte[] DecodeCipherBytes(string encryptedSerial)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(encryptedSerial);
+        var encoded = encryptedSerial.Trim();
+
+        // LikeCard responses have used both hex and Base64 transports. A hex AES block is also
+        // valid Base64 text, so it must be identified before attempting Base64 decoding.
+        byte[] cipherBytes;
+        if (encoded.Length % 32 == 0 && encoded.All(Uri.IsHexDigit))
+        {
+            cipherBytes = Convert.FromHexString(encoded);
+        }
+        else
+        {
+            // Accept standard Base64 as well as unpadded Base64URL responses.
+            var normalized = encoded.Replace('-', '+').Replace('_', '/');
+            var remainder = normalized.Length % 4;
+            if (remainder == 1)
+                throw new CryptographicException("LikeCard serial ciphertext has an invalid encoding length.");
+
+            if (remainder > 0)
+                normalized = normalized.PadRight(normalized.Length + 4 - remainder, '=');
+
+            try
+            {
+                cipherBytes = Convert.FromBase64String(normalized);
+            }
+            catch (FormatException ex)
+            {
+                throw new CryptographicException("LikeCard serial ciphertext is not valid Base64 or hex.", ex);
+            }
+        }
+
+        if (cipherBytes.Length == 0 || cipherBytes.Length % 16 != 0)
+            throw new CryptographicException("LikeCard serial ciphertext is not aligned to the AES block size.");
+
+        return cipherBytes;
     }
 
     private string GenerateHash(long unixTimeSeconds)
@@ -214,22 +282,7 @@ public sealed class LikeCardService : ILikeCardService
         if (additionalParameters is not null)
             form.AddRange(additionalParameters);
 
-        using var content = new FormUrlEncodedContent(form);
-        HttpResponseMessage response;
-        try
-        {
-            response = await _httpClient.PostAsync(path, content, cancellationToken);
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogError(ex, "LikeCard API transport failure on {Path}.", path);
-            throw new LikeCardApiException("The LikeCard provider is currently unavailable.", innerException: ex);
-        }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            _logger.LogError(ex, "LikeCard API timed out on {Path}.", path);
-            throw new LikeCardApiException("The LikeCard provider did not respond in time.", innerException: ex);
-        }
+        var response = await SendAsync(path, form, cancellationToken);
 
         using (response)
         {
@@ -270,6 +323,64 @@ public sealed class LikeCardService : ILikeCardService
             }
         }
     }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        string path,
+        List<KeyValuePair<string, string>> form,
+        CancellationToken cancellationToken)
+    {
+        var attempts = IsSafeToRetry(path)
+            ? Math.Clamp(_options.TransientRetryCount, 0, 3) + 1
+            : 1;
+
+        for (var attempt = 1; attempt <= attempts; attempt++)
+        {
+            Exception? transientFailure = null;
+            try
+            {
+                using var content = new FormUrlEncodedContent(form);
+                return await _httpClient.PostAsync(path, content, cancellationToken);
+            }
+            catch (HttpRequestException ex)
+            {
+                transientFailure = ex;
+            }
+            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                transientFailure = ex;
+            }
+
+            if (attempt < attempts)
+            {
+                _logger.LogWarning(
+                    transientFailure,
+                    "LikeCard {Path} request failed transiently (attempt {Attempt}/{Attempts}); retrying.",
+                    path,
+                    attempt,
+                    attempts);
+
+                var delay = TimeSpan.FromMilliseconds(
+                    Math.Clamp(_options.TransientRetryDelayMilliseconds, 0, 10_000) * attempt);
+                if (delay > TimeSpan.Zero)
+                    await Task.Delay(delay, cancellationToken);
+                continue;
+            }
+
+            if (transientFailure is TaskCanceledException)
+            {
+                _logger.LogError(transientFailure, "LikeCard API timed out on {Path} after {Attempts} attempt(s).", path, attempts);
+                throw new LikeCardApiException("The LikeCard provider did not respond in time.", innerException: transientFailure);
+            }
+
+            _logger.LogError(transientFailure, "LikeCard API transport failure on {Path} after {Attempts} attempt(s).", path, attempts);
+            throw new LikeCardApiException("The LikeCard provider is currently unavailable.", innerException: transientFailure);
+        }
+
+        throw new InvalidOperationException("The LikeCard request loop ended unexpectedly.");
+    }
+
+    private static bool IsSafeToRetry(string path)
+        => path is "check_balance" or "categories" or "products" or "get_bulk_order";
 
     private static string Truncate(string value, int maxLength)
         => value.Length <= maxLength ? value : value[..maxLength];
