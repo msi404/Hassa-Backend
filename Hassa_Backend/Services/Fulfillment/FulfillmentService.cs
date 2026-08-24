@@ -38,7 +38,7 @@ public sealed class FulfillmentService(
         var payment = await unitOfWork.Payment
             // Checkout returns our Payment.Id. ProviderReference is QiCard's separate payment ID
             // and is used only for the subsequent provider verification call.
-            .FindByCondition(p => p.Id == paymentId, trackChanges: true)
+            .FindByCondition(p => p.ProviderReference == paymentId.ToString(), trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Payment was not found.");
 

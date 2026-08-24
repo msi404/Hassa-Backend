@@ -70,7 +70,7 @@ public static class AppServicesExtensions
 
     public static IServiceCollection AddDbConnection(this IServiceCollection services)
     {
-        var connectionString = ConfigProvider.config.GetConnectionString("DefaultConnection");
+        var connectionString = ConfigProvider.config.GetConnectionString("Local");
 
         services.AddDbContext<AppData>(options =>
         {
