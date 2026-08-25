@@ -125,7 +125,22 @@ public sealed class LikeCardService : ILikeCardService
         // returns an unfiltered product list, which makes a valid product appear not found.
         var parameters = ids.Select(id =>
             new KeyValuePair<string, string>("ids[]", id.ToString()));
-        var root = await PostAsync("products", parameters, cancellationToken);
+
+        JsonElement root;
+        try
+        {
+            root = await PostAsync("products", parameters, cancellationToken);
+        }
+        catch (LikeCardApiException ex) when (
+            string.Equals(ex.Message, "No available products", StringComparison.OrdinalIgnoreCase))
+        {
+            // Same LikeCard quirk handled below in GetProductsByCategoryAsync: an error response
+            // for this specific set of ids means none of them are currently available, not a
+            // transport/auth failure - treat it as an empty result so callers (e.g. the product
+            // status sync job) correctly see the product as gone/out of stock instead of "failed
+            // to check".
+            return [];
+        }
 
         return ReadProductList(root);
     }

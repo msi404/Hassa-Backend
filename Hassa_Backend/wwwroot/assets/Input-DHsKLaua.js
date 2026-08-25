@@ -1,0 +1,1 @@
+import{r as o,j as n}from"./index-Bh-HAk0I.js";const u=o.forwardRef(function({className:s="",...t},r){return n.jsx("input",{ref:r,className:`modern-input focus:shadow-sm ${s}`,...t})});export{u as I};
