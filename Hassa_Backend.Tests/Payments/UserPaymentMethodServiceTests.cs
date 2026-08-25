@@ -418,6 +418,75 @@ public sealed class UserPaymentMethodServiceTests
     }
 
     [Fact]
+    public async Task Fulfillment_confirm_reports_likecard_wallet_shortage_as_retryable()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            ApiProductId = 376,
+            Title = "Card",
+            Currency = "IQD",
+            Price = 1,
+            Source = ProductSource.LikeCard,
+            ProductType = ProductType.Card,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Pending,
+            PaymentStatus = PaymentStatus.Pending,
+            CreatedAt = DateTime.UtcNow
+        };
+        order.AddOrIncrementItem(product, 1);
+        var providerReference = Guid.NewGuid();
+        var payment = new Payment
+        {
+            Id = Guid.NewGuid(),
+            OrderId = order.Id,
+            Provider = PaymentProvider.QiCard,
+            ProviderReference = providerReference.ToString(),
+            PaymentId = providerReference.ToString(),
+            PaymentStatus = PaymentStatus.Pending,
+            Amount = 1,
+            Currency = "IQD",
+            Gateway = "QiCard"
+        };
+        order.PaymentId = payment.Id;
+        fixture.Context.Products.Add(product);
+        fixture.Context.Orders.Add(order);
+        fixture.Context.Payments.Add(payment);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        var service = new FulfillmentService(
+            fixture.UnitOfWork,
+            new PaidPaymentGatewayService(payment.Id),
+            new InsufficientBalanceLikeCardService(),
+            new UnusedCardsService(),
+            new NoCartReservationService(),
+            new NoDeliveryDispatchService(),
+            new EphemeralDataProtectionProvider(),
+            NullLogger<FulfillmentService>.Instance);
+
+        var result = await service.ConfirmAndFulfillAsync(providerReference);
+
+        Assert.False(result.Fulfilled);
+        Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
+        Assert.Equal(FulfillmentResponse.LikeCardInsufficientBalanceErrorCode, result.ErrorCode);
+        Assert.True(result.CanRetry);
+        Assert.Contains("Top up", result.Error);
+        Assert.Empty(result.Cards);
+        Assert.Empty(fixture.Context.Set<CardIssuance>());
+    }
+
+    [Fact]
     public async Task Order_history_returns_exactly_the_dynamic_quantity_of_issuance_slots()
     {
         await using var fixture = CreateFixture();
@@ -855,6 +924,23 @@ public sealed class UserPaymentMethodServiceTests
         public Task<List<LikeCardProduct>> GetProductsAsync(IEnumerable<int> productIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<List<LikeCardProduct>> GetProductsByCategoryAsync(int categoryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<List<LikeCardProduct>> GetAllProductsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class InsufficientBalanceLikeCardService : ILikeCardService
+    {
+        public Task<LikeCardBulkOrderResult> CreateBulkOrderAsync(
+            string referenceId,
+            IEnumerable<LikeCardOrderItemRequest> items,
+            CancellationToken cancellationToken = default) =>
+            throw new LikeCardApiException("Not enough pocket money");
+
+        public Task<LikeCardBalanceResult> GetBalanceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardCategory>> GetCategoriesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetProductsAsync(IEnumerable<int> productIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetProductsByCategoryAsync(int categoryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetAllProductsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LikeCardBulkOrderDetailsResult> GetBulkOrderAsync(string bulkOrderId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public string DecryptSerial(string encryptedSerial) => throw new NotSupportedException();
     }
 
     private sealed class UnusedCardsService : ICardsService

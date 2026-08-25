@@ -18,6 +18,8 @@ namespace Hassa_Backend.Controllers;
 [SwaggerGroup("app")]
 public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentService fulfillment) : ControllerBase
 {
+    private const int LikeCardInsufficientBalanceStatusCode = 222;
+
     [HttpPost("delivery-information")]
     public async Task<IActionResult> SaveDeliveryInformation(
         [FromBody] DeliveryInformationRequest request,
@@ -94,6 +96,16 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
             if (result.Fulfilled)
             {
                 response = BaseResponse<FulfillmentResponse>.Success(result, "Payment confirmed.");
+            }
+            else if (result.ErrorCode == FulfillmentResponse.LikeCardInsufficientBalanceErrorCode)
+            {
+                response = new BaseResponse<FulfillmentResponse>
+                {
+                    StateCode = LikeCardInsufficientBalanceStatusCode,
+                    IsSuccess = false,
+                    Message = result.Error,
+                    Data = result
+                };
             }
             else if (result.Cards.Any(card => card.Status == CardIssuanceStatus.Failed)
                      || (result.PaymentStatus == PaymentStatus.Paid

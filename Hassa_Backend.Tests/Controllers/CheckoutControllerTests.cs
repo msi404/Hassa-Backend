@@ -73,6 +73,31 @@ public sealed class CheckoutControllerTests
     }
 
     [Fact]
+    public async Task Confirm_returns_222_when_likecard_wallet_is_insufficient()
+    {
+        var result = new FulfillmentResponse
+        {
+            Order = new OrderDTO(),
+            PaymentStatus = PaymentStatus.Paid,
+            Fulfilled = false,
+            Error = "The LikeCard wallet balance is insufficient. Top up the provider wallet, then confirm this checkout again.",
+            ErrorCode = FulfillmentResponse.LikeCardInsufficientBalanceErrorCode,
+            CanRetry = true
+        };
+        var controller = new CheckoutController(new UnusedCheckoutService(), new StubFulfillmentService(result));
+
+        var action = await controller.Confirm(new ConfirmPaymentRequest { PaymentId = Guid.NewGuid() }, default);
+
+        var objectResult = Assert.IsType<ObjectResult>(action);
+        Assert.Equal(222, objectResult.StatusCode);
+        var response = Assert.IsType<BaseResponse<FulfillmentResponse>>(objectResult.Value);
+        Assert.False(response.IsSuccess);
+        Assert.Same(result, response.Data);
+        Assert.Equal(FulfillmentResponse.LikeCardInsufficientBalanceErrorCode, response.Data!.ErrorCode);
+        Assert.True(response.Data.CanRetry);
+    }
+
+    [Fact]
     public async Task Confirm_returns_accepted_when_card_issuance_is_pending()
     {
         var result = Result(CardIssuanceStatus.Pending, fulfilled: false);

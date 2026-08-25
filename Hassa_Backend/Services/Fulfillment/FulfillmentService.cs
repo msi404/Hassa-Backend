@@ -125,7 +125,7 @@ public sealed class FulfillmentService(
             unitOfWork.Order.Update(order);
         }, cancellationToken);
 
-        var (issuances, issuanceError) = await IssueAllCardsAsync(order, cancellationToken);
+        var (issuances, issuanceError, issuanceErrorCode) = await IssueAllCardsAsync(order, cancellationToken);
 
         var providerCardUnits = order.OrderItems
             .Where(IsProviderCardItem)
@@ -164,6 +164,8 @@ public sealed class FulfillmentService(
             PaymentStatus = PaymentStatus.Paid,
             Fulfilled = fulfilled,
             Error = error,
+            ErrorCode = issuanceErrorCode,
+            CanRetry = issuanceErrorCode == FulfillmentResponse.LikeCardInsufficientBalanceErrorCode,
             Cards = issuances.Select(c => new IssuedCardDTO
             {
                 OrderItemId = c.OrderItemId,
@@ -300,12 +302,12 @@ public sealed class FulfillmentService(
         }
     }
 
-    private async Task<(List<CardIssuance> Rows, string? Error)> IssueAllCardsAsync(
+    private async Task<(List<CardIssuance> Rows, string? Error, string? ErrorCode)> IssueAllCardsAsync(
         Order order,
         CancellationToken cancellationToken)
     {
         var (nojoomRows, nojoomError) = await IssueNojoomCardsAsync(order, cancellationToken);
-        var (likeCardRows, likeCardError) = await IssueLikeCardCardsAsync(order, cancellationToken);
+        var (likeCardRows, likeCardError, likeCardErrorCode) = await IssueLikeCardCardsAsync(order, cancellationToken);
 
         var errors = new[] { nojoomError, likeCardError }
             .Where(error => !string.IsNullOrWhiteSpace(error))
@@ -313,7 +315,8 @@ public sealed class FulfillmentService(
 
         return (
             nojoomRows.Concat(likeCardRows).ToList(),
-            errors.Count == 0 ? null : string.Join("; ", errors));
+            errors.Count == 0 ? null : string.Join("; ", errors),
+            likeCardErrorCode);
     }
 
     private async Task<(List<CardIssuance> Rows, string? Error)> IssueNojoomCardsAsync(
@@ -475,7 +478,9 @@ public sealed class FulfillmentService(
         return (rows, errors.Count == 0 ? null : string.Join("; ", errors));
     }
 
-    private async Task<(List<CardIssuance> Rows, string? Error)> IssueLikeCardCardsAsync(Order order, CancellationToken cancellationToken)
+    private async Task<(List<CardIssuance> Rows, string? Error, string? ErrorCode)> IssueLikeCardCardsAsync(
+        Order order,
+        CancellationToken cancellationToken)
     {
         var likeCardItems = order.OrderItems
             .Where(i => i.Product.Source == ProductSource.LikeCard
@@ -483,7 +488,7 @@ public sealed class FulfillmentService(
             .ToList();
 
         if (likeCardItems.Count == 0)
-            return ([], null);
+            return ([], null, null);
 
         var itemIds = likeCardItems.Select(item => item.Id).ToList();
         var existing = await unitOfWork.CardIssuance
@@ -512,16 +517,26 @@ public sealed class FulfillmentService(
             {
                 bulk = await likeCardService.CreateBulkOrderAsync(order.OrderNumber, requests, cancellationToken);
             }
+            catch (LikeCardApiException ex) when (IsInsufficientLikeCardBalance(ex.Message))
+            {
+                logger.LogWarning(
+                    "LikeCard wallet balance is insufficient for order {OrderNumber}.",
+                    order.OrderNumber);
+                return (
+                    [],
+                    "The LikeCard wallet balance is insufficient. Top up the provider wallet, then confirm this checkout again.",
+                    FulfillmentResponse.LikeCardInsufficientBalanceErrorCode);
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "LikeCard bulk order failed for order {OrderNumber}", order.OrderNumber);
-                return ([], $"LikeCard issuance failed: {ex.Message}");
+                return ([], $"LikeCard issuance failed: {ex.Message}", null);
             }
 
             if (!bulk.IsSuccess || string.IsNullOrWhiteSpace(bulk.BulkOrderId))
             {
                 logger.LogError("LikeCard bulk order returned no id for order {OrderNumber}", order.OrderNumber);
-                return ([], "LikeCard did not accept the order (no bulk order id returned).");
+                return ([], "LikeCard did not accept the order (no bulk order id returned).", null);
             }
 
             bulkOrderId = bulk.BulkOrderId;
@@ -556,11 +571,16 @@ public sealed class FulfillmentService(
         }
 
         if (existing.All(c => c.Status == CardIssuanceStatus.Issued))
-            return (existing, null);
+            return (existing, null, null);
 
         var fillError = await FillSerialsAsync(existing, bulkOrderId, cancellationToken);
-        return (existing, fillError);
+        return (existing, fillError, null);
     }
+
+    private static bool IsInsufficientLikeCardBalance(string message)
+        => message.Contains("not enough pocket money", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("insufficient balance", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("insufficient pocket money", StringComparison.OrdinalIgnoreCase);
 
     private async Task<string?> FillSerialsAsync(List<CardIssuance> rows, string bulkOrderId, CancellationToken cancellationToken)
     {

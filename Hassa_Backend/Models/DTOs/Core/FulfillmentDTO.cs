@@ -46,10 +46,14 @@ namespace Hassa_Backend.Models.DTOs.Core
 
     public class FulfillmentResponse
     {
+        public const string LikeCardInsufficientBalanceErrorCode = "LIKECARD_INSUFFICIENT_BALANCE";
+
         public OrderDTO Order { get; set; } = default!;
         public PaymentStatus PaymentStatus { get; set; }
         public bool Fulfilled { get; set; }
         public string? Error { get; set; }
+        public string? ErrorCode { get; set; }
+        public bool CanRetry { get; set; }
         public List<IssuedCardDTO> Cards { get; set; } = new();
     }
 }
