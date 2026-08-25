@@ -7,6 +7,7 @@ using Hassa_Backend.Models.DTOs;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Entities.Store;
+using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,13 +42,13 @@ public sealed class PlatformService(
 
     public override async Task<PlatformDTO> Create(PlatformCreateDTO dto)
     {
-        await ValidateRelationshipsAsync(dto.PlatformParantId, dto.PlatformTypeId);
+        await ValidateRelationshipsAsync(dto.PlatformParantId, dto.PlatformTypeId, dto.PlatformCategory);
         return await base.Create(dto);
     }
 
     public override async Task<PlatformDTO?> Update(Guid id, PlatformUpdateDTO dto)
     {
-        await ValidateRelationshipsAsync(dto.PlatformParantId, dto.PlatformTypeId, id);
+        await ValidateRelationshipsAsync(dto.PlatformParantId, dto.PlatformTypeId, dto.PlatformCategory, id);
         return await base.Update(id, dto);
     }
 
@@ -120,9 +121,15 @@ public sealed class PlatformService(
     private async Task ValidateRelationshipsAsync(
         Guid? parentId,
         Guid? platformTypeId,
+        PlatformCategory? platformCategory,
         Guid? platformId = null)
     {
         var failures = new List<ValidationFailure>();
+
+        if (!parentId.HasValue && platformCategory.HasValue)
+            failures.Add(new ValidationFailure(
+                nameof(PlatformCreateDTO.PlatformCategory),
+                "Root platforms cannot have a platform category; it only applies to child platforms."));
 
         if (parentId.HasValue)
         {
