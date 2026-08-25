@@ -19,6 +19,7 @@ builder.Services.AddAuthConfig();
 builder.Services.CentralizeAPiRespose();
 builder.Services.AddServices(builder.Environment);
 // 1. Configure Forwarded Headers
+/*
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -26,7 +27,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     // Clear default loopback network restrictions so it trusts your tunnel proxy
     options.KnownProxies.Clear();
     options.KnownNetworks.Clear();
-});
+});*/
 
 builder.Services.AddScalarOpenApiConfig();
 builder.Services.AddHsts(options =>
@@ -49,7 +50,7 @@ app.UseRouting();
 app.UseCors("AllowAll");
 
 
-await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User, Roles.Customer);
+//await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User, Roles.Customer);
 app.UseAuth();
 //await app.UseSeeder();
 //await app.UseDomainSeeder();
