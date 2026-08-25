@@ -79,7 +79,7 @@ Before accepting the item, the backend verifies:
 Reservation behavior differs by type:
 
 - Nojoom `Card`, `CardPremium`, and `Subscription`: the backend calls Nojoom's hold endpoint once per unit and stores the opaque hold IDs on the order item.
-- Nojoom devices and all LikeCard items: the backend performs a live availability check but has no provider reservation to persist.
+- Nojoom devices and all LikeCard items: the backend performs a live availability check but has no provider reservation to persist. If either provider reports that a product is unavailable, the backend marks the local product out of stock and unpublished before returning HTTP `410 Gone`.
 
 Updating a quantity uses `PUT /api/Cart/items/{itemId}`. A quantity of `0` removes the item. Removing or changing cart items clears any previously applied promotion. When the last item is removed, saved delivery information is also cleared.
 
@@ -105,7 +105,7 @@ Offer availability is all-or-nothing. An offer is effectively active only when e
 
 Adding or checking out an unavailable offer returns HTTP `409` and identifies the affected product. Checkout revalidates both the offer and every cart product before initiating payment, including soft-deleted products that normal catalog queries hide. Deleting a product automatically disables all offers containing it in the same transaction. Product deletion is rejected while the product belongs to a pending, confirmed, processing, or sent order, so an in-flight paid purchase cannot lose the product required for fulfillment.
 
-An inactive offer may be prepared with an unpublished or out-of-stock product, but it cannot be activated until every product is available. Deleted products cannot be added to either active or inactive offers. A temporarily out-of-stock offer becomes available again automatically when provider synchronization marks all its products in stock, provided the offer itself remains enabled and inside its date window.
+An inactive offer may be prepared with an unpublished or out-of-stock product, but it cannot be activated until every product is available. Deleted products cannot be added to either active or inactive offers. Discovering an unavailable Nojoom or LikeCard product also unpublishes it, so even if provider synchronization later marks it in stock, an administrator must review and republish it before it can make an offer available again.
 
 Offer-aware totals are calculated as:
 

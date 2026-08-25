@@ -54,12 +54,16 @@ public sealed class ProductStatusSyncService(
                 var provider = catalogProviderFactory.Resolve(product.Source);
                 var snapshot = await provider.GetProductAsync(product.ApiProductId, cancellationToken);
 
-                // A product that disappeared from the provider catalog must not remain
-                // purchasable. NotFound snapshots deliberately report OutOfStock=true.
-                if (snapshot.OutOfStock == product.OutOfStock)
+                // An unavailable provider product is unpublished for administrator review;
+                // returning to stock later must not silently publish it again.
+                var shouldUnpublish = snapshot.OutOfStock;
+                if (snapshot.OutOfStock == product.OutOfStock
+                    && (!shouldUnpublish || !product.IsPublished))
                     continue;
 
                 product.OutOfStock = snapshot.OutOfStock;
+                if (shouldUnpublish)
+                    product.IsPublished = false;
                 product.UpdatedAt = DateTime.UtcNow;
                 updated++;
             }

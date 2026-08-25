@@ -126,6 +126,38 @@ public sealed class LikeCardServiceTests
         Assert.Equal(1, handler.Attempts);
     }
 
+    [Theory]
+    [InlineData("No available products")]
+    [InlineData("no AVAILABLE products.")]
+    public async Task Unavailable_requested_product_returns_an_empty_lookup_instead_of_provider_error(string message)
+    {
+        var handler = new SequencedHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent($$"""{"response":0,"message":"{{message}}"}""")
+        });
+        var service = CreateService(handler);
+
+        var products = await service.GetProductsAsync([508]);
+
+        Assert.Empty(products);
+        Assert.Equal(1, handler.Attempts);
+    }
+
+    [Fact]
+    public async Task Requested_product_preserves_unrelated_provider_errors()
+    {
+        var handler = new SequencedHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"response":0,"message":"Invalid credentials"}""")
+        });
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<LikeCardApiException>(() =>
+            service.GetProductsAsync([508]));
+
+        Assert.Equal("Invalid credentials", exception.Message);
+    }
+
     private static LikeCardService CreateService(
         HttpMessageHandler? handler = null,
         Action<LikeCardOptions>? configure = null)

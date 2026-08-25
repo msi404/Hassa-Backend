@@ -125,7 +125,21 @@ public sealed class LikeCardService : ILikeCardService
         // returns an unfiltered product list, which makes a valid product appear not found.
         var parameters = ids.Select(id =>
             new KeyValuePair<string, string>("ids[]", id.ToString()));
-        var root = await PostAsync("products", parameters, cancellationToken);
+        JsonElement root;
+        try
+        {
+            root = await PostAsync("products", parameters, cancellationToken);
+        }
+        catch (LikeCardApiException ex) when (IsNoAvailableProductsError(ex))
+        {
+            // LikeCard reports a requested product that is no longer sellable as an API-level
+            // error instead of returning an unavailable product row. Treat that response as an
+            // empty lookup so callers can update the local catalog state rather than emit a 502.
+            _logger.LogInformation(
+                "LikeCard reported no available products for requested product ids {ProductIds}.",
+                string.Join(",", ids));
+            return [];
+        }
 
         return ReadProductList(root);
     }
@@ -144,8 +158,7 @@ public sealed class LikeCardService : ILikeCardService
                 ["categoryId"] = categoryId.ToString()
             }, cancellationToken);
         }
-        catch (LikeCardApiException ex) when (
-            string.Equals(ex.Message, "No available products", StringComparison.OrdinalIgnoreCase))
+        catch (LikeCardApiException ex) when (IsNoAvailableProductsError(ex))
         {
             _logger.LogDebug("LikeCard leaf category {CategoryId} contains no products.", categoryId);
             var empty = new List<LikeCardProduct>();
@@ -157,6 +170,12 @@ public sealed class LikeCardService : ILikeCardService
         _cache.Set(cacheKey, products, TimeSpan.FromMinutes(15));
         return products;
     }
+
+    private static bool IsNoAvailableProductsError(LikeCardApiException exception)
+        => string.Equals(
+            exception.Message.Trim().TrimEnd('.'),
+            "No available products",
+            StringComparison.OrdinalIgnoreCase);
 
     public async Task<LikeCardBulkOrderResult> CreateBulkOrderAsync(
         string referenceId,

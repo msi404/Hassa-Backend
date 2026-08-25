@@ -62,7 +62,7 @@ public sealed class CartReservationService(
         if (!snapshot.Found || snapshot.OutOfStock)
             throw new CartException(
                 $"Product '{product.Id}' is currently unavailable from its provider.",
-                StatusCodes.Status409Conflict);
+                StatusCodes.Status410Gone);
 
         if (!RequiresProviderReservation(product))
             return [];
@@ -84,9 +84,11 @@ public sealed class CartReservationService(
                     product.Id,
                     product.ApiProductId);
 
+                await PersistProviderStatusAsync(product, outOfStock: true, cancellationToken);
+
                 throw new CartException(
                     $"Product '{product.Id}' could not be reserved by its provider.",
-                    StatusCodes.Status409Conflict);
+                    StatusCodes.Status410Gone);
             }
 
             if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.HoldId))
@@ -98,9 +100,11 @@ public sealed class CartReservationService(
                     quantity,
                     product.Id);
 
+                await PersistProviderStatusAsync(product, outOfStock: true, cancellationToken);
+
                 throw new CartException(
                     $"Product '{product.Id}' could not be reserved in the requested quantity.",
-                    StatusCodes.Status409Conflict);
+                    StatusCodes.Status410Gone);
             }
 
             reservationIds.Add(result.HoldId);
@@ -114,27 +118,44 @@ public sealed class CartReservationService(
         bool outOfStock,
         CancellationToken cancellationToken)
     {
-        if (product.OutOfStock == outOfStock)
+        var shouldUnpublish = outOfStock;
+        if (product.OutOfStock == outOfStock && (!shouldUnpublish || !product.IsPublished))
             return;
 
         var updatedAt = DateTime.UtcNow;
-        await unitOfWork.Product
-            .FindByCondition(candidate => candidate.Id == product.Id, trackChanges: false)
-            .ExecuteUpdateAsync(
+        var query = unitOfWork.Product
+            .FindByCondition(candidate => candidate.Id == product.Id, trackChanges: false);
+
+        if (shouldUnpublish)
+        {
+            await query.ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(candidate => candidate.OutOfStock, true)
+                    .SetProperty(candidate => candidate.IsPublished, false)
+                    .SetProperty(candidate => candidate.UpdatedAt, updatedAt),
+                cancellationToken);
+        }
+        else
+        {
+            await query.ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(candidate => candidate.OutOfStock, outOfStock)
                     .SetProperty(candidate => candidate.UpdatedAt, updatedAt),
                 cancellationToken);
+        }
 
         // Keep the instance used by the current request consistent as well. It may be tracked
         // (checkout/update cart) or detached (add cart), depending on the calling flow.
         product.OutOfStock = outOfStock;
+        if (shouldUnpublish)
+            product.IsPublished = false;
         product.UpdatedAt = updatedAt;
 
         logger.LogInformation(
-            "Updated product {ProductId} stock status to {OutOfStock} from provider {Source}.",
+            "Updated product {ProductId} provider status to OutOfStock={OutOfStock}, IsPublished={IsPublished} from {Source}.",
             product.Id,
             outOfStock,
+            product.IsPublished,
             product.Source);
     }
 }
