@@ -326,6 +326,14 @@ test.describe('Hassa customer API smoke tests', () => {
 
     const cleared = await api.delete('/api/Cart');
     expect(cleared.status()).toBe(200);
+
+    const staleUpdate = await api.put(`/api/Cart/items/${itemId}`, { data: { quantity: 1 } });
+    expect(staleUpdate.status()).toBe(404);
+    expect(await body<unknown>(staleUpdate)).toMatchObject({
+      isSuccess: false,
+      stateCode: 404,
+      message: 'The cart is empty.'
+    });
     await api.dispose();
   });
 

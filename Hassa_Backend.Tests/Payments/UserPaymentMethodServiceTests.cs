@@ -1,4 +1,5 @@
 using Hassa_Backend.Data;
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.Entities.Core;
@@ -190,6 +191,20 @@ public sealed class UserPaymentMethodServiceTests
         Assert.Empty(fixture.Context.OrderItems);
         Assert.True((await fixture.Context.Orders.IgnoreQueryFilters().SingleAsync(o => o.Id == orderId)).IsDeleted);
         Assert.True((await fixture.Context.OrderItems.IgnoreQueryFilters().SingleAsync(i => i.Id == itemId)).IsDeleted);
+    }
+
+    [Fact]
+    public async Task Updating_an_item_in_an_empty_cart_returns_a_controlled_not_found_error()
+    {
+        await using var fixture = CreateFixture();
+        ConfigureCurrentUser(Guid.NewGuid());
+        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+
+        var exception = await Assert.ThrowsAsync<CartException>(
+            () => service.UpdateItemAsync(Guid.NewGuid(), 1));
+
+        Assert.Equal(StatusCodes.Status404NotFound, exception.StatusCode);
+        Assert.Equal("The cart is empty.", exception.Message);
     }
 
     [Fact]

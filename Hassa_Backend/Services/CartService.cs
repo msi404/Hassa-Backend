@@ -248,7 +248,7 @@ public sealed class CartService(
 
     private async Task<Order> RequireCartAsync(CancellationToken cancellationToken)
         => await LoadCartAsync(RequireUserId(), trackChanges: true, cancellationToken)
-            ?? throw new InvalidOperationException("The cart is empty.");
+            ?? throw new CartException("The cart is empty.", StatusCodes.Status404NotFound);
 
     private static void EnsureProductCanBeReserved(Product product, int quantity, Order? cart)
     {
