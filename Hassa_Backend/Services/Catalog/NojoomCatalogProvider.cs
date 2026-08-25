@@ -12,6 +12,7 @@ public sealed class NojoomCatalogProvider(ICardsService cardsService) : ICatalog
     private static readonly string[] AvailableKeys = ["available", "inStock", "isActive", "in_stock"];
     private static readonly string[] PriceKeys = ["price", "salePrice"];
     private static readonly string[] DescriptionKeys = ["description"];
+    private static readonly string[] TypeKeys = ["type"];
 
     public ProductSource Source => ProductSource.Nojoom;
 
@@ -34,7 +35,8 @@ public sealed class NojoomCatalogProvider(ICardsService cardsService) : ICatalog
             Name = GetString(e, NameKeys) ?? string.Empty,
             Available = GetBool(e, AvailableKeys) ?? true,
             Price = GetDecimal(e, PriceKeys),
-            ImageUrl = GetString(e, ImageKeys)
+            ImageUrl = GetString(e, ImageKeys),
+            ProductType = GetString(e, TypeKeys)
         }).ToList();
     }
 
