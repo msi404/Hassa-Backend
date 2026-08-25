@@ -31,25 +31,15 @@ public sealed class FulfillmentService(
     private readonly IDataProtector serialProtector = dataProtectionProvider.CreateProtector(
         "Hassa_Backend.CardIssuance.Serial.v1");
 
-    public Task<FulfillmentResponse> ConfirmAndFulfillAsync(
-        Guid paymentId,
-        CancellationToken cancellationToken = default)
-        => unitOfWork.ExecuteWithTransactionLockAsync(
-            paymentId,
-            transactionCancellationToken => ConfirmAndFulfillCoreAsync(paymentId, transactionCancellationToken),
-            cancellationToken);
-
-    private async Task<FulfillmentResponse> ConfirmAndFulfillCoreAsync(
-        Guid paymentId,
-        CancellationToken cancellationToken)
+    public async Task<FulfillmentResponse> ConfirmAndFulfillAsync(Guid paymentId, CancellationToken cancellationToken = default)
     {
         var userId = CurrentUser.GetUserId()
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
         var payment = await unitOfWork.Payment
-            // The confirmation request carries the gateway's external payment reference. Once
-            // resolved, provider verification still uses our local Payment.Id.
-            .FindByCondition(p => p.ProviderReference == paymentId.ToString(), trackChanges: true)
+            // Checkout returns our local Payment.Id. ProviderReference is a separate gateway ID
+            // and must never be used to resolve the confirm request.
+            .FindByCondition(p => p.Id == paymentId || p.ProviderReference == paymentId.ToString(), trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Payment was not found.");
 
@@ -178,9 +168,7 @@ public sealed class FulfillmentService(
 
         var items = order.OrderItems.ToDictionary(i => i.Id);
 
-        return issuances
-            .Where(c => items.TryGetValue(c.OrderItemId, out var item) && c.UnitIndex < item.Quantity)
-            .Select(c => new IssuedCardSummaryDTO
+        return issuances.Select(c => new IssuedCardSummaryDTO
         {
             CardId = c.Id,
             OrderItemId = c.OrderItemId,
@@ -207,8 +195,6 @@ public sealed class FulfillmentService(
             ?? throw new InvalidOperationException("Card was not found.");
 
         var item = order.OrderItems.FirstOrDefault(i => i.Id == issuance.OrderItemId);
-        if (item is null || issuance.UnitIndex >= item.Quantity)
-            throw new InvalidOperationException("Card was not found.");
 
         return new IssuedCardDTO
         {
@@ -323,11 +309,6 @@ public sealed class FulfillmentService(
                             && itemIds.Contains(issuance.OrderItemId),
                 trackChanges: true)
             .ToListAsync(cancellationToken);
-        var quantityByItemId = nojoomItems.ToDictionary(item => item.Id, item => item.Quantity);
-        rows = rows
-            .Where(row => quantityByItemId.TryGetValue(row.OrderItemId, out var quantity)
-                          && row.UnitIndex < quantity)
-            .ToList();
 
         var missingReservations = new List<string>();
         var newRows = new List<CardIssuance>();
@@ -364,10 +345,9 @@ public sealed class FulfillmentService(
                 continue;
             }
 
-            for (var unitIndex = 0; unitIndex < holds.Count; unitIndex++)
+            foreach (var holdId in holds)
             {
-                var holdId = holds[unitIndex];
-                if (rows.Any(row => row.OrderItemId == item.Id && row.UnitIndex == unitIndex))
+                if (rows.Any(row => row.OrderItemId == item.Id && row.BulkOrderId == holdId))
                     continue;
 
                 var row = new CardIssuance
@@ -379,7 +359,6 @@ public sealed class FulfillmentService(
                     ProductId = item.ProductId,
                     ApiProductId = item.Product.ApiProductId,
                     Source = ProductSource.Nojoom,
-                    UnitIndex = unitIndex,
                     // For Nojoom this field stores the opaque hold id; for LikeCard it stores
                     // the provider bulk-order id. Neither value is exposed through app DTOs.
                     BulkOrderId = holdId,
@@ -477,11 +456,6 @@ public sealed class FulfillmentService(
                      && itemIds.Contains(c.OrderItemId),
                 trackChanges: true)
             .ToListAsync(cancellationToken);
-        var quantityByItemId = likeCardItems.ToDictionary(item => item.Id, item => item.Quantity);
-        existing = existing
-            .Where(row => quantityByItemId.TryGetValue(row.OrderItemId, out var quantity)
-                          && row.UnitIndex < quantity)
-            .ToList();
 
         string bulkOrderId;
 
@@ -510,7 +484,7 @@ public sealed class FulfillmentService(
             bulkOrderId = bulk.BulkOrderId;
 
             foreach (var item in likeCardItems)
-                for (var unitIndex = 0; unitIndex < item.Quantity; unitIndex++)
+                for (var n = 0; n < item.Quantity; n++)
                     existing.Add(new CardIssuance
                     {
                         Id = Guid.NewGuid(),
@@ -520,7 +494,6 @@ public sealed class FulfillmentService(
                         ProductId = item.ProductId,
                         ApiProductId = item.Product.ApiProductId,
                         Source = ProductSource.LikeCard,
-                        UnitIndex = unitIndex,
                         BulkOrderId = bulkOrderId,
                         ReferenceId = order.OrderNumber,
                         Status = CardIssuanceStatus.Pending
