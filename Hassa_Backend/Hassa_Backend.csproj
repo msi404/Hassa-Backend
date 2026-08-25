@@ -35,16 +35,134 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="wwwroot\" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Content Include="..\.dockerignore">
       <Link>.dockerignore</Link>
     </Content>
     <Content Include=".dev\Boxy.txt" />
     <Content Include=".dev\Boxy.openapi.json" />
     <Content Include=".dev\Payment-Tokenization.pdf" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <_ContentIncludedByDefault Remove="wwwroot\assets\AddPlatformModal-eluuRQWe.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\align-right-7kVaTu95.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\arrow-right-DWm3aRzc.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\AuthPage-BJsG45rW.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\axios-DrUnQCCV.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\Badge-CTWS2XuY.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\banknote-Cmc3xLry.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\BannerDetailsPage-XOHXu5E4.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\BannerImage-BV5IpaK4.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\BannersPage-BrOCb5Jp.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\BrandDetailsPage-BQwmflVf.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\BrandLogo-0QRKv7ZW.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\brands.constants-Bzd3u6Oa.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\BrandsPage-DzR927Qy.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\building-2-VLzzjWg3.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\Button-Dsg9GQ3v.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\calendar-f5zcMpeB.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\catalogParams-uGVzjDNO.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\circle-alert-CDWHfWcf.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\circle-check-iKzSu9fK.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\circle-x-ZfHudCrC.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ClientAddressDetailsPage-CVfm6S38.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\clientAddresses.constants-Bm4DOA8_.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ClientAddressesPage-Dqr85kgJ.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\clock-a7L9R4Gl.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\coins-aHbWVNAI.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ConfirmDialog-DsgICFi1.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeleteClientAddressModal-BKexFucT.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeleteDeliveryModal-WXqXLeso.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeletePaymentModal-B7slp3KP.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeletePlatformTypeModal-DB4F1JZd.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeletePricingModal-R7aIn2UO.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeletePromotionModal-D68km8vB.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeleteProvinceModal-BcQZQrP7.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeleteRegionModal-DULGLLEA.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeliveriesPage-CucqK--2.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\DeliveryDetailsPage-BFKI-hD3.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\EntitySelect-DZSRLbaR.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\enumLabels-0q7819oH.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\enums-DpM8euFG.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\file-text-BblSS6BB.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\filter-Cq0Vj7bm.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\FormField-DF31yEdb.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\hash-Cl_Jypxh.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\Home-B5ztphT5.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ImageUploadField-C53GBxtH.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\index-C1RWxHPt.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\index-CkEPpOqi.css" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\InfoTile-BS4kscpG.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\Input-x-Uh8Vr3.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\key-round-Ca1ler8V.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\list-ordered-ChTAbt1x.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\LoginPage-DHSONrSU.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\media-B0swwX9o.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\Modal-Bd1v3lyl.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OfferDetailsPage-Bxk5y2EH.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OfferImage-DPk_YHc-.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\offers.constants-BSY2xFYr.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OffersPage-HwwCWqPr.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OrderCard-DgrSdedd.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OrderDetailsPage-1SxUn506.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OrderItemDetailsPage-hSIgaw4_.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OrderItemForm-BCEtgOXD.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OrderItemsPage-Ckaguu4s.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\orders.constants-DD_BEu8n.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\OrdersPage-Pu89V6y4.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\package-0_hz-nqB.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PageHero-weccL9iU.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\Pagination-SCCTRq-B.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PaymentDetailsPage-CR_HRhzm.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PaymentsPage-BbAjICOI.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PaymentTransactionDetailsPage-BxyMt092.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\paymentTransactions.constants-f-MBftce.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PaymentTransactionsPage-D0o8wcuI.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\pencil-BTF5bNZd.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\phone-BaJcGD2D.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PlatformDetailsPage-D49jZhxt.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PlatformsPage-BoLN4I_F.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PlatformTypeDetailsPage-D3Rozlg8.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PlatformTypeImage-GCnr2fr2.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PlatformTypesPage-BOlPFEza.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\plus-DHu1Uycq.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PricingDetailsPage-BumE5_dC.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PricingsPage-QSpeZcBH.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ProductDetailsPage-BHiR2ETK.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ProductForm-B3kHTexD.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\products.constants-DN_EB6Hz.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ProductsPage-DBykGwAj.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PromotionDetailsPage-BR0YIq5E.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\PromotionsPage-BtL-xqP2.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ProvinceDetailsPage-Rv678Am5.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\ProvincesPage-D6YfK2UK.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\queryKeys-CFiKFwDf.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\RegionDetailsPage-B5Z4leqx.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\RegionsPage-COUaULre.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\rotate-ccw-DZ1phD_W.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\Select-DZGILadh.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\shield-CfHwp55_.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\StatsRow-B0AaflhT.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\tag-T3IipLQS.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\types-Co-tdds9.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\uploadImage-0JO_r7ug.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\useAuthLogin-q2N7R6LS.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\useBrandsList-jN7QtSB5.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\useClientAddressesList-CqXo4hWK.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\useDeliveriesList-CaEphTzE.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\useOffersList-c8Vs_ndF.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\useOrdersList-BzPtyF0v.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\usePaymentsList-t-DyJw8r.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\usePaymentTransactionsList-DtRGuX9j.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\usePlatformsList-BnjWOj4Y.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\usePlatformTypesList-BP9f1f5V.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\useProductsList-hHpO3DK8.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\usePromotionsList-CTeQ2yj0.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\user-BnfWSQf7.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\useRegionsList-5DubFGjS.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\users-BZlwN9Hc.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\UsersPage-Dlg4JB3G.js" />
+    <_ContentIncludedByDefault Remove="wwwroot\assets\wallet-BLRKqZl6.js" />
   </ItemGroup>
 
 </Project>

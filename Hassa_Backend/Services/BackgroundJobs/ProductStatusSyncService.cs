@@ -8,7 +8,10 @@ namespace Hassa_Backend.Services.BackgroundJobs;
 
 /// <summary>
 /// Periodically refreshes Product.OutOfStock from each product's upstream provider (Nojoom/LikeCard)
-/// so the catalog stops advertising items the provider can no longer fulfill.
+/// so the catalog stops advertising items the provider can no longer fulfill. A product the provider
+/// reports unavailable is also unpublished (Product.IsPublished = false), since some listing/search
+/// paths only check IsPublished rather than OutOfStock. Re-publishing a product that comes back in
+/// stock is left to an admin, not done automatically here.
 /// </summary>
 public sealed class ProductStatusSyncService(
     IServiceScopeFactory scopeFactory,
@@ -56,10 +59,13 @@ public sealed class ProductStatusSyncService(
 
                 // A product that disappeared from the provider catalog must not remain
                 // purchasable. NotFound snapshots deliberately report OutOfStock=true.
-                if (snapshot.OutOfStock == product.OutOfStock)
+                var needsUnpublish = snapshot.OutOfStock && product.IsPublished;
+                if (snapshot.OutOfStock == product.OutOfStock && !needsUnpublish)
                     continue;
 
                 product.OutOfStock = snapshot.OutOfStock;
+                if (snapshot.OutOfStock)
+                    product.IsPublished = false;
                 product.UpdatedAt = DateTime.UtcNow;
                 updated++;
             }
