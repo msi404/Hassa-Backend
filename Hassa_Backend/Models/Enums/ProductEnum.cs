@@ -38,4 +38,9 @@
         Cancelled = 3
     }
 
+    public enum PlatformCategory
+    {
+        Device, 
+        Card
+    }
 }

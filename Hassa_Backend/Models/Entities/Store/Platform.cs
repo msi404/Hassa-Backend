@@ -1,4 +1,6 @@
-﻿namespace Hassa_Backend.Models.Entities.Store;
+﻿using Hassa_Backend.Models.Enums;
+
+namespace Hassa_Backend.Models.Entities.Store;
 
 public class Platform : BaseEntity
 {
@@ -13,4 +15,7 @@ public class Platform : BaseEntity
     public string? PlatformApiId { get; set; }  
     public Guid? PlatformTypeId { get; set; }
     public PlatformType? PlatformType { get; set; }
+    public PlatformCategory ? PlatformCategory { get; set; } 
 }
+
+

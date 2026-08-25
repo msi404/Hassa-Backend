@@ -33,6 +33,8 @@ public sealed class PlatformService(
             query = query.Where(x => x.PlatformParantId == filter.PlatformParantId.Value);
         if (filter.PlatformTypeId.HasValue)
             query = query.Where(x => x.PlatformTypeId == filter.PlatformTypeId.Value);
+        if (filter.PlatformCategory.HasValue)
+            query = query.Where(x => x.PlatformCategory == filter.PlatformCategory.Value);
 
         return query;
     }
@@ -50,9 +52,12 @@ public sealed class PlatformService(
     }
 
 
-    public async Task<BaseResponse<PagedList<PlatformDTO>>> GetParantPlatform(BaseFilter filter)
+    public async Task<BaseResponse<PagedList<PlatformDTO>>> GetParantPlatform(PlatformFilterDTO filter)
     {
-        var platforms = await Repository.FindByCondition(p => p.PlatformParantId == null, false).Select(p => new PlatformDTO
+        var query = ApplyFilter(Repository.FindByCondition(p => p.PlatformParantId == null, false), filter);
+        query = ApplySearch(query, filter.Search);
+
+        var platforms = await query.Select(p => new PlatformDTO
         {
             Id = p.Id,
             Name = p.Name,
@@ -64,6 +69,7 @@ public sealed class PlatformService(
             UpdatedAt = p.UpdatedAt,
             ImagePath = p.ImagePath,
             PlatformTypeId = p.PlatformTypeId,
+            PlatformCategory = p.PlatformCategory,
             PlatformType = p.PlatformType == null ? null : new PlatformTypeSimplifiedDTO
             {
                 Id = p.PlatformType.Id,
@@ -78,9 +84,12 @@ public sealed class PlatformService(
         return BaseResponse<PagedList<PlatformDTO>>.Success(platforms);
     }
 
-    public async Task<BaseResponse<PagedList<PlatformDTO>>> GetLeafPlatform(BaseFilter filter)
+    public async Task<BaseResponse<PagedList<PlatformDTO>>> GetLeafPlatform(PlatformFilterDTO filter)
     {
-        var platforms = await Repository.FindByCondition(p => p.PlatformParantId != null, false).Select(p => new PlatformDTO
+        var query = ApplyFilter(Repository.FindByCondition(p => p.PlatformParantId != null, false), filter);
+        query = ApplySearch(query, filter.Search);
+
+        var platforms = await query.Select(p => new PlatformDTO
             {
                 Id = p.Id,
                 Name = p.Name,
@@ -92,6 +101,7 @@ public sealed class PlatformService(
                 UpdatedAt = p.UpdatedAt,
                 ImagePath = p.ImagePath,
                 PlatformTypeId = p.PlatformTypeId,
+                PlatformCategory = p.PlatformCategory,
                 PlatformType = p.PlatformType == null ? null : new PlatformTypeSimplifiedDTO
                 {
                     Id = p.PlatformType.Id,

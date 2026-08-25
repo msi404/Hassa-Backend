@@ -761,6 +761,9 @@ namespace Hassa_Backend.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("PlatformCategory")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("PlatformParantId")
                         .HasColumnType("uuid");
 

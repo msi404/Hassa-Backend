@@ -1,3 +1,5 @@
+using Hassa_Backend.Models.Enums;
+
 namespace Hassa_Backend.Models.DTOs.Store
 {
     public class PlatformDTO : BaseDTO
@@ -14,6 +16,7 @@ namespace Hassa_Backend.Models.DTOs.Store
 
         public Guid? PlatformTypeId { get; set; }
         public PlatformTypeSimplifiedDTO? PlatformType { get; set; }
+        public PlatformCategory ? PlatformCategory { get; set; } 
 
         public ICollection<ProductDTO> Products { get; set; } = new List<ProductDTO>();
     }
@@ -38,6 +41,8 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? PlatformApiId { get; set; }
         public Guid? PlatformParantId { get; set; }
         public Guid? PlatformTypeId { get; set; }
+        public PlatformCategory ? PlatformCategory { get; set; } 
+
     }
 
     public class PlatformUpdateDTO
@@ -50,15 +55,18 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? PlatformApiId { get; set; }
         public Guid? PlatformParantId { get; set; }
         public Guid? PlatformTypeId { get; set; }
+        public PlatformCategory ? PlatformCategory { get; set; } 
+
     }
 
     public class PlatformFilterDTO : BaseFilter
     {
         public string? Name { get; set; }
         public string? NameEn { get; set; }
-        public string? ImagePath { get; set; }
         public string? PlatformApiId { get; set; }
         public Guid? PlatformParantId { get; set; }
         public Guid? PlatformTypeId { get; set; }
+        public PlatformCategory ? PlatformCategory { get; set; } 
+
     }
 }

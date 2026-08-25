@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-ASP.NET Core 10 (net10.0) Web API backend for "Hassa" — an e-commerce/top-up style app (orders, payments, cards/products, client addresses) with a separate admin dashboard surface. Single ASP.NET project (`Hassa_Backend/Hassa_Backend.csproj`); a Playwright E2E suite lives at the repo root (see below) but there are no .NET unit/integration tests.
+ASP.NET Core 10 (net10.0) Web API backend for "Hassa" — an e-commerce/top-up style app (orders, payments, cards/products, client addresses) with a separate admin dashboard surface. Solution (`Hassa_Backend.slnx`) has two projects: `Hassa_Backend/Hassa_Backend.csproj` (the API) and `Hassa_Backend.Tests/Hassa_Backend.Tests.csproj` (xUnit unit tests). A Playwright E2E suite also lives at the repo root (see below).
 
 ## Common commands
 
@@ -20,13 +20,17 @@ dotnet run --project Hassa_Backend/Hassa_Backend.csproj
 dotnet ef migrations add <Name>
 dotnet ef database update
 
+# Unit tests (xUnit, Hassa_Backend.Tests)
+dotnet test Hassa_Backend.Tests/Hassa_Backend.Tests.csproj
+dotnet test Hassa_Backend.Tests/Hassa_Backend.Tests.csproj --filter "FullyQualifiedName~UserPaymentMethodServiceTests"
+
 # E2E tests (Playwright, from repo root — see "End-to-end tests" below)
 npm run test:e2e
 ```
 
-Most identity/role/permission/domain seeding calls in `Program.cs` (`UseIdentitySeedRoles`, `UseSeeder`, `UseDomainSeeder`, `UseSeedRolePermissions`) are currently commented out and not run on startup — re-enable them manually if you need that bootstrap data locally. What *does* run automatically: `UseDemoDataSeeder` in the `Development` environment (fake catalog/customers/orders/payments, see `Helpers/DemoDataSeeder.cs`) and `UseE2eDataSeeder` in the `Testing` environment (minimal fixtures for the Playwright suite, see `Helpers/E2eDataSeeder.cs`).
+In `Program.cs`, `UseIdentitySeedRoles` runs unconditionally on startup (seeds `SuperAdmin`/`Admin`/`User`/`Customer` roles). `UseSeeder`, `UseDomainSeeder`, and `UseSeedRolePermissions` are commented out — re-enable manually if you need that bootstrap data locally. The auto-migration/demo/E2E-seeding block (`UseDatabaseMigrations`, `UseDemoDataSeeder` for `Development`, `UseE2eDataSeeder` for `Testing`) is currently wrapped in a block comment and does not run at all — `Helpers/DemoDataSeeder.cs` and `Helpers/E2eDataSeeder.cs` still exist but must be invoked manually (or the block uncommented) if you need that data; the E2E suite's own migration step (`e2e/scripts/run-e2e.mjs`, see below) is unaffected since it runs `dotnet ef database update` itself rather than relying on this block.
 
-There are no .NET unit/integration tests in this repo — verify backend changes by building and, where relevant, running the API and exercising endpoints through Scalar (`/scalar` UI, mapped via `UseCustomScalar`) or the Playwright E2E suite below.
+`Hassa_Backend.Tests` covers targeted units (e.g. `Payments/UserPaymentMethodServiceTests.cs`, `LikeCard/LikeCardServiceTests.cs`, `Extensions/SortingTests.cs`, `Controllers/CheckoutControllerTests.cs`) using xUnit, hand-written stubs/fakes for services, and EF Core's `Microsoft.EntityFrameworkCore.InMemory` provider (`new AppData(options)` with `UseInMemoryDatabase(...)`) where a real `DbContext` is needed — it is not a comprehensive suite, so don't assume coverage exists for an area just because the project does. For anything not covered, verify backend changes by building and, where relevant, running the API and exercising endpoints through Scalar (`/scalar` UI, mapped via `UseCustomScalar`) or the Playwright E2E suite below.
 
 ### End-to-end tests
 
@@ -69,7 +73,7 @@ Two separate OpenAPI documents are generated (`AddScalarOpenApiConfig` in `Exten
 ### Payments & card fulfillment
 
 Two distinct provider-abstraction layers exist — don't conflate them:
-- **`Services/Payments/`**: `IPaymentGateway` implementations (`ZainCashGateway`, `QiCardGateway`, `TabadulGateway`) behind `IPaymentGatewayFactory`, resolved by the `PaymentProvider` enum. Used for order checkout payment initiation/verification/callbacks (`PaymentGatewayController`).
+- **`Services/Payments/`**: `IPaymentGateway` implementations (`ZainCashGateway`, `QiCardGateway`, `TabadulGateway`) behind `IPaymentGatewayFactory`, resolved by the `PaymentProvider` enum. Used for order checkout payment initiation/verification/callbacks (`PaymentGatewayController`). Gateways that support saving a card and charging it later (QiCard via payment tokens, Tabadul via bindings) additionally implement `ITokenizingPaymentGateway` (`InitiateTokenizationAsync`/`ChargeTokenAsync`); ZainCash doesn't implement it, so callers resolve `IPaymentGateway` as usual and probe for the tokenizing interface only when needed. `UserPaymentMethodService` sits on top of this to manage a user's saved payment methods and charge a saved method for checkout.
 - **`Services/Catalog/`**: `ICatalogProviderClient` implementations (`LikeCardCatalogProvider`, `NojoomCatalogProvider`) behind `ICatalogProviderFactory`, resolved by the `ProductSource` enum. Used to browse/import external card/top-up catalog products (dashboard picks a product from the provider to create locally).
 
 Fulfilling a paid card/top-up order is a separate concern from both of the above:

@@ -15,13 +15,13 @@ public sealed class PlatformsController(IServiceManger services)
     : CrudControllerBase<PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>(services.PlatformService)
 {
     [HttpGet("Parants")]
-    public async Task<IActionResult> GetAllParants([FromQuery] BaseFilter filter)
+    public async Task<IActionResult> GetAllParants([FromQuery] PlatformFilterDTO filter)
     {
         var platforms = await services.PlatformService.GetParantPlatform(filter);
 
         return Ok(platforms);
     }[HttpGet("leaf")]
-    public async Task<IActionResult> GetAllLeaf([FromQuery] BaseFilter filter)
+    public async Task<IActionResult> GetAllLeaf([FromQuery] PlatformFilterDTO filter)
     {
         var platforms = await services.PlatformService.GetLeafPlatform(filter);
 
