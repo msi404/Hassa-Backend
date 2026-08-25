@@ -194,6 +194,42 @@ public sealed class UserPaymentMethodServiceTests
     }
 
     [Fact]
+    public async Task Removing_the_last_item_soft_deletes_the_empty_cart_order()
+    {
+        await using var fixture = CreateFixture();
+        ConfigureCurrentUser(Guid.NewGuid());
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Last cart item",
+            Currency = "IQD",
+            Price = 1,
+            IsPublished = true,
+            Source = ProductSource.LikeCard,
+            ProductType = ProductType.Card,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        fixture.Context.Products.Add(product);
+        await fixture.Context.SaveChangesAsync();
+        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+        var cart = await service.AddItemAsync(new AddCartItemDTO
+        {
+            ProductId = product.Id,
+            Quantity = 1
+        });
+        var itemId = Assert.Single(cart.OrderItems).Id!.Value;
+
+        var result = await service.RemoveItemAsync(itemId);
+
+        Assert.Null(result);
+        Assert.Empty(fixture.Context.Orders);
+        Assert.Empty(fixture.Context.OrderItems);
+        Assert.True((await fixture.Context.Orders.IgnoreQueryFilters().SingleAsync()).IsDeleted);
+        Assert.True((await fixture.Context.OrderItems.IgnoreQueryFilters().SingleAsync()).IsDeleted);
+    }
+
+    [Fact]
     public async Task Updating_an_item_in_an_empty_cart_returns_a_controlled_not_found_error()
     {
         await using var fixture = CreateFixture();
@@ -307,6 +343,78 @@ public sealed class UserPaymentMethodServiceTests
 
         Assert.True(result.Fulfilled);
         Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
+    }
+
+    [Fact]
+    public async Task Fulfillment_confirm_issues_each_dynamic_slot_once_on_repeated_confirmation()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            ApiProductId = 376,
+            Title = "Two-unit card",
+            Currency = "IQD",
+            Price = 1,
+            Source = ProductSource.LikeCard,
+            ProductType = ProductType.Card,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Pending,
+            PaymentStatus = PaymentStatus.Pending,
+            CreatedAt = DateTime.UtcNow
+        };
+        order.AddOrIncrementItem(product, 2);
+        var providerReference = Guid.NewGuid();
+        var payment = new Payment
+        {
+            Id = Guid.NewGuid(),
+            OrderId = order.Id,
+            Provider = PaymentProvider.QiCard,
+            ProviderReference = providerReference.ToString(),
+            PaymentId = providerReference.ToString(),
+            PaymentStatus = PaymentStatus.Pending,
+            Amount = 2,
+            Currency = "IQD",
+            Gateway = "QiCard"
+        };
+        order.PaymentId = payment.Id;
+        fixture.Context.Products.Add(product);
+        fixture.Context.Orders.Add(order);
+        fixture.Context.Payments.Add(payment);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        var likeCard = new SuccessfulLikeCardService(product.ApiProductId);
+        var service = new FulfillmentService(
+            fixture.UnitOfWork,
+            new PaidPaymentGatewayService(payment.Id),
+            likeCard,
+            new UnusedCardsService(),
+            new NoCartReservationService(),
+            new NoDeliveryDispatchService(),
+            new EphemeralDataProtectionProvider(),
+            NullLogger<FulfillmentService>.Instance);
+
+        var first = await service.ConfirmAndFulfillAsync(providerReference);
+        var second = await service.ConfirmAndFulfillAsync(providerReference);
+
+        Assert.True(first.Fulfilled);
+        Assert.True(second.Fulfilled);
+        Assert.Equal(2, first.Cards.Count);
+        Assert.Equal(2, second.Cards.Count);
+        Assert.Equal(1, likeCard.CreateBulkOrderCalls);
+        var issuances = await fixture.Context.Set<CardIssuance>().OrderBy(row => row.UnitIndex).ToListAsync();
+        Assert.Equal(2, issuances.Count);
+        Assert.Equal([0, 1], issuances.Select(row => row.UnitIndex));
     }
 
     [Fact]
@@ -701,6 +809,52 @@ public sealed class UserPaymentMethodServiceTests
         public Task<LikeCardBulkOrderResult> CreateBulkOrderAsync(string referenceId, IEnumerable<LikeCardOrderItemRequest> items, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<LikeCardBulkOrderDetailsResult> GetBulkOrderAsync(string bulkOrderId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public string DecryptSerial(string encryptedSerial) => throw new NotSupportedException();
+    }
+
+    private sealed class SuccessfulLikeCardService(int apiProductId) : ILikeCardService
+    {
+        public int CreateBulkOrderCalls { get; private set; }
+
+        public Task<LikeCardBulkOrderResult> CreateBulkOrderAsync(
+            string referenceId,
+            IEnumerable<LikeCardOrderItemRequest> items,
+            CancellationToken cancellationToken = default)
+        {
+            CreateBulkOrderCalls++;
+            Assert.Equal(2, Assert.Single(items).Quantity);
+            return Task.FromResult(new LikeCardBulkOrderResult
+            {
+                IsSuccess = true,
+                BulkOrderId = "bulk-order"
+            });
+        }
+
+        public Task<LikeCardBulkOrderDetailsResult> GetBulkOrderAsync(
+            string bulkOrderId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LikeCardBulkOrderDetailsResult
+            {
+                IsSuccess = true,
+                Orders =
+                [
+                    new LikeCardOrderDetail
+                    {
+                        ProductId = apiProductId,
+                        Serials =
+                        [
+                            new LikeCardSerial { SerialCode = "encrypted-1" },
+                            new LikeCardSerial { SerialCode = "encrypted-2" }
+                        ]
+                    }
+                ]
+            });
+
+        public string DecryptSerial(string encryptedSerial) => encryptedSerial;
+        public Task<LikeCardBalanceResult> GetBalanceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardCategory>> GetCategoriesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetProductsAsync(IEnumerable<int> productIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetProductsByCategoryAsync(int categoryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<List<LikeCardProduct>> GetAllProductsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class UnusedCardsService : ICardsService

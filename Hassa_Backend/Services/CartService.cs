@@ -171,7 +171,7 @@ public sealed class CartService(
         return cart!.Adapt<OrderDTO>();
     }
 
-    public async Task<OrderDTO> UpdateItemAsync(Guid orderItemId, int quantity, CancellationToken cancellationToken = default)
+    public async Task<OrderDTO?> UpdateItemAsync(Guid orderItemId, int quantity, CancellationToken cancellationToken = default)
     {
         var cart = await RequireCartAsync(cancellationToken);
         var item = cart.OrderItems.FirstOrDefault(i => i.Id == orderItemId)
@@ -193,31 +193,45 @@ public sealed class CartService(
             item.TrimProviderReservations(quantity);
             item.AddProviderReservations(reservations);
             if (cart.OrderItems.Count == 0)
+            {
                 cart.ClearDeliveryInformation();
-            cart.UpdatedAt = DateTime.UtcNow;
+                unitOfWork.OrderItem.Delete(item);
+                unitOfWork.Order.Delete(cart);
+            }
+            else
+            {
+                cart.UpdatedAt = DateTime.UtcNow;
+            }
             return Task.CompletedTask;
         }, cancellationToken);
 
-        return cart.Adapt<OrderDTO>();
+        return cart.OrderItems.Count == 0 ? null : cart.Adapt<OrderDTO>();
     }
 
-    public async Task<OrderDTO> RemoveItemAsync(Guid orderItemId, CancellationToken cancellationToken = default)
+    public async Task<OrderDTO?> RemoveItemAsync(Guid orderItemId, CancellationToken cancellationToken = default)
     {
         var cart = await RequireCartAsync(cancellationToken);
 
-        if (cart.OrderItems.All(i => i.Id != orderItemId))
-            throw new CartException("The cart item was not found.", StatusCodes.Status404NotFound);
+        var item = cart.OrderItems.FirstOrDefault(i => i.Id == orderItemId)
+            ?? throw new CartException("The cart item was not found.", StatusCodes.Status404NotFound);
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
             cart.RemoveItem(orderItemId);
+            unitOfWork.OrderItem.Delete(item);
             if (cart.OrderItems.Count == 0)
+            {
                 cart.ClearDeliveryInformation();
-            cart.UpdatedAt = DateTime.UtcNow;
+                unitOfWork.Order.Delete(cart);
+            }
+            else
+            {
+                cart.UpdatedAt = DateTime.UtcNow;
+            }
             return Task.CompletedTask;
         }, cancellationToken);
 
-        return cart.Adapt<OrderDTO>();
+        return cart.OrderItems.Count == 0 ? null : cart.Adapt<OrderDTO>();
     }
 
     public async Task<OrderDTO?> ClearAsync(CancellationToken cancellationToken = default)

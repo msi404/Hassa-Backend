@@ -41,7 +41,7 @@ public sealed class CartController(ICartService cart) : ControllerBase
     public async Task<IActionResult> UpdateItem(Guid itemId, [FromBody] UpdateCartItemDTO dto, CancellationToken cancellationToken)
     {
         var updated = await cart.UpdateItemAsync(itemId, dto.Quantity, cancellationToken);
-        var response = BaseResponse<OrderDTO>.Success(updated, "Cart updated.");
+        var response = BaseResponse<OrderDTO?>.Success(updated, "Cart updated.");
         return StatusCode(response.StateCode, response);
     }
 
@@ -49,7 +49,7 @@ public sealed class CartController(ICartService cart) : ControllerBase
     public async Task<IActionResult> RemoveItem(Guid itemId, CancellationToken cancellationToken)
     {
         var updated = await cart.RemoveItemAsync(itemId, cancellationToken);
-        var response = BaseResponse<OrderDTO>.Success(updated, "Item removed from cart.");
+        var response = BaseResponse<OrderDTO?>.Success(updated, "Item removed from cart.");
         return StatusCode(response.StateCode, response);
     }
 

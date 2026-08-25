@@ -321,8 +321,12 @@ test.describe('Hassa customer API smoke tests', () => {
 
     const removed = await api.delete(`/api/Cart/items/${itemId}`);
     expect(removed.status()).toBe(200);
-    const removedCart = await body<Cart>(removed);
-    expect(removedCart.data.orderItems).toHaveLength(0);
+    const removedCart = await body<Cart | null>(removed);
+    expect(removedCart.data).toBeNull();
+
+    const emptyCart = await api.get('/api/Cart');
+    expect(emptyCart.status()).toBe(200);
+    expect((await body<Cart | null>(emptyCart)).data).toBeNull();
 
     const cleared = await api.delete('/api/Cart');
     expect(cleared.status()).toBe(200);
