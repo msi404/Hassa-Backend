@@ -125,6 +125,7 @@ public sealed class LikeCardService : ILikeCardService
         // returns an unfiltered product list, which makes a valid product appear not found.
         var parameters = ids.Select(id =>
             new KeyValuePair<string, string>("ids[]", id.ToString()));
+
         JsonElement root;
         try
         {

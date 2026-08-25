@@ -71,13 +71,6 @@ if (app.Environment.IsDevelopment())
 
 app.UseCustomScalar();
 
-app.Use(async (context, next) =>
-{
-    Console.WriteLine($"Request Path: {context.Request.Path}");
-    await next();
-    Console.WriteLine($"Response Content-Type: {context.Response.ContentType}");
-});
-
 app.MapControllers();
 
 app.MapFallbackToFile("index.html");
