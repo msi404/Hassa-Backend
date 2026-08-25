@@ -39,7 +39,7 @@ public sealed class FulfillmentService(
         var payment = await unitOfWork.Payment
             // Checkout returns our local Payment.Id. ProviderReference is a separate gateway ID
             // and must never be used to resolve the confirm request.
-            .FindByCondition(p => p.ProviderReference == paymentId.ToString(), trackChanges: true)
+            .FindByCondition(p => p.Id == paymentId || p.ProviderReference == paymentId.ToString(), trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Payment was not found.");
 

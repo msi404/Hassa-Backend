@@ -10,19 +10,13 @@ namespace Hassa_Backend.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<int>(
-                name: "PlatformCategory",
-                table: "Platforms",
-                type: "integer",
-                nullable: true);
+          
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "PlatformCategory",
-                table: "Platforms");
+           
         }
     }
 }
