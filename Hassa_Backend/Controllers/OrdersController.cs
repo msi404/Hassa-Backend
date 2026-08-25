@@ -61,7 +61,9 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     [HttpGet("my-orders")]
     [Authorize]
     [SwaggerGroup("app")]
-    public async Task<IActionResult> GetMyOrders([FromQuery] OrderFilterDTO filter)
+    public async Task<IActionResult> GetMyOrders(
+        [FromQuery] OrderFilterDTO filter,
+        CancellationToken cancellationToken)
     {
         var userId = CurrentUser.GetUserId();
         if (!userId.HasValue)
@@ -72,11 +74,25 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
             return StatusCode(unauthorized.StateCode, unauthorized);
         }
 
-        // Force-scope to the caller regardless of what the client passed - a customer must never
-        // be able to page through another user's order history via this filter.
-        filter.UserId = userId.Value;
+        var orders = await Orders.GetAllForUserAsync(userId.Value, filter, cancellationToken);
 
-        var result = await Orders.GetAll(filter);
+        // CardIssuance.Id is exposed as CardId by the safe summary DTO. The serial remains hidden
+        // until the owner calls the dedicated reveal endpoint for that card.
+        foreach (var order in orders.Items)
+        {
+            if (!order.Id.HasValue)
+                continue;
+
+            order.Cards = (await fulfillment.GetCardsForOrderAsync(order.Id.Value, cancellationToken))
+                .ToList();
+        }
+
+        var shapedItems = orders.Items.ShapeData(filter.Fields).ToList();
+        var result = new PagedList<object>(
+            shapedItems,
+            orders.PageNumber,
+            orders.PageSize,
+            orders.TotalCount);
         var response = BaseResponse<PagedList<object>>.Success(result);
         return StatusCode(response.StateCode, response);
     }

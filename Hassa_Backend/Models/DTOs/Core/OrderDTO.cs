@@ -1,5 +1,6 @@
 using Hassa_Backend.Models.DTOs;
 using Hassa_Backend.Models.Enums;
+using System.Text.Json.Serialization;
 
 namespace Hassa_Backend.Models.DTOs.Core
 {
@@ -30,6 +31,14 @@ namespace Hassa_Backend.Models.DTOs.Core
         public Guid? OfferId { get; set; }
         public Guid? DeliveryId { get; set; }
         public DeliveryDTO? Delivery { get; set; }
+
+        /// <summary>
+        /// Safe card summaries for the current-user order-history list. Each CardId is the
+        /// CardIssuance.Id required by the reveal endpoint; redeemable serials are excluded.
+        /// Other order endpoints leave this null so their existing response shape is unchanged.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<IssuedCardSummaryDTO>? Cards { get; set; }
     }
 
     public class OrderCreateDTO

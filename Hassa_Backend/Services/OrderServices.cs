@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Entities.Core;
@@ -23,6 +24,23 @@ public sealed class OrderService(
             .Where(o => o.Id == orderId && o.UserId == userId)
             .ProjectToType<OrderDTO>()
             .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<PagedList<OrderDTO>> GetAllForUserAsync(
+        Guid userId,
+        OrderFilterDTO filter,
+        CancellationToken cancellationToken = default)
+    {
+        // Never trust the incoming filter for ownership; the route is specifically current-user
+        // order history and must remain scoped even if a different UserId was supplied.
+        filter.UserId = userId;
+
+        var query = ApplyFilter(Query(trackChanges: false), filter);
+        query = ApplySearch(query, filter.Search);
+        query = ApplySort(query, filter.SortBy, filter.SortDir);
+
+        var projected = query.ProjectToType<OrderDTO>();
+        return await PagedList<OrderDTO>.Create(projected, filter.PageNumber, filter.PageSize);
+    }
 
     protected override IQueryable<Order> ApplyFilter(IQueryable<Order> query, OrderFilterDTO filter)
     {

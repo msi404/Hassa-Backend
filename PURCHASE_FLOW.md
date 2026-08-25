@@ -335,7 +335,9 @@ For a mixed order, the final order status is delivery-driven (`Processing` or `S
 
 The confirmation response can contain the newly issued codes. Later, use the order-history endpoints:
 
-- `GET /api/Orders/my-orders` — current user's order list.
+- `GET /api/Orders/my-orders` — current user's paged order list. Each order includes safe card
+  summaries whose `cardId` is the `CardIssuance.Id` required by the reveal endpoint; redeemable
+  codes remain omitted.
 - `GET /api/Orders/my-orders/{orderId}` — owned order plus card summaries. Summaries intentionally omit redeemable codes.
 - `POST /api/Orders/my-orders/{orderId}/cards/{cardId}/reveal` — decrypt and return one owned issued card.
 
