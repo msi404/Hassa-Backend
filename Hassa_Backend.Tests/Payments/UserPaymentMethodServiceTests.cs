@@ -249,7 +249,7 @@ public sealed class UserPaymentMethodServiceTests
     }
 
     [Fact]
-    public async Task Fulfillment_confirm_resolves_the_local_payment_id_not_the_provider_reference()
+    public async Task Fulfillment_confirm_resolves_the_external_reference_and_verifies_the_local_payment()
     {
         await using var fixture = CreateFixture();
         var userId = Guid.NewGuid();
@@ -275,13 +275,14 @@ public sealed class UserPaymentMethodServiceTests
             BrandId = Guid.NewGuid(),
             PlatformId = Guid.NewGuid()
         }, 1);
+        var providerReference = Guid.NewGuid();
         var payment = new Payment
         {
             Id = Guid.NewGuid(),
             OrderId = order.Id,
             Provider = PaymentProvider.QiCard,
-            ProviderReference = "different-provider-reference",
-            PaymentId = "different-provider-reference",
+            ProviderReference = providerReference.ToString(),
+            PaymentId = providerReference.ToString(),
             PaymentStatus = PaymentStatus.Paid,
             Amount = 1,
             Currency = "IQD",
@@ -302,11 +303,87 @@ public sealed class UserPaymentMethodServiceTests
             new EphemeralDataProtectionProvider(),
             NullLogger<FulfillmentService>.Instance);
 
-        var result = await service.ConfirmAndFulfillAsync(payment.Id);
+        var result = await service.ConfirmAndFulfillAsync(providerReference);
 
         Assert.True(result.Fulfilled);
         Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
     }
+
+    [Fact]
+    public async Task Order_history_returns_exactly_the_dynamic_quantity_of_issuance_slots()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Delivered,
+            PaymentStatus = PaymentStatus.Paid,
+            CreatedAt = DateTime.UtcNow
+        };
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Dynamic quantity card",
+            Currency = "IQD",
+            Price = 1,
+            Source = ProductSource.LikeCard,
+            ProductType = ProductType.Card,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        var item = order.AddOrIncrementItem(product, 2);
+        var expectedCardIds = new[] { Guid.NewGuid(), Guid.NewGuid() };
+
+        fixture.Context.Products.Add(product);
+        fixture.Context.Orders.Add(order);
+        fixture.Context.Set<CardIssuance>().AddRange(
+            CreateIssuance(expectedCardIds[0], order, item, product, unitIndex: 0),
+            CreateIssuance(expectedCardIds[1], order, item, product, unitIndex: 1),
+            CreateIssuance(Guid.NewGuid(), order, item, product, unitIndex: 2));
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+
+        var service = new FulfillmentService(
+            fixture.UnitOfWork,
+            new PaidPaymentGatewayService(Guid.Empty),
+            new UnusedLikeCardService(),
+            new UnusedCardsService(),
+            new NoCartReservationService(),
+            new NoDeliveryDispatchService(),
+            new EphemeralDataProtectionProvider(),
+            NullLogger<FulfillmentService>.Instance);
+
+        var cards = await service.GetCardsForOrderAsync(order.Id);
+
+        Assert.Equal(2, cards.Count);
+        Assert.Equal(expectedCardIds.Order(), cards.Select(card => card.CardId).Order());
+    }
+
+    private static CardIssuance CreateIssuance(
+        Guid id,
+        Order order,
+        OrderItem item,
+        Product product,
+        int unitIndex) => new()
+        {
+            Id = id,
+            OrderId = order.Id,
+            OrderItemId = item.Id,
+            OrderItem = item,
+            ProductId = product.Id,
+            ApiProductId = product.ApiProductId,
+            Source = product.Source,
+            UnitIndex = unitIndex,
+            BulkOrderId = $"bulk-{unitIndex}",
+            ReferenceId = order.OrderNumber,
+            Status = CardIssuanceStatus.Issued,
+            CreatedAt = DateTime.UtcNow.AddSeconds(unitIndex)
+        };
 
     [Fact]
     public void Tokenization_request_requires_an_absolute_http_return_url()

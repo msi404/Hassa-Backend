@@ -37,4 +37,10 @@ public interface IUnitOfWork
     Task<TResult> ExecuteInTransactionAsync<TResult>(
         Func<CancellationToken, Task<TResult>> action,
         CancellationToken cancellationToken = default);
+
+    Task<TResult> ExecuteWithTransactionLockAsync<TResult>(
+        Guid lockKey,
+        Func<CancellationToken, Task<TResult>> action,
+        CancellationToken cancellationToken = default)
+        => ExecuteInTransactionAsync(action, cancellationToken);
 }

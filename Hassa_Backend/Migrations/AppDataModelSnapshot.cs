@@ -568,6 +568,9 @@ namespace Hassa_Backend.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<int>("UnitIndex")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -581,7 +584,9 @@ namespace Hassa_Backend.Migrations
 
                     b.HasIndex("OrderId");
 
-                    b.HasIndex("OrderItemId");
+                    b.HasIndex("OrderItemId", "UnitIndex")
+                        .IsUnique()
+                        .HasFilter("NOT \"IsDeleted\"");
 
                     b.HasIndex("Source", "BulkOrderId")
                         .IsUnique()

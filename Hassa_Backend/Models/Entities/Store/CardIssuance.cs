@@ -13,6 +13,10 @@ public class CardIssuance : BaseEntity
     public int ApiProductId { get; set; }
     public ProductSource Source { get; set; } = ProductSource.LikeCard;
 
+    /// Stable zero-based slot within the order item's dynamic quantity. This makes fulfillment
+    /// idempotent without imposing a fixed per-product quantity limit.
+    public int UnitIndex { get; set; }
+
     public string BulkOrderId { get; set; } = string.Empty;
     public string ReferenceId { get; set; } = string.Empty;
 

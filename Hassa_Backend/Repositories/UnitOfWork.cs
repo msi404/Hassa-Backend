@@ -3,6 +3,7 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Hassa_Backend.Repositories;
@@ -161,6 +162,42 @@ public sealed class UnitOfWork(
         catch
         {
             await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public async Task<TResult> ExecuteWithTransactionLockAsync<TResult>(
+        Guid lockKey,
+        Func<CancellationToken, Task<TResult>> action,
+        CancellationToken cancellationToken = default)
+    {
+        if (_currentTransaction is not null)
+            return await action(cancellationToken);
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            // Transaction-scoped PostgreSQL advisory locks serialize fulfillment for the same
+            // payment across requests and application instances. Different payments still run
+            // concurrently. The lock is released automatically on commit/rollback.
+            var lockId = BitConverter.ToInt64(lockKey.ToByteArray(), 0);
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({lockId})",
+                cancellationToken);
+
+            _currentTransaction = transaction;
+            var result = await action(cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            _currentTransaction = null;
+
+            return result;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            _currentTransaction = null;
             throw;
         }
     }
