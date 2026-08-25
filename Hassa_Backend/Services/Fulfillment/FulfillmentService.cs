@@ -39,7 +39,7 @@ public sealed class FulfillmentService(
         // local payment id as the shared lock key and for all internal payment operations.
         var localPaymentId = await unitOfWork.Payment
             .FindByCondition(
-                payment => payment.ProviderReference == paymentId.ToString(),
+                payment => payment.ProviderReference == paymentId.ToString() || payment.Id == paymentId, 
                 trackChanges: false)
             .Select(payment => payment.Id)
             .FirstOrDefaultAsync(cancellationToken);
