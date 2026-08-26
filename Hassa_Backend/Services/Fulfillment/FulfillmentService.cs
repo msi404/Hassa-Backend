@@ -420,6 +420,10 @@ public sealed class FulfillmentService(
             }, cancellationToken);
         }
 
+        // Existing rows were queried with tracking and new rows must remain Added until the
+        // outer locked transaction saves. Calling Update here would turn unsaved rows into
+        // Modified rows and make EF issue UPDATEs for records that do not exist yet.
+
         var errors = new List<string>();
         if (missingReservations.Count > 0)
             errors.Add($"Missing Nojoom reservations for: {string.Join(", ", missingReservations.Distinct())}.");
@@ -463,16 +467,6 @@ public sealed class FulfillmentService(
                 errors.Add($"Nojoom issuance failed for card {row.Id}.");
                 logger.LogError(ex, "Nojoom purchase failed for issuance {IssuanceId}", row.Id);
             }
-        }
-
-        if (rows.Count > 0)
-        {
-            await unitOfWork.ExecuteInTransactionAsync(_ =>
-            {
-                foreach (var row in rows)
-                    unitOfWork.CardIssuance.Update(row);
-                return Task.CompletedTask;
-            }, cancellationToken);
         }
 
         return (rows, errors.Count == 0 ? null : string.Join("; ", errors));
@@ -660,12 +654,8 @@ public sealed class FulfillmentService(
             }
         }
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
-        {
-            foreach (var row in rows)
-                unitOfWork.CardIssuance.Update(row);
-            return Task.CompletedTask;
-        }, cancellationToken);
+        // All rows are tracked (either queried with tracking or registered through Create), so
+        // their changed serial/status values will be detected by the outer transaction's save.
 
         if (rows.Any(r => r.Status == CardIssuanceStatus.Failed))
             return "Some issued cards could not be decrypted. Verify the LikeCard encryption settings and try again.";

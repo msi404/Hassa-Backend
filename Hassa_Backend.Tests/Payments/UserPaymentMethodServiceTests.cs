@@ -954,6 +954,8 @@ public sealed class UserPaymentMethodServiceTests
 
     private sealed class TestUnitOfWork(AppData context) : IUnitOfWork
     {
+        private bool transactionActive;
+
         public IUserPaymentMethodRepository UserPaymentMethod { get; } = new UserPaymentMethodRepository(context);
         public IOrderRepository Order { get; } = new OrderRepository(context);
         public IOrderItemRepository OrderItem { get; } = new OrderItemRepository(context);
@@ -992,7 +994,8 @@ public sealed class UserPaymentMethodServiceTests
             CancellationToken cancellationToken = default)
         {
             await action(cancellationToken);
-            await context.SaveChangesAsync(cancellationToken);
+            if (!transactionActive)
+                await context.SaveChangesAsync(cancellationToken);
         }
 
         public async Task<TResult> ExecuteInTransactionAsync<TResult>(
@@ -1000,8 +1003,30 @@ public sealed class UserPaymentMethodServiceTests
             CancellationToken cancellationToken = default)
         {
             var result = await action(cancellationToken);
-            await context.SaveChangesAsync(cancellationToken);
+            if (!transactionActive)
+                await context.SaveChangesAsync(cancellationToken);
             return result;
+        }
+
+        public async Task<TResult> ExecuteWithTransactionLockAsync<TResult>(
+            Guid lockKey,
+            Func<CancellationToken, Task<TResult>> action,
+            CancellationToken cancellationToken = default)
+        {
+            if (transactionActive)
+                return await action(cancellationToken);
+
+            transactionActive = true;
+            try
+            {
+                var result = await action(cancellationToken);
+                await context.SaveChangesAsync(cancellationToken);
+                return result;
+            }
+            finally
+            {
+                transactionActive = false;
+            }
         }
     }
 }
