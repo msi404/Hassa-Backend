@@ -40,8 +40,11 @@ public sealed class CartService(
             : 1;
         var reservations = await reservationService.ReserveAsync(product, reservationsNeeded, cancellationToken);
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        await unitOfWork.ExecuteWithTransactionLockAsync(cart?.Id ?? userId, async ct =>
         {
+            if (cart is not null)
+                await EnsureCartStillDraftAsync(cart.Id, ct);
+
             if (cart is null)
             {
                 cart = new Order
@@ -68,7 +71,7 @@ public sealed class CartService(
                 cart.UpdatedAt = DateTime.UtcNow;
             }
 
-            return Task.CompletedTask;
+            return true;
         }, cancellationToken);
 
         return cart!.Adapt<OrderDTO>();
@@ -125,8 +128,11 @@ public sealed class CartService(
 
         var discountByProductId = AllocateOfferDiscount(products, offer.DiscountPrice);
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        await unitOfWork.ExecuteWithTransactionLockAsync(cart?.Id ?? userId, async ct =>
         {
+            if (cart is not null)
+                await EnsureCartStillDraftAsync(cart.Id, ct);
+
             if (cart is null)
             {
                 cart = new Order
@@ -165,7 +171,7 @@ public sealed class CartService(
                 cart.UpdatedAt = now;
             }
 
-            return Task.CompletedTask;
+            return true;
         }, cancellationToken);
 
         return cart!.Adapt<OrderDTO>();
@@ -187,8 +193,9 @@ public sealed class CartService(
             reservations = await reservationService.ReserveAsync(item.Product, reservationsNeeded, cancellationToken);
         }
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        await unitOfWork.ExecuteWithTransactionLockAsync(cart.Id, async ct =>
         {
+            await EnsureCartStillDraftAsync(cart.Id, ct);
             cart.SetItemQuantity(orderItemId, quantity);
             item.TrimProviderReservations(quantity);
             item.AddProviderReservations(reservations);
@@ -202,7 +209,7 @@ public sealed class CartService(
             {
                 cart.UpdatedAt = DateTime.UtcNow;
             }
-            return Task.CompletedTask;
+            return true;
         }, cancellationToken);
 
         return cart.OrderItems.Count == 0 ? null : cart.Adapt<OrderDTO>();
@@ -215,8 +222,9 @@ public sealed class CartService(
         var item = cart.OrderItems.FirstOrDefault(i => i.Id == orderItemId)
             ?? throw new CartException("The cart item was not found.", StatusCodes.Status404NotFound);
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        await unitOfWork.ExecuteWithTransactionLockAsync(cart.Id, async ct =>
         {
+            await EnsureCartStillDraftAsync(cart.Id, ct);
             cart.RemoveItem(orderItemId);
             unitOfWork.OrderItem.Delete(item);
             if (cart.OrderItems.Count == 0)
@@ -228,7 +236,7 @@ public sealed class CartService(
             {
                 cart.UpdatedAt = DateTime.UtcNow;
             }
-            return Task.CompletedTask;
+            return true;
         }, cancellationToken);
 
         return cart.OrderItems.Count == 0 ? null : cart.Adapt<OrderDTO>();
@@ -240,12 +248,13 @@ public sealed class CartService(
         if (cart is null)
             return null;
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        await unitOfWork.ExecuteWithTransactionLockAsync(cart.Id, async ct =>
         {
+            await EnsureCartStillDraftAsync(cart.Id, ct);
             foreach (var item in cart.OrderItems.ToList())
                 unitOfWork.OrderItem.Delete(item);
             unitOfWork.Order.Delete(cart);
-            return Task.CompletedTask;
+            return true;
         }, cancellationToken);
 
         return null;
@@ -257,8 +266,17 @@ public sealed class CartService(
             .IgnoreQueryFilters()
             .Where(o => !o.IsDeleted)
             .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
-                .ThenInclude(i => i.Product)
+            .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(cancellationToken);
+
+    private async Task EnsureCartStillDraftAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        var isStillDraft = await unitOfWork.Order
+            .FindByCondition(order => order.Id == orderId && order.Status == OrderStatus.Draft, trackChanges: false)
+            .AnyAsync(cancellationToken);
+        if (!isStillDraft)
+            throw new CartException("This cart is already being checked out.", StatusCodes.Status409Conflict);
+    }
 
     private async Task<Order> RequireCartAsync(CancellationToken cancellationToken)
         => await LoadCartAsync(RequireUserId(), trackChanges: true, cancellationToken)

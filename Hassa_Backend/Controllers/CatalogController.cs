@@ -5,6 +5,8 @@ using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.LikeCard;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.LikeCard;
+using Hassa_Backend.Helpers;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers;
@@ -14,6 +16,7 @@ namespace Hassa_Backend.Controllers;
 [Route("api/catalog")]
 [ApiController]
 [SwaggerGroup("dashboard")]
+[Authorize(Policy = AuthorizationPolicies.Dashboard)]
 public sealed class CatalogController(ICatalogProviderFactory catalogProviderFactory, ILikeCardService likeCardService) : ControllerBase
 {
     // GET /api/catalog/Nojoom/products                       - everything Nojoom exposes (no categories)

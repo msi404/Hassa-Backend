@@ -2,12 +2,16 @@ using Hassa_Backend.Models.DTOs.Auth;
 using Hassa_Backend.Models.DTOs.Auth.OTP;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Auth;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     public class AuthController : ControllerBase
     {
         private readonly IAuthServices _authServices;

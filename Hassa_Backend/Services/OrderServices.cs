@@ -72,6 +72,9 @@ public sealed class OrderService(
             .FirstOrDefaultAsync();
         if (entity is null) return default;
 
+        if (dto.Status == OrderStatus.Confirmed && entity.PaymentStatus != PaymentStatus.Paid)
+            throw new InvalidOperationException("An order cannot be confirmed until its linked payment is verified as paid.");
+
         dto.Adapt(entity);
         entity.Id = id;
         entity.UpdatedAt = DateTime.UtcNow;

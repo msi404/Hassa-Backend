@@ -17,7 +17,6 @@ public sealed class OrderUpdateDTOValidator : AbstractValidator<OrderUpdateDTO>
     public OrderUpdateDTOValidator()
     {
         RuleFor(x => x.Status).IsInEnum();
-        RuleFor(x => x.PaymentStatus).IsInEnum();
         RuleFor(x => x.ExternalReference).MaximumLength(128);
     }
 }

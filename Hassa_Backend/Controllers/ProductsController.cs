@@ -3,6 +3,7 @@ using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers;
@@ -17,6 +18,7 @@ public sealed class ProductsController(IServiceManger services)
     private IProductService Products => services.ProductService;
 
     [HttpGet]
+    [AllowAnonymous]
     public async Task<IActionResult> GetAll([FromQuery] ProductFilterDTO filter)
     {
         var result = await Products.GetAll(filter);
@@ -25,6 +27,7 @@ public sealed class ProductsController(IServiceManger services)
     }
 
     [HttpGet("{id:guid}")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetById(Guid id, [FromQuery] bool? outOfStock)
     {
         var dto = await Products.GetById(id, outOfStock);
@@ -35,6 +38,7 @@ public sealed class ProductsController(IServiceManger services)
     }
 
     [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
     public async Task<IActionResult> Create([FromBody] ProductCreateDTO dto)
     {
         var created = await Products.Create(dto);
@@ -46,6 +50,7 @@ public sealed class ProductsController(IServiceManger services)
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
     public async Task<IActionResult> Update(Guid id, [FromBody] ProductUpdateDTO dto)
     {
         var updated = await Products.Update(id, dto);
@@ -56,6 +61,7 @@ public sealed class ProductsController(IServiceManger services)
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
     public async Task<IActionResult> Delete(Guid id)
     {
         var deleted = await Products.Delete(id);

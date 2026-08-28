@@ -70,6 +70,9 @@ public sealed class PaymentGatewayService(
 
         EnsureCurrentUserOwns(order.UserId);
 
+        if (order.Status != OrderStatus.Pending || order.PaymentId.HasValue)
+            throw new InvalidOperationException("The order is not in a valid state for payment initiation.");
+
         var orderReference = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString() : order.OrderNumber;
 
         InitiatePaymentResult result;
@@ -143,7 +146,9 @@ public sealed class PaymentGatewayService(
             PaymentId = result.ProviderReference,
             RedirectUrl = result.RedirectUrl,
             PaymentStatus = result.Status,
-            GatewayResponse = result.RawResponse,
+            // Raw gateway bodies can contain reusable card tokens or signed callback material.
+            // ProviderReference/status/error retain the operationally useful fields.
+            GatewayResponse = string.Empty,
             ErrorMessage = result.Error ?? string.Empty,
             SavePaymentMethodRequested = savePaymentMethod
         };
@@ -166,7 +171,7 @@ public sealed class PaymentGatewayService(
             Amount = order.TotalAmount,
             Currency = "IQD",
             RequestPayload = JsonSerializer.Serialize(loggedRequest),
-            ResponsePayload = result.RawResponse,
+            ResponsePayload = null,
             FailureReason = result.Error
         };
 
@@ -522,7 +527,7 @@ public sealed class PaymentGatewayService(
             Status = MapStatus(result.Status),
             Amount = payment.Amount,
             Currency = payment.Currency,
-            ResponsePayload = result.RawResponse,
+            ResponsePayload = null,
             FailureReason = result.Error
         } : null;
 
@@ -531,7 +536,7 @@ public sealed class PaymentGatewayService(
             if (paymentStatusChanged)
             {
                 payment.PaymentStatus = result.Status;
-                payment.GatewayResponse = result.RawResponse;
+                payment.GatewayResponse = string.Empty;
                 payment.ErrorMessage = result.Error ?? string.Empty;
                 if (!string.IsNullOrWhiteSpace(result.ProviderReference))
                 {

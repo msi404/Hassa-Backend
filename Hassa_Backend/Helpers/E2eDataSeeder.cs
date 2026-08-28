@@ -18,6 +18,8 @@ public sealed class E2eDataSeeder(
 {
     public const string CustomerUsername = "e2e.customer";
     public const string CustomerPassword = "E2eCustomer!123";
+    public const string AdminUsername = "e2e.admin";
+    public const string AdminPassword = "E2eAdmin!12345";
     public const string ProductTitleEn = "E2E Test Product";
     public const string DeviceProductTitleEn = "E2E Test Device";
     public const string NojoomSubscriptionTitleEn = "E2E Nojoom Subscription";
@@ -26,8 +28,42 @@ public sealed class E2eDataSeeder(
     public async Task SeedAsync()
     {
         await SeedCustomerAsync();
+        await SeedAdminAsync();
         await SeedLocationsAsync();
         await SeedCatalogAsync();
+    }
+
+    private async Task SeedAdminAsync()
+    {
+        if (!await roleManager.RoleExistsAsync(Roles.Admin))
+        {
+            var roleResult = await roleManager.CreateAsync(new ApplicationRole { Name = Roles.Admin });
+            if (!roleResult.Succeeded)
+                throw new InvalidOperationException(
+                    $"Unable to create the e2e admin role: {string.Join("; ", roleResult.Errors.Select(error => error.Description))}");
+        }
+
+        var admin = await userManager.FindByNameAsync(AdminUsername);
+        if (admin is not null)
+            return;
+
+        admin = new User
+        {
+            UserName = AdminUsername,
+            Email = "e2e.admin@example.test",
+            PhoneNumber = "7000000001",
+            FullName = "E2E Admin",
+            IsOTPActivated = true
+        };
+        var createResult = await userManager.CreateAsync(admin, AdminPassword);
+        if (!createResult.Succeeded)
+            throw new InvalidOperationException(
+                $"Unable to create the e2e admin: {string.Join("; ", createResult.Errors.Select(error => error.Description))}");
+
+        var addRoleResult = await userManager.AddToRoleAsync(admin, Roles.Admin);
+        if (!addRoleResult.Succeeded)
+            throw new InvalidOperationException(
+                $"Unable to assign the e2e admin role: {string.Join("; ", addRoleResult.Errors.Select(error => error.Description))}");
     }
 
     private async Task SeedLocationsAsync()

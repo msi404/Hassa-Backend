@@ -5,6 +5,7 @@ using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers;
@@ -12,15 +13,19 @@ namespace Hassa_Backend.Controllers;
 [SwaggerGroup("app", "dashboard")]
 [SwaggerWriteGroup("dashboard")]
 public sealed class PlatformsController(IServiceManger services)
-    : CrudControllerBase<PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>(services.PlatformService)
+    : PublicReadCrudControllerBase<PlatformDTO, PlatformCreateDTO, PlatformUpdateDTO, PlatformFilterDTO>(services.PlatformService)
 {
     [HttpGet("Parants")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetAllParants([FromQuery] PlatformFilterDTO filter)
     {
         var platforms = await services.PlatformService.GetParantPlatform(filter);
 
         return Ok(platforms);
-    }[HttpGet("leaf")]
+    }
+
+    [HttpGet("leaf")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetAllLeaf([FromQuery] PlatformFilterDTO filter)
     {
         var platforms = await services.PlatformService.GetLeafPlatform(filter);
@@ -30,11 +35,13 @@ public sealed class PlatformsController(IServiceManger services)
 
     /// <summary>Returns only Nojoom subscription products.</summary>
     [HttpGet("nojoom/subscriptions")]
+    [AllowAnonymous]
     public Task<IActionResult> GetNojoomSubscriptions([FromQuery] ProductFilterDTO filter)
         => GetNojoomProducts(filter, ProductType.Subscription);
 
     /// <summary>Returns standard and premium Nojoom device products.</summary>
     [HttpGet("nojoom/devices")]
+    [AllowAnonymous]
     public Task<IActionResult> GetNojoomDevices([FromQuery] ProductFilterDTO filter)
         => GetNojoomProducts(filter, ProductType.Device, ProductType.DevicePremium);
 

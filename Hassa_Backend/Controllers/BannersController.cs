@@ -7,4 +7,4 @@ namespace Hassa_Backend.Controllers;
 [SwaggerGroup("app", "dashboard")]
 [SwaggerWriteGroup("dashboard")]
 public sealed class BannersController(IServiceManger services)
-    : CrudControllerBase<BannerDTO, BannerCreateDTO, BannerUpdateDTO, BannerFilterDTO>(services.BannerService);
+    : PublicReadCrudControllerBase<BannerDTO, BannerCreateDTO, BannerUpdateDTO, BannerFilterDTO>(services.BannerService);

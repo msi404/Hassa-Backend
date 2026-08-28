@@ -30,38 +30,46 @@ public sealed class CheckoutService(
         var userId = CurrentUser.GetUserId()
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
-        var order = await unitOfWork.Order
-            .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: true)
+        var orderId = await unitOfWork.Order
+            .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: false)
             .IgnoreQueryFilters()
             .Where(o => !o.IsDeleted)
-            .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
-                .ThenInclude(i => i.Product)
+            .Select(o => (Guid?)o.Id)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The cart is empty.");
-
-        if (order.OrderItems.Count == 0)
-            throw new InvalidOperationException("The cart is empty.");
 
         var preferredDeliveryTime = request.PreferredDeliveryTime
             ?? throw new InvalidOperationException("Preferred delivery time is required.");
 
-        order.RecipientName = request.RecipientName.Trim();
-        order.PhoneNumber = request.PhoneNumber.Trim();
-        order.AdditionalPhoneNumber = NormalizeOptionalText(request.AdditionalPhoneNumber);
-        order.PreferredDeliveryTime = preferredDeliveryTime;
-        order.Note = NormalizeOptionalText(request.Note);
-        order.UpdatedAt = DateTime.UtcNow;
-
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        Order order = null!;
+        await unitOfWork.ExecuteWithTransactionLockAsync(orderId, async ct =>
         {
+            order = await unitOfWork.Order
+                .FindByCondition(candidate => candidate.Id == orderId && candidate.UserId == userId, trackChanges: true)
+                .IgnoreQueryFilters()
+                .Where(candidate => !candidate.IsDeleted)
+                .Include(candidate => candidate.OrderItems.Where(item => !item.IsDeleted))
+                .SingleOrDefaultAsync(ct)
+                ?? throw new InvalidOperationException("The cart is empty.");
+            if (order.Status != OrderStatus.Draft)
+                throw new InvalidOperationException("This cart is already being checked out.");
+            if (order.OrderItems.Count == 0)
+                throw new InvalidOperationException("The cart is empty.");
+
+            order.RecipientName = request.RecipientName.Trim();
+            order.PhoneNumber = request.PhoneNumber.Trim();
+            order.AdditionalPhoneNumber = NormalizeOptionalText(request.AdditionalPhoneNumber);
+            order.PreferredDeliveryTime = preferredDeliveryTime;
+            order.Note = NormalizeOptionalText(request.Note);
+            order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
-            return Task.CompletedTask;
+            return true;
         }, cancellationToken);
 
         return new DeliveryInformationResponse
         {
-            RecipientName = order.RecipientName,
-            PhoneNumber = order.PhoneNumber,
+            RecipientName = order.RecipientName ?? string.Empty,
+            PhoneNumber = order.PhoneNumber ?? string.Empty,
             AdditionalPhoneNumber = order.AdditionalPhoneNumber,
             PreferredDeliveryTime = preferredDeliveryTime,
             Note = order.Note
@@ -76,59 +84,71 @@ public sealed class CheckoutService(
         var userId = CurrentUser.GetUserId()
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
-        var order = await unitOfWork.Order
-            .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: true)
+        var orderId = await unitOfWork.Order
+            .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges: false)
             .IgnoreQueryFilters()
             .Where(o => !o.IsDeleted)
-            .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
-                .ThenInclude(i => i.Product)
+            .Select(o => (Guid?)o.Id)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The cart is empty.");
 
-        if (order.OrderItems.Count == 0)
-            throw new InvalidOperationException("The cart is empty.");
-
-        await EnsureOfferIsAvailableAsync(order, cancellationToken);
-
-        var requiresDeliveryAddress = deliveryDispatchService.RequiresDispatch(order);
-
-        if (requiresDeliveryAddress && !request.DeliveryAddressId.HasValue)
-            throw new InvalidOperationException("A delivery address is required for device purchases.");
-
-        if (requiresDeliveryAddress && !HasValidDeliveryInformation(order))
-            throw new InvalidOperationException("Delivery information is required for device purchases.");
-
-        if (request.DeliveryAddressId.HasValue)
+        Order order = null!;
+        await unitOfWork.ExecuteWithTransactionLockAsync(orderId, async ct =>
         {
-            var deliveryAddressExists = await unitOfWork.ClientAddress
-                .FindByCondition(
-                    address => address.Id == request.DeliveryAddressId.Value && address.UserId == userId,
-                    trackChanges: false)
-                .AnyAsync(cancellationToken);
-            if (!deliveryAddressExists)
-                throw new InvalidOperationException("The selected delivery address was not found.");
-        }
+            // Reload only after acquiring the order lock. A cart mutation that started first may
+            // have committed while checkout was waiting, and its latest items/prices must be the
+            // snapshot used for validation, charging, and fulfillment.
+            order = await unitOfWork.Order
+                .FindByCondition(candidate => candidate.Id == orderId && candidate.UserId == userId, trackChanges: true)
+                .IgnoreQueryFilters()
+                .Where(candidate => !candidate.IsDeleted)
+                .Include(candidate => candidate.OrderItems.Where(item => !item.IsDeleted))
+                    .ThenInclude(item => item.Product)
+                .SingleOrDefaultAsync(ct)
+                ?? throw new InvalidOperationException("The cart is empty.");
 
-        PromotionEvaluation? promotion = null;
-        if (!string.IsNullOrWhiteSpace(request.PromoCode))
-        {
-            if (order.OfferId.HasValue)
-                throw new InvalidOperationException("Promo codes cannot be combined with an offer.");
+            if (order.Status != OrderStatus.Draft)
+                throw new InvalidOperationException("This cart is already being checked out.");
+            if (order.OrderItems.Count == 0)
+                throw new InvalidOperationException("The cart is empty.");
 
-            var user = await userManager.FindByIdAsync(userId.ToString())
-                ?? throw new InvalidOperationException("The current user was not found.");
-            promotion = await promotionService.EvaluateAsync(
-                request.PromoCode,
-                userId,
-                user.PhoneNumber,
-                order.OrderItems.ToList(),
-                cancellationToken);
-        }
+            await EnsureOfferIsAvailableAsync(order, ct);
 
-        await EnsureCartReservationsAsync(order, cancellationToken);
+            var requiresDeliveryAddress = deliveryDispatchService.RequiresDispatch(order);
+            if (requiresDeliveryAddress && !request.DeliveryAddressId.HasValue)
+                throw new InvalidOperationException("A delivery address is required for device purchases.");
+            if (requiresDeliveryAddress && !HasValidDeliveryInformation(order))
+                throw new InvalidOperationException("Delivery information is required for device purchases.");
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
-        {
+            if (request.DeliveryAddressId.HasValue)
+            {
+                var deliveryAddressExists = await unitOfWork.ClientAddress
+                    .FindByCondition(
+                        address => address.Id == request.DeliveryAddressId.Value && address.UserId == userId,
+                        trackChanges: false)
+                    .AnyAsync(ct);
+                if (!deliveryAddressExists)
+                    throw new InvalidOperationException("The selected delivery address was not found.");
+            }
+
+            PromotionEvaluation? promotion = null;
+            if (!string.IsNullOrWhiteSpace(request.PromoCode))
+            {
+                if (order.OfferId.HasValue)
+                    throw new InvalidOperationException("Promo codes cannot be combined with an offer.");
+
+                var user = await userManager.FindByIdAsync(userId.ToString())
+                    ?? throw new InvalidOperationException("The current user was not found.");
+                promotion = await promotionService.EvaluateAsync(
+                    request.PromoCode,
+                    userId,
+                    user.PhoneNumber,
+                    order.OrderItems.ToList(),
+                    ct);
+            }
+
+            await EnsureCartReservationsAsync(order, ct);
+
             if (string.IsNullOrWhiteSpace(order.OrderNumber))
                 order.OrderNumber = Order.GenerateNumber();
             order.Comments = request.Comments ?? order.Comments;
@@ -138,26 +158,41 @@ public sealed class CheckoutService(
                 order.ClearPromotion();
             else
                 order.ApplyPromotion(promotion.PromotionId, promotion.DiscountAmount);
+            // Freeze the cart before contacting the payment provider. Cart mutations use the
+            // same order lock, keeping the charged amount and fulfilled item snapshot identical.
+            order.Status = OrderStatus.Pending;
             unitOfWork.Order.Update(order);
-            return Task.CompletedTask;
+            return true;
         }, cancellationToken);
 
-        var payment = await paymentGatewayService.InitiatePaymentAsync(
-            order.Id,
-            request.Provider,
-            request.AppChannel,
-            request.PaymentMethodId,
-            request.SavePaymentMethod,
-            cancellationToken);
+        PaymentInitiationResponse payment;
+        try
+        {
+            payment = await paymentGatewayService.InitiatePaymentAsync(
+                order.Id,
+                request.Provider,
+                request.AppChannel,
+                request.PaymentMethodId,
+                request.SavePaymentMethod,
+                cancellationToken);
+        }
+        catch
+        {
+            await RestoreDraftAfterFailedInitiationAsync(order, cancellationToken);
+            throw;
+        }
 
         // Keep the order as a draft when the gateway declines registration so the
         // customer can correct the issue and retry checkout without a new cart.
         if (payment.Status == PaymentStatus.Failed)
+        {
+            await RestoreDraftAfterFailedInitiationAsync(order, cancellationToken);
             throw new PaymentInitiationException(
                 payment.Provider,
                 payment.Error ?? "The payment provider could not initiate the payment.",
                 payment.ProviderStatusCode,
                 payment.ProviderErrorCode);
+        }
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
@@ -178,6 +213,24 @@ public sealed class CheckoutService(
             RedirectUrl = payment.RedirectUrl,
             PaymentStatus = payment.Status
         };
+    }
+
+    private async Task RestoreDraftAfterFailedInitiationAsync(Order order, CancellationToken cancellationToken)
+    {
+        await unitOfWork.ExecuteWithTransactionLockAsync(order.Id, async ct =>
+        {
+            var current = await unitOfWork.Order
+                .FindByCondition(candidate => candidate.Id == order.Id, trackChanges: false)
+                .Select(candidate => new { candidate.Status, candidate.PaymentId })
+                .SingleAsync(ct);
+            if (current.Status != OrderStatus.Pending || current.PaymentId.HasValue)
+                return false;
+
+            order.Status = OrderStatus.Draft;
+            order.UpdatedAt = DateTime.UtcNow;
+            unitOfWork.Order.Update(order);
+            return true;
+        }, cancellationToken);
     }
 
     public async Task<PromotionPreviewResponse> PreviewPromotionAsync(

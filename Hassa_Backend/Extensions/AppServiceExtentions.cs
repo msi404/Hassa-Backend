@@ -32,6 +32,7 @@ using Hassa_Backend.Services.Auth;
 using Hassa_Backend.Services.Attachment;
 using Mapster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -42,6 +43,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using Hassa_Backend.Services.Interfaces;
 
 namespace Hassa_Backend.Extensions;
@@ -52,12 +54,16 @@ public static class AppServicesExtensions
     {
         services.AddIdentity<User, ApplicationRole>(options =>
         {
-            options.Password.RequireDigit = false;
+            options.Password.RequireDigit = true;
+            options.Password.RequireLowercase = true;
+            options.Password.RequireUppercase = true;
+            options.Password.RequireNonAlphanumeric = true;
+            options.Password.RequiredLength = 10;
+            options.Password.RequiredUniqueChars = 4;
 
-            options.Password.RequireLowercase = false;
-            options.Password.RequireUppercase = false;
-            options.Password.RequireNonAlphanumeric = false;
-            options.Password.RequiredLength = 6;
+            options.Lockout.AllowedForNewUsers = true;
+            options.Lockout.MaxFailedAccessAttempts = 5;
+            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         })
         .AddEntityFrameworkStores<AppData>()
         .AddDefaultTokenProviders();
@@ -71,6 +77,9 @@ public static class AppServicesExtensions
     public static IServiceCollection AddDbConnection(this IServiceCollection services)
     {
         var connectionString = ConfigProvider.config.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection must be supplied through deployment secrets or an environment variable.");
 
         services.AddDbContext<AppData>(options =>
         {
@@ -97,7 +106,10 @@ public static class AppServicesExtensions
 
     public static IServiceCollection AddAuthConfig(this IServiceCollection services)
     {
-        string jwtSignInKey = ConfigProvider.config.GetSection("Jwt:SecretKey").Get<string>();
+        var jwtSignInKey = ConfigProvider.config["Jwt:SecretKey"];
+        if (string.IsNullOrWhiteSpace(jwtSignInKey) || Encoding.UTF8.GetByteCount(jwtSignInKey) < 32)
+            throw new InvalidOperationException(
+                "Jwt:SecretKey must be supplied through deployment secrets and contain at least 32 bytes.");
 
         services.AddAuthentication(options =>
         {
@@ -127,8 +139,22 @@ public static class AppServicesExtensions
                     }
 
                     var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<User>>();
-                    if (await userManager.FindByIdAsync(parsedUserId.ToString()) is null)
+                    var user = await userManager.FindByIdAsync(parsedUserId.ToString());
+                    if (user is null)
+                    {
                         context.Fail("The user for this access token no longer exists.");
+                        return;
+                    }
+
+                    // Roles are security state, not immutable token data. Reject a token whose role
+                    // claim no longer matches the account so role removal takes effect immediately.
+                    var claimedRoles = context.Principal?.FindAll(ClaimTypes.Role)
+                        .Select(claim => claim.Value)
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+                    var currentRoles = (await userManager.GetRolesAsync(user))
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (claimedRoles.Count == 0 || !claimedRoles.IsSubsetOf(currentRoles))
+                        context.Fail("The roles in this access token are no longer valid.");
                 },
                 OnChallenge = context =>
                 {
@@ -145,7 +171,34 @@ public static class AppServicesExtensions
             };
         });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+        {
+            options.FallbackPolicy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .Build();
+            options.AddPolicy(AuthorizationPolicies.Dashboard, policy =>
+                policy.RequireRole(Roles.SuperAdmin, Roles.Admin));
+            options.AddPolicy(AuthorizationPolicies.ProviderOperations, policy =>
+                policy.RequireRole(Roles.SuperAdmin));
+        });
+
+        var authenticationPermitLimit = ConfigProvider.config
+            .GetValue<int?>("RateLimiting:AuthenticationPermitLimit") ?? 10;
+
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("authentication", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = authenticationPermitLimit,
+                        Window = TimeSpan.FromMinutes(5),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+        });
 
         return services;
     }

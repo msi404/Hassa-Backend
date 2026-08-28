@@ -7,5 +7,5 @@ namespace Hassa_Backend.Controllers;
 [SwaggerGroup("app", "dashboard")]
 [SwaggerWriteGroup("dashboard")]
 public sealed class PlatformTypesController(IServiceManger services)
-    : CrudControllerBase<PlatformTypeDTO, PlatformTypeCreateDTO, PlatformTypeUpdateDTO, PlatformTypeFilterDTO>(
+    : PublicReadCrudControllerBase<PlatformTypeDTO, PlatformTypeCreateDTO, PlatformTypeUpdateDTO, PlatformTypeFilterDTO>(
         services.PlatformTypeService);

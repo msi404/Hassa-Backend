@@ -82,32 +82,38 @@ namespace Hassa_Backend.Services.Auth
             if (!_cache.TryGetValue(key, out OtpEntry? entry) || entry is null)
                 return Task.FromResult(BaseResponse<bool>.Fail("Verification code expired or not found.", 400));
 
-            if (entry.ExpiresAt < DateTimeOffset.UtcNow)
+            lock (entry.SyncRoot)
             {
+                if (entry.ExpiresAt < DateTimeOffset.UtcNow)
+                {
+                    _cache.Remove(key);
+                    return Task.FromResult(BaseResponse<bool>.Fail("Verification code has expired.", 400));
+                }
+
+                if (entry.RemainingAttempts <= 0)
+                {
+                    _cache.Remove(key);
+                    return Task.FromResult(BaseResponse<bool>.Fail("Too many failed attempts. Request a new code.", 429));
+                }
+
+                var candidateHash = HashCode(code, entry.Salt);
+                var isMatch = CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(candidateHash),
+                    Encoding.UTF8.GetBytes(entry.CodeHash));
+
+                if (!isMatch)
+                {
+                    entry.RemainingAttempts--;
+                    if (entry.RemainingAttempts == 0)
+                        _cache.Remove(key);
+                    else
+                        _cache.Set(key, entry, entry.ExpiresAt - DateTimeOffset.UtcNow);
+                    return Task.FromResult(BaseResponse<bool>.Fail("Invalid verification code.", 400));
+                }
+
                 _cache.Remove(key);
-                return Task.FromResult(BaseResponse<bool>.Fail("Verification code has expired.", 400));
+                return Task.FromResult(BaseResponse<bool>.Success(true, "Verification successful"));
             }
-
-            if (entry.RemainingAttempts <= 0)
-            {
-                _cache.Remove(key);
-                return Task.FromResult(BaseResponse<bool>.Fail("Too many failed attempts. Request a new code.", 429));
-            }
-
-            var candidateHash = HashCode(code, entry.Salt);
-            var isMatch = CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(candidateHash),
-                Encoding.UTF8.GetBytes(entry.CodeHash));
-
-            if (!isMatch)
-            {
-                entry.RemainingAttempts--;
-                _cache.Set(key, entry, entry.ExpiresAt - DateTimeOffset.UtcNow);
-                return Task.FromResult(BaseResponse<bool>.Fail("Invalid verification code.", 400));
-            }
-
-            _cache.Remove(key);
-            return Task.FromResult(BaseResponse<bool>.Success(true, "Verification successful"));
         }
 
         private async Task<bool> TrySendAsync(

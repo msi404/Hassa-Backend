@@ -376,3 +376,9 @@ wwwroot/*
 
 # ASP.NET Core Data Protection key ring (runtime secrets)
 Hassa_Backend/.data-protection-keys/
+Hassa_Backend/ProtectedUploads/
+
+# Local environment secrets. Commit only the empty template.
+**/.env
+**/.env.*
+!**/.env.example

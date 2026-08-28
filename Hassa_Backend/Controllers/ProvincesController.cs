@@ -7,4 +7,4 @@ namespace Hassa_Backend.Controllers;
 [SwaggerGroup("app", "dashboard")]
 [SwaggerWriteGroup("dashboard")]
 public sealed class ProvincesController(IServiceManger services)
-    : CrudControllerBase<ProvinceDTO, ProvinceCreateDTO, ProvinceUpdateDTO, ProvinceFilterDTO>(services.ProvinceService);
+    : PublicReadCrudControllerBase<ProvinceDTO, ProvinceCreateDTO, ProvinceUpdateDTO, ProvinceFilterDTO>(services.ProvinceService);

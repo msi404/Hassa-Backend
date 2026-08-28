@@ -10,19 +10,23 @@ namespace Hassa_Backend.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<int>(
-                name: "PlatformCategory",
-                table: "Platforms",
-                type: "integer",
-                nullable: true);
+            // Some existing environments received this column before the migration-history row
+            // was recorded. Keep the migration safe for both clean and drifted databases.
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE "Platforms"
+                ADD COLUMN IF NOT EXISTS "PlatformCategory" integer;
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "PlatformCategory",
-                table: "Platforms");
+            migrationBuilder.Sql(
+                """
+                ALTER TABLE "Platforms"
+                DROP COLUMN IF EXISTS "PlatformCategory";
+                """);
         }
     }
 }

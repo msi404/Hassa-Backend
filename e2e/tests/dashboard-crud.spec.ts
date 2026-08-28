@@ -41,9 +41,32 @@ async function expectNotFound(api: APIRequestContext, route: string) {
   expect(await body<unknown>(response)).toMatchObject({ isSuccess: false, stateCode: 404 });
 }
 
+async function loginAsAdmin(): Promise<APIRequestContext> {
+  const anonymous = await request.newContext({ baseURL });
+  const response = await anonymous.post('/api/Auth/login', {
+    data: { username: 'e2e.admin', password: 'E2eAdmin!12345' }
+  });
+  expect(response.status()).toBe(200);
+  const envelope = await body<{ token: string }>(response);
+  await anonymous.dispose();
+  return request.newContext({
+    baseURL,
+    extraHTTPHeaders: { Authorization: `Bearer ${envelope.data.token}` }
+  });
+}
+
 test.describe('Dashboard CRUD API coverage', () => {
-  test('brands support anonymous dashboard create, read, update, and soft delete', async () => {
+  test('anonymous callers cannot reach dashboard data or mutations', async () => {
     const api = await request.newContext({ baseURL });
+    expect((await api.get('/api/Payments')).status()).toBe(401);
+    expect((await api.get('/api/Orders')).status()).toBe(401);
+    expect((await api.post('/api/Products', { data: {} })).status()).toBe(401);
+    expect((await api.post('/api/Cards/hold', { form: { companyCardTypeId: '1' } })).status()).toBe(401);
+    await api.dispose();
+  });
+
+  test('brands require an admin for dashboard create, update, and soft delete', async () => {
+    const api = await loginAsAdmin();
     const title = `E2E Brand ${runId}`;
     const titleEn = `E2E Brand EN ${runId}`;
 
@@ -78,7 +101,7 @@ test.describe('Dashboard CRUD API coverage', () => {
   });
 
   test('banners support CRUD and location filtering', async () => {
-    const api = await request.newContext({ baseURL });
+    const api = await loginAsAdmin();
     const title = `E2E Banner ${runId}`;
     const titleEn = `E2E Banner EN ${runId}`;
 
@@ -134,8 +157,8 @@ test.describe('Dashboard CRUD API coverage', () => {
     await api.dispose();
   });
 
-  test('platforms support anonymous dashboard CRUD and parent listing', async () => {
-    const api = await request.newContext({ baseURL });
+  test('platforms support authenticated dashboard CRUD and public parent listing', async () => {
+    const api = await loginAsAdmin();
     const name = `E2E Platform ${runId}`;
     const nameEn = `E2E Platform EN ${runId}`;
 
@@ -166,7 +189,7 @@ test.describe('Dashboard CRUD API coverage', () => {
   });
 
   test('platform types support CRUD and classify root platforms', async () => {
-    const api = await request.newContext({ baseURL });
+    const api = await loginAsAdmin();
     const name = `E2E Platform Type ${runId}`;
     const nameEn = `E2E Platform Type EN ${runId}`;
 
@@ -234,8 +257,8 @@ test.describe('Dashboard CRUD API coverage', () => {
     await api.dispose();
   });
 
-  test('promotions support anonymous dashboard CRUD with filtering', async () => {
-    const api = await request.newContext({ baseURL });
+  test('promotions require an admin and support CRUD with filtering', async () => {
+    const api = await loginAsAdmin();
     const promoCode = `E2E-${runId}`.toUpperCase();
     const products = await api.get('/api/Products?search=E2E%20Test%20Product');
     const product = (await body<Paged<Product>>(products)).data.items.find((item) => item.titleEn === 'E2E Test Product');
@@ -317,8 +340,8 @@ test.describe('Dashboard CRUD API coverage', () => {
     await api.dispose();
   });
 
-  test('offers support anonymous dashboard CRUD with the seeded product', async () => {
-    const api = await request.newContext({ baseURL });
+  test('offers require an admin and support CRUD with the seeded product', async () => {
+    const api = await loginAsAdmin();
     const products = await api.get('/api/Products?search=E2E%20Test%20Product');
     expect(products.status()).toBe(200);
     const product = (await body<Paged<Product>>(products)).data.items.find((item) => item.titleEn === 'E2E Test Product');

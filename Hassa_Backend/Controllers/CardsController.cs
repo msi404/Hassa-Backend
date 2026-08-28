@@ -1,6 +1,8 @@
 using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Services;
+using Hassa_Backend.Helpers;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers;
@@ -8,6 +10,7 @@ namespace Hassa_Backend.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [SwaggerGroup("dashboard")]
+[Authorize(Policy = AuthorizationPolicies.ProviderOperations)]
 public sealed class CardsController(ICardsService cardsService) : ControllerBase
 {
     private readonly ICardsService _cardsService = cardsService;

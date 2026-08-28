@@ -3,6 +3,7 @@ using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers;
@@ -12,6 +13,7 @@ namespace Hassa_Backend.Controllers;
 public sealed class OffersController(IOfferService offers) : ControllerBase
 {
     [HttpGet]
+    [AllowAnonymous]
     [SwaggerGroup("app", "dashboard")]
     public async Task<IActionResult> GetAll([FromQuery] OfferFilterDTO filter)
     {
@@ -21,6 +23,7 @@ public sealed class OffersController(IOfferService offers) : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [AllowAnonymous]
     [SwaggerGroup("app", "dashboard")]
     public async Task<IActionResult> GetById(Guid id)
     {
@@ -32,6 +35,7 @@ public sealed class OffersController(IOfferService offers) : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
     [SwaggerGroup("dashboard")]
     public async Task<IActionResult> Create([FromBody] CreateOfferRequest request)
     {
@@ -41,6 +45,7 @@ public sealed class OffersController(IOfferService offers) : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
     [SwaggerGroup("dashboard")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateOfferRequest request)
     {
@@ -52,6 +57,7 @@ public sealed class OffersController(IOfferService offers) : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
     [SwaggerGroup("dashboard")]
     public async Task<IActionResult> Delete(Guid id)
     {
