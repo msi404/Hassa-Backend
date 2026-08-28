@@ -68,7 +68,10 @@ app.UseAuth();
 //await app.UseSeedRolePermissions(Roles.SuperAdmin);
 // Small, deterministic fixture set used only by the isolated Playwright suite.
 if (app.Environment.IsEnvironment("Testing"))
+{
     await app.UseE2eDataSeeder();
+    await app.UseSeedRolePermissions(Roles.Admin);
+}
 
 app.UseCustomScalar();
 

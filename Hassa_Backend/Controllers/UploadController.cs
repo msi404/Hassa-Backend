@@ -10,7 +10,8 @@ namespace Hassa_Backend.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [SwaggerGroup("dashboard")]
-[Authorize(Policy = AuthorizationPolicies.Dashboard)]
+[Authorize]
+[ServiceFilter(typeof(DynamicAuthActionFilter))]
 public sealed class UploadController(IFileStorageService storage) : ControllerBase
 {
     [HttpGet]

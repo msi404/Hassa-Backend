@@ -1,8 +1,9 @@
 using System.Reflection;
+using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Controllers;
-using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Core;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Xunit;
 
 namespace Hassa_Backend.Tests.Security;
@@ -15,14 +16,12 @@ public sealed class ControllerSecurityTests
     [InlineData("Create")]
     [InlineData("Update")]
     [InlineData("Delete")]
-    public void GenericCrudActionsRequireDashboardPolicy(string methodName)
+    public void GenericCrudActionsRequireDynamicPermission(string methodName)
     {
         var method = typeof(CrudControllerBase<,,,>).GetMethods()
             .Single(candidate => candidate.Name == methodName);
 
-        Assert.Contains(
-            method.GetCustomAttributes<AuthorizeAttribute>(),
-            attribute => attribute.Policy == AuthorizationPolicies.Dashboard);
+        AssertDynamicAuth(method);
     }
 
     [Fact]
@@ -40,9 +39,7 @@ public sealed class ControllerSecurityTests
     public void PaymentDashboardIsReadOnlyAndProtected()
     {
         var controller = typeof(PaymentsController);
-        Assert.Contains(
-            controller.GetCustomAttributes<AuthorizeAttribute>(),
-            attribute => attribute.Policy == AuthorizationPolicies.Dashboard);
+        AssertDynamicAuth(controller);
 
         var declaredActions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Select(method => method.Name)
@@ -51,16 +48,24 @@ public sealed class ControllerSecurityTests
     }
 
     [Fact]
-    public void AdministrativeOrderActionsRequireDashboardPolicy()
+    public void AdministrativeOrderActionsRequireDynamicPermission()
     {
         foreach (var name in new[] { "GetAll", "GetById", "Update" })
         {
             var method = typeof(OrdersController).GetMethod(name)!;
-            Assert.Contains(
-                method.GetCustomAttributes<AuthorizeAttribute>(),
-                attribute => attribute.Policy == AuthorizationPolicies.Dashboard);
+            AssertDynamicAuth(method);
         }
     }
+
+    [Theory]
+    [InlineData(typeof(CardsController))]
+    [InlineData(typeof(CatalogController))]
+    [InlineData(typeof(ContextsController))]
+    [InlineData(typeof(PaymentTransactionsController))]
+    [InlineData(typeof(RolePermissionController))]
+    [InlineData(typeof(UploadController))]
+    public void ProtectedDashboardControllersRequireDynamicPermission(Type controller)
+        => AssertDynamicAuth(controller);
 
     [Fact]
     public void PublicDtosCannotModifyPaymentStateOrExposeGatewayPayloads()
@@ -68,5 +73,13 @@ public sealed class ControllerSecurityTests
         Assert.Null(typeof(OrderUpdateDTO).GetProperty("PaymentStatus"));
         Assert.Null(typeof(PaymentDTO).GetProperty("GatewayResponse"));
         Assert.Null(typeof(PaymentUpdateDTO).GetProperty("GatewayResponse"));
+    }
+
+    private static void AssertDynamicAuth(MemberInfo member)
+    {
+        Assert.NotEmpty(member.GetCustomAttributes<AuthorizeAttribute>());
+        Assert.Contains(
+            member.GetCustomAttributes<ServiceFilterAttribute>(),
+            attribute => attribute.ServiceType == typeof(DynamicAuthActionFilter));
     }
 }

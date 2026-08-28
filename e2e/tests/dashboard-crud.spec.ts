@@ -55,6 +55,20 @@ async function loginAsAdmin(): Promise<APIRequestContext> {
   });
 }
 
+async function loginAsCustomer(): Promise<APIRequestContext> {
+  const anonymous = await request.newContext({ baseURL });
+  const response = await anonymous.post('/api/Auth/login', {
+    data: { username: 'e2e.customer', password: 'E2eCustomer!123' }
+  });
+  expect(response.status()).toBe(200);
+  const envelope = await body<{ token: string }>(response);
+  await anonymous.dispose();
+  return request.newContext({
+    baseURL,
+    extraHTTPHeaders: { Authorization: `Bearer ${envelope.data.token}` }
+  });
+}
+
 test.describe('Dashboard CRUD API coverage', () => {
   test('anonymous callers cannot reach dashboard data or mutations', async () => {
     const api = await request.newContext({ baseURL });
@@ -62,6 +76,14 @@ test.describe('Dashboard CRUD API coverage', () => {
     expect((await api.get('/api/Orders')).status()).toBe(401);
     expect((await api.post('/api/Products', { data: {} })).status()).toBe(401);
     expect((await api.post('/api/Cards/hold', { form: { companyCardTypeId: '1' } })).status()).toBe(401);
+    await api.dispose();
+  });
+
+  test('authenticated users without dynamic permissions receive 403', async () => {
+    const api = await loginAsCustomer();
+    expect((await api.get('/api/Payments')).status()).toBe(403);
+    expect((await api.get('/api/Orders')).status()).toBe(403);
+    expect((await api.post('/api/Products', { data: {} })).status()).toBe(403);
     await api.dispose();
   });
 

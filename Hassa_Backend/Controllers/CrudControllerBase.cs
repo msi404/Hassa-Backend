@@ -1,3 +1,4 @@
+using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Services.Interfaces;
@@ -14,7 +15,8 @@ public abstract class CrudControllerBase<TDto, TCreateDto, TUpdateDto, TFilterDt
     protected readonly IServiceBase<TDto, TCreateDto, TUpdateDto, TFilterDto> Service = service;
 
     [HttpGet]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public virtual async Task<IActionResult> GetAll([FromQuery] TFilterDto filter)
     {
         var result = await Service.GetAll(filter);
@@ -23,7 +25,8 @@ public abstract class CrudControllerBase<TDto, TCreateDto, TUpdateDto, TFilterDt
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public virtual async Task<IActionResult> GetById(Guid id)
     {
         var dto = await Service.GetById(id);
@@ -34,7 +37,8 @@ public abstract class CrudControllerBase<TDto, TCreateDto, TUpdateDto, TFilterDt
     }
 
     [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> Create([FromBody] TCreateDto dto)
     {
         var created = await Service.Create(dto);
@@ -43,7 +47,8 @@ public abstract class CrudControllerBase<TDto, TCreateDto, TUpdateDto, TFilterDt
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> Update(Guid id, [FromBody] TUpdateDto dto)
     {
         var updated = await Service.Update(id, dto);
@@ -54,7 +59,8 @@ public abstract class CrudControllerBase<TDto, TCreateDto, TUpdateDto, TFilterDt
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> Delete(Guid id)
     {
         var deleted = await Service.Delete(id);

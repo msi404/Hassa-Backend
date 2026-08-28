@@ -49,6 +49,42 @@ public sealed class UserPaymentMethodServiceTests
     }
 
     [Fact]
+    public async Task QiCard_saved_method_charge_uses_configured_authentication_mode()
+    {
+        var handler = new CapturingHandler(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"paymentId":"provider-payment","status":"SUCCESS","canceled":false}""",
+                System.Text.Encoding.UTF8,
+                "application/json")
+        });
+        var gateway = new QiCardGateway(
+            new HttpClient(handler),
+            Options.Create(new QiCardOptions
+            {
+                BaseUrl = "https://provider/api/v1/",
+                TerminalId = "terminal",
+                Username = "user",
+                Password = "password",
+                FinishPaymentUrl = "https://frontend/result",
+                NotificationUrl = "https://backend/callback",
+                AllowUnauthenticatedTokenCharges = true
+            }),
+            NullLogger<QiCardGateway>.Instance);
+
+        var result = await gateway.ChargeTokenAsync(new ChargeTokenRequest
+        {
+            Amount = 1_000,
+            Token = "saved-token"
+        });
+
+        Assert.Equal(PaymentStatus.Paid, result.Status);
+        using var document = JsonDocument.Parse(handler.RequestBody!);
+        Assert.True(document.RootElement.GetProperty("withoutAuthenticate").GetBoolean());
+        Assert.False(document.RootElement.GetProperty("recurrent").GetBoolean());
+    }
+
+    [Fact]
     public async Task QiCard_pay_and_save_requests_a_non_recurring_token()
     {
         var handler = new CapturingHandler(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
@@ -415,6 +451,12 @@ public sealed class UserPaymentMethodServiceTests
         var issuances = await fixture.Context.Set<CardIssuance>().OrderBy(row => row.UnitIndex).ToListAsync();
         Assert.Equal(2, issuances.Count);
         Assert.Equal([0, 1], issuances.Select(row => row.UnitIndex));
+        Assert.Equal(
+            issuances.Select(row => row.Id).Order(),
+            first.Cards.Select(card => card.CardId).Order());
+        Assert.Equal(
+            issuances.Select(row => row.Id).Order(),
+            second.Cards.Select(card => card.CardId).Order());
     }
 
     [Fact]
@@ -536,9 +578,11 @@ public sealed class UserPaymentMethodServiceTests
             NullLogger<FulfillmentService>.Instance);
 
         var cards = await service.GetCardsForOrderAsync(order.Id);
+        var revealed = await service.RevealCardAsync(order.Id, expectedCardIds[0]);
 
         Assert.Equal(2, cards.Count);
         Assert.Equal(expectedCardIds.Order(), cards.Select(card => card.CardId).Order());
+        Assert.Equal(expectedCardIds[0], revealed.CardId);
     }
 
     private static CardIssuance CreateIssuance(

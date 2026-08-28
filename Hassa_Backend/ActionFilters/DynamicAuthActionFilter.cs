@@ -1,4 +1,6 @@
 using Hassa_Backend.Data;
+using Hassa_Backend.Models.Entities.UserManagment;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -7,7 +9,7 @@ using System.Security.Claims;
 
 namespace Hassa_Backend.ActionFilters
 {
-    public class DynamicAuthActionFilter : IAsyncActionFilter
+    public class DynamicAuthActionFilter : IAsyncAuthorizationFilter
     {
         private readonly AppData _dbContext;
 
@@ -16,12 +18,15 @@ namespace Hassa_Backend.ActionFilters
             _dbContext = dbContext;
         }
 
-        public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+        public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
         {
+            if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+                return;
+
             var controllerActionDescriptor = context.ActionDescriptor as ControllerActionDescriptor;
             if (controllerActionDescriptor == null)
             {
-                await next();
+                context.Result = new ForbidResult();
                 return;
             }
 
@@ -41,12 +46,17 @@ namespace Hassa_Backend.ActionFilters
                 return;
             }
 
-            string controllerName = controllerActionDescriptor.ControllerName;
-            string actionName = controllerActionDescriptor.ActionName;
+            // SuperAdmin must be able to bootstrap and repair the permission matrix. JWT role
+            // claims are checked against the user's current database roles during authentication.
+            if (userRoles.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
+                return;
 
-            string requiredPermission = $"{controllerName}.{actionName}".ToLowerInvariant();
+            var controllerName = controllerActionDescriptor.ControllerName;
+            var actionName = controllerActionDescriptor.ActionName;
 
-            bool hasPermission = await HasPermission(userRoles, requiredPermission);
+            var requiredPermission = $"{controllerName}.{actionName}".ToLowerInvariant();
+
+            var hasPermission = await HasPermission(userRoles, requiredPermission);
 
             if (!hasPermission)
             {
@@ -54,17 +64,16 @@ namespace Hassa_Backend.ActionFilters
                 return;
             }
 
-            await next();
         }
 
         private async Task<bool> HasPermission(List<string> roles, string requiredPermission)
         {
             return await _dbContext.Roles
                 .AsNoTracking()
-                .Where(r => roles.Contains(r.Name))
+                .Where(r => r.Name != null && roles.Contains(r.Name))
                 .SelectMany(r => r.RolePermissions)
                 .Select(rp => rp.Permission)
-                .AnyAsync(p => p.FullName == requiredPermission);
+                .AnyAsync(permission => permission != null && permission.FullName == requiredPermission);
         }
     }
 }
