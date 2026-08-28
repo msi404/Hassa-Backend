@@ -38,9 +38,6 @@
     <Content Include="..\.dockerignore">
       <Link>.dockerignore</Link>
     </Content>
-    <Content Include=".dev\Boxy.txt" />
-    <Content Include=".dev\Boxy.openapi.json" />
-    <Content Include=".dev\Payment-Tokenization.pdf" />
   </ItemGroup>
 
   <ItemGroup>

@@ -25,7 +25,7 @@ namespace Hassa_Backend.Services.Auth
     public class AuthService : IAuthServices
     {
         private const string JwtIssuer = "store.hassa.net";
-        private const int JwtExpiryDays = 30;
+        private const int JwtExpiryDays = 1;
         private const int AccountNotVerifiedCode = 222;
 
         private readonly AppData _context;
@@ -55,10 +55,17 @@ namespace Hassa_Backend.Services.Auth
                     (form.Username != null && u.UserName == form.Username) ||
                     (form.phoneNumber != null && u.PhoneNumber == form.phoneNumber));
 
-            // Validate credentials before disclosing anything about the account's OTP state,
-            // otherwise this endpoint leaks phone numbers / account existence pre-auth.
-            if (user is null || !await _userManager.CheckPasswordAsync(user, form.Password))
+            // Keep the response deliberately generic to avoid account enumeration.
+            if (user is null || await _userManager.IsLockedOutAsync(user))
                 return BaseResponse<LoginResDTO>.Fail("Invalid Credentials", 401);
+
+            if (!await _userManager.CheckPasswordAsync(user, form.Password))
+            {
+                await _userManager.AccessFailedAsync(user);
+                return BaseResponse<LoginResDTO>.Fail("Invalid Credentials", 401);
+            }
+
+            await _userManager.ResetAccessFailedCountAsync(user);
 
             if (!user.IsOTPActivated)
                 return BaseResponse<LoginResDTO>.Fail(user.PhoneNumber ?? string.Empty, AccountNotVerifiedCode);

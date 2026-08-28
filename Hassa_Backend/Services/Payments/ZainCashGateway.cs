@@ -178,27 +178,27 @@ public sealed class ZainCashGateway : IPaymentGateway
         };
     }
 
-    public Task<PaymentVerificationResult> HandleCallbackAsync(
+    public async Task<PaymentVerificationResult> HandleCallbackAsync(
         PaymentCallbackData data,
         CancellationToken cancellationToken = default)
     {
         if (!data.Query.TryGetValue("token", out var token) || string.IsNullOrWhiteSpace(token))
         {
-            return Task.FromResult(new PaymentVerificationResult
+            return new PaymentVerificationResult
             {
                 Status = PaymentStatus.Failed,
                 Error = "Missing ZainCash callback token."
-            });
+            };
         }
 
-        var signingKey = FirstNonEmpty(_options.ApiKey, _options.ClientSecret);
+        var signingKey = _options.CallbackSigningKey;
         if (string.IsNullOrWhiteSpace(signingKey))
         {
-            return Task.FromResult(new PaymentVerificationResult
+            return new PaymentVerificationResult
             {
                 Status = PaymentStatus.Failed,
                 Error = "ZainCash callback signing key is not configured."
-            });
+            };
         }
 
         try
@@ -229,30 +229,31 @@ public sealed class ZainCashGateway : IPaymentGateway
                 ? dataElement
                 : root;
 
-            var status = ReadString(details, "currentStatus")
-                ?? ReadString(details, "status")
-                ?? ReadString(root, "status");
             var reference = ReadString(details, "transactionId")
                 ?? ReadString(details, "id")
                 ?? ReadString(root, "id")
                 ?? string.Empty;
-
-            return Task.FromResult(new PaymentVerificationResult
+            if (string.IsNullOrWhiteSpace(reference))
             {
-                Status = MapStatus(status),
-                ProviderReference = reference,
-                RawResponse = token,
-                Error = ReadString(details, "errorMessage")
-            });
+                return new PaymentVerificationResult
+                {
+                    Status = PaymentStatus.Failed,
+                    Error = "ZainCash callback did not contain a transaction reference."
+                };
+            }
+
+            // The redirect token is only a notification. The money state comes from an
+            // authenticated provider inquiry, preventing a leaked callback key from marking paid.
+            return await VerifyAsync(reference, cancellationToken);
         }
         catch (Exception ex) when (ex is SecurityTokenException or JsonException or ArgumentException)
         {
             _logger.LogError(ex, "ZainCash callback token validation failed.");
-            return Task.FromResult(new PaymentVerificationResult
+            return new PaymentVerificationResult
             {
                 Status = PaymentStatus.Failed,
                 Error = "Invalid ZainCash callback token."
-            });
+            };
         }
     }
 

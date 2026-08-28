@@ -1,6 +1,8 @@
 using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Services.Interfaces;
+using Hassa_Backend.Helpers;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers;
@@ -8,6 +10,7 @@ namespace Hassa_Backend.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [SwaggerGroup("dashboard")]
+[Authorize(Policy = AuthorizationPolicies.Dashboard)]
 public sealed class UploadController(IFileStorageService storage) : ControllerBase
 {
     [HttpGet]

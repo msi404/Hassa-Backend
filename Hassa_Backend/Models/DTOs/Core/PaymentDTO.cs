@@ -16,7 +16,6 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string Gateway { get; set; } = string.Empty;
         public string PaymentId { get; set; } = string.Empty;
         public string ErrorMessage { get; set; } = string.Empty;
-        public string GatewayResponse { get; set; } = string.Empty;
     }
 
     public class PaymentCreateDTO
@@ -33,7 +32,6 @@ namespace Hassa_Backend.Models.DTOs.Core
         public PaymentStatus PaymentStatus { get; set; }
         public string PaymentId { get; set; } = string.Empty;
         public string ErrorMessage { get; set; } = string.Empty;
-        public string GatewayResponse { get; set; } = string.Empty;
     }
 
     public class PaymentFilterDTO : BaseFilter

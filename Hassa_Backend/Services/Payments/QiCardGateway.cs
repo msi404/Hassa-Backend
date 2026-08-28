@@ -183,7 +183,11 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
 
     public async Task<PaymentVerificationResult> VerifyAsync(string providerReference, CancellationToken cancellationToken = default)
     {
-        var response = await _httpClient.GetAsync($"payment/{providerReference}/status", cancellationToken);
+        if (string.IsNullOrWhiteSpace(providerReference) || providerReference.Length > 256)
+            throw new ArgumentException("QiCard payment reference is invalid.", nameof(providerReference));
+
+        var encodedReference = Uri.EscapeDataString(providerReference);
+        var response = await _httpClient.GetAsync($"payment/{encodedReference}/status", cancellationToken);
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
@@ -362,8 +366,8 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
     {
         if (string.IsNullOrWhiteSpace(_options.PublicKey))
         {
-            _logger.LogWarning("QiCard webhook signature check skipped: no QiCard:PublicKey configured.");
-            return true;
+            _logger.LogError("QiCard webhook rejected because QiCard:PublicKey is not configured.");
+            return false;
         }
 
         if (!data.Headers.TryGetValue("X-Signature", out var signatureHeader) || string.IsNullOrWhiteSpace(signatureHeader))

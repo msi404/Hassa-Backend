@@ -1,6 +1,8 @@
 ﻿using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Services.Auth;
+using Hassa_Backend.Helpers;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
@@ -10,6 +12,7 @@ namespace Hassa_Backend.Controllers
     [Route("api/[controller]")]
     [ApiController]
     [SwaggerGroup("dashboard")]
+    [Authorize(Policy = AuthorizationPolicies.ProviderOperations)]
     public class RolePermissionController : ControllerBase
     {
         private readonly IRolePermissionService _rolePermissionService;

@@ -98,6 +98,20 @@ async function login(): Promise<APIRequestContext> {
   });
 }
 
+async function adminLogin(): Promise<APIRequestContext> {
+  const anonymous = await request.newContext({ baseURL });
+  const response = await anonymous.post('/api/Auth/login', {
+    data: { username: 'e2e.admin', password: 'E2eAdmin!12345' }
+  });
+  expect(response.status()).toBe(200);
+  const envelope = await body<{ token: string }>(response);
+  await anonymous.dispose();
+  return request.newContext({
+    baseURL,
+    extraHTTPHeaders: { Authorization: `Bearer ${envelope.data.token}` }
+  });
+}
+
 async function clearCart(api: APIRequestContext) {
   const current = await api.get('/api/Cart');
   expect(current.status()).toBe(200);
@@ -634,6 +648,7 @@ test.describe('Hassa customer API smoke tests', () => {
 
   test('customer can preview and apply a product-scoped promo code restricted by phone number', async () => {
     const api = await login();
+    const admin = await adminLogin();
     await clearCart(api);
     let promotionId: string | undefined;
 
@@ -646,7 +661,7 @@ test.describe('Hassa customer API smoke tests', () => {
       expect(added.status()).toBe(200);
 
       const promoCode = `PREVIEW-${Date.now()}`;
-      const created = await api.post('/api/Promotions', {
+      const created = await admin.post('/api/Promotions', {
         data: {
           promoCode,
           discountType: 1,
@@ -691,8 +706,9 @@ test.describe('Hassa customer API smoke tests', () => {
         totalAmount: 860
       });
     } finally {
-      if (promotionId) await api.delete(`/api/Promotions/${promotionId}`);
+      if (promotionId) await admin.delete(`/api/Promotions/${promotionId}`);
       await clearCart(api);
+      await admin.dispose();
       await api.dispose();
     }
   });

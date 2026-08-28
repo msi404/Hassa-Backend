@@ -15,6 +15,7 @@ namespace Hassa_Backend.Models.DTOs.Auth.OTP
 
     public class OtpEntry
     {
+        public object SyncRoot { get; } = new();
         public string Key { get; set; } = default!;
         public string CodeHash { get; set; } = default!; 
         public byte[] Salt { get; set; } = default!; 

@@ -133,6 +133,7 @@ namespace Hassa_Backend.Extensions
 
         public static WebApplication UseAuth(this WebApplication app)
         {
+            app.UseRateLimiter();
             app.UseAuthentication();
             app.UseAuthorization();
             return app;
@@ -148,7 +149,7 @@ namespace Hassa_Backend.Extensions
         }
         public static WebApplication UseCustomScalar(this WebApplication app)
         {
-            app.MapOpenApi();
+            app.MapOpenApi().AllowAnonymous();
 
             app.MapScalarApiReference(options =>
             {
@@ -160,7 +161,7 @@ namespace Hassa_Backend.Extensions
                     .WithPreferredScheme("Bearer")
                     .WithTheme(ScalarTheme.DeepSpace)
                     .WithDownloadButton(true);
-            });
+            }).AllowAnonymous();
 
             return app;
         }

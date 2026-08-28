@@ -3,6 +3,7 @@ using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hassa_Backend.Controllers;
@@ -10,6 +11,7 @@ namespace Hassa_Backend.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [SwaggerGroup("dashboard")]
+[Authorize(Policy = AuthorizationPolicies.Dashboard)]
 public sealed class PaymentTransactionsController(IServiceManger services) : ControllerBase
 {
     private IPaymentTransactionService Transactions => services.PaymentTransactionService;

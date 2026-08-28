@@ -25,7 +25,7 @@ namespace Hassa_Backend.Services.Auth
     public class CustomerAuthService : ICustomerAuthServices
     {
         private const string JwtIssuer = "store.hassa.net";
-        private const int JwtExpiryDays = 30;
+        private const int JwtExpiryDays = 1;
         private const int AccountNotVerifiedCode = 222;
 
         private readonly AppData _context;
@@ -73,13 +73,9 @@ namespace Hassa_Backend.Services.Auth
 
             if (!dto.IsAuth)
             {
-                var verification = await _otp.VerifyOtpAsync(formattedPhoneNumber, dto.Code);
-                if (!verification.IsSuccess)
-                    return BaseResponse<LoginResDTO>.Fail(verification.Message ?? "Invalid or expired OTP", 401);
-
-                return BaseResponse<LoginResDTO>.Fail("Otp varified", 215);
-
-
+                return BaseResponse<LoginResDTO>.Fail(
+                    "Unregistered customers must submit the verification code with the registration request.",
+                    StatusCodes.Status400BadRequest);
             }
             var user = await _userManager.Users.FirstOrDefaultAsync(u => u.PhoneNumber == dto.PhoneNumber);
             if (user == null)
@@ -100,6 +96,12 @@ namespace Hassa_Backend.Services.Auth
 
         public async Task<BaseResponse<LoginResDTO>> Register(CustomerRegistration dto)
         {
+            var verification = await _otp.VerifyOtpAsync("964" + dto.PhoneNumber, dto.OtpCode);
+            if (!verification.IsSuccess)
+                return BaseResponse<LoginResDTO>.Fail(
+                    verification.Message ?? "Invalid or expired verification code.",
+                    StatusCodes.Status401Unauthorized);
+
             var user = new User
             {
                 UserName = dto.PhoneNumber,

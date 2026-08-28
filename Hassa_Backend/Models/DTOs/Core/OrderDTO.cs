@@ -51,7 +51,6 @@ namespace Hassa_Backend.Models.DTOs.Core
     public class OrderUpdateDTO
     {
         public OrderStatus Status { get; set; }
-        public PaymentStatus PaymentStatus { get; set; }
         public string? ExternalReference { get; set; }
     }
 

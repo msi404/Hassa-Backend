@@ -4,6 +4,17 @@ using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 using Hassa_Backend.Models.Entities.UserManagment;
 
+// DOTNET_ENVIRONMENT has host-level precedence when both variables are present. This matters for
+// test runners because launchSettings.json can otherwise contribute ASPNETCORE_ENVIRONMENT=Development.
+var startupEnvironment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+    ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+if (!string.Equals(startupEnvironment, "Testing", StringComparison.OrdinalIgnoreCase))
+{
+    EnvFileLoader.LoadFirstAvailable(
+        Path.Combine(Directory.GetCurrentDirectory(), ".env"),
+        Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", ".env")));
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 ConfigProvider.config = builder.Configuration;
@@ -55,25 +66,14 @@ app.UseAuth();
 //await app.UseSeeder();
 //await app.UseDomainSeeder();
 //await app.UseSeedRolePermissions(Roles.SuperAdmin);
-/*
-// Seeders query the current EF model, so local/test databases must be migrated first.
-// Production migrations remain part of the deployment workflow.
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
-    await app.UseDatabaseMigrations();
-
 // Small, deterministic fixture set used only by the isolated Playwright suite.
 if (app.Environment.IsEnvironment("Testing"))
     await app.UseE2eDataSeeder();
-
-// Demo catalog, customers, orders and payments - local development only.
-if (app.Environment.IsDevelopment())
-    await app.UseDemoDataSeeder();
-*/
 
 app.UseCustomScalar();
 
 app.MapControllers();
 
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html").AllowAnonymous();
 
 app.Run();

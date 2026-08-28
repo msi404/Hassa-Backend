@@ -7,4 +7,4 @@ namespace Hassa_Backend.Controllers;
 [SwaggerGroup("app", "dashboard")]
 [SwaggerWriteGroup("dashboard")]
 public sealed class RegionsController(IServiceManger services)
-    : CrudControllerBase<RegionDTO, RegionCreateDTO, RegionUpdateDTO, RegionFilterDTO>(services.RegionService);
+    : PublicReadCrudControllerBase<RegionDTO, RegionCreateDTO, RegionUpdateDTO, RegionFilterDTO>(services.RegionService);
