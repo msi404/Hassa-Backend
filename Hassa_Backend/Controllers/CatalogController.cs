@@ -16,7 +16,8 @@ namespace Hassa_Backend.Controllers;
 [Route("api/catalog")]
 [ApiController]
 [SwaggerGroup("dashboard")]
-[Authorize(Policy = AuthorizationPolicies.Dashboard)]
+[Authorize]
+[ServiceFilter(typeof(DynamicAuthActionFilter))]
 public sealed class CatalogController(ICatalogProviderFactory catalogProviderFactory, ILikeCardService likeCardService) : ControllerBase
 {
     // GET /api/catalog/Nojoom/products                       - everything Nojoom exposes (no categories)

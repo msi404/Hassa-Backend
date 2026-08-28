@@ -19,7 +19,8 @@ public class QiCardOptions
     /// without granting recurring/off-session capability.
     public string DefaultTokenType { get; set; } = "NON_RECUR";
 
-    /// QiCard documents withoutAuthenticate as a sandbox/testing switch. Keep this false in
-    /// production unless QiCard explicitly enables and approves the server-to-server token flow.
+    /// Enables a server-side saved-token charge without starting a new 3DS challenge. The REST
+    /// checkout flow cannot complete a challenge because it has no browser/SDK interaction.
+    /// Enable only for terminals where QiCard has approved this token-charge capability.
     public bool AllowUnauthenticatedTokenCharges { get; set; }
 }

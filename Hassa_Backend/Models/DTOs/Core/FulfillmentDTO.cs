@@ -10,6 +10,7 @@ namespace Hassa_Backend.Models.DTOs.Core
 
     public class IssuedCardDTO
     {
+        public Guid CardId { get; set; }
         public Guid OrderItemId { get; set; }
         public int ApiProductId { get; set; }
         public string ProductName { get; set; } = string.Empty;

@@ -35,7 +35,8 @@ public sealed class OffersController(IOfferService offers) : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     [SwaggerGroup("dashboard")]
     public async Task<IActionResult> Create([FromBody] CreateOfferRequest request)
     {
@@ -45,7 +46,8 @@ public sealed class OffersController(IOfferService offers) : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     [SwaggerGroup("dashboard")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateOfferRequest request)
     {
@@ -57,7 +59,8 @@ public sealed class OffersController(IOfferService offers) : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     [SwaggerGroup("dashboard")]
     public async Task<IActionResult> Delete(Guid id)
     {

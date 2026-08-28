@@ -18,7 +18,8 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     private IOrderService Orders => services.OrderService;
 
     [HttpGet]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> GetAll([FromQuery] OrderFilterDTO filter)
     {
         var result = await Orders.GetAll(filter);
@@ -27,7 +28,8 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> GetById(Guid id)
     {
         var dto = await Orders.GetById(id);
@@ -38,7 +40,8 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.Dashboard)]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> Update(Guid id, [FromBody] OrderUpdateDTO dto)
     {
         try

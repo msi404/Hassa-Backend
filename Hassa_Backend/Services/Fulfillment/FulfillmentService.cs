@@ -168,6 +168,7 @@ public sealed class FulfillmentService(
             CanRetry = issuanceErrorCode == FulfillmentResponse.LikeCardInsufficientBalanceErrorCode,
             Cards = issuances.Select(c => new IssuedCardDTO
             {
+                CardId = c.Id,
                 OrderItemId = c.OrderItemId,
                 ApiProductId = c.ApiProductId,
                 ProductName = items.GetValueOrDefault(c.OrderItemId)?.Name ?? string.Empty,
@@ -229,6 +230,7 @@ public sealed class FulfillmentService(
 
         return new IssuedCardDTO
         {
+            CardId = issuance.Id,
             OrderItemId = issuance.OrderItemId,
             ApiProductId = issuance.ApiProductId,
             ProductName = item?.Name ?? string.Empty,

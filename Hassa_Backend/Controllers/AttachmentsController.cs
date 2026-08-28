@@ -23,6 +23,7 @@ namespace Hassa_Backend.Controllers
         }
         [SwaggerGroup("app", "Dashboard")]
         [Authorize]
+        [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpPost("Image")]
         public async Task<ActionResult<BaseResponse<string>>> UploadImage([Required] IFormFile file)
         {
@@ -41,6 +42,7 @@ namespace Hassa_Backend.Controllers
         }
         [SwaggerGroup("app", "Dashboard")]
         [Authorize]
+        [ServiceFilter(typeof(DynamicAuthActionFilter))]
         [HttpPost("file")]
         public async Task<ActionResult<BaseResponse<string>>> UploadFile([Required] IFormFile file)
         {

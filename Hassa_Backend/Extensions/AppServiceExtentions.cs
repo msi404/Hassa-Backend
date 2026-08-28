@@ -176,10 +176,6 @@ public static class AppServicesExtensions
             options.FallbackPolicy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
                 .Build();
-            options.AddPolicy(AuthorizationPolicies.Dashboard, policy =>
-                policy.RequireRole(Roles.SuperAdmin, Roles.Admin));
-            options.AddPolicy(AuthorizationPolicies.ProviderOperations, policy =>
-                policy.RequireRole(Roles.SuperAdmin));
         });
 
         var authenticationPermitLimit = ConfigProvider.config
