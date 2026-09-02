@@ -14,6 +14,7 @@ namespace Hassa_Backend.Services.Auth
             OtpDeliveryChannel channel,
             CancellationToken cancellationToken = default);
         Task<BaseResponse<bool>> VerifyOtpAsync(string phoneNumber, string code);
+        Task<BaseResponse<bool>> VerifyOtpNoDeleteAsync(string phoneNumber, string code);
     }
 
     public class OTPService : IOTPServices
@@ -71,6 +72,49 @@ namespace Hassa_Backend.Services.Auth
             return BaseResponse<string>.Success(phoneNumber, $"Verification code sent via {channel}");
         }
 
+        public Task<BaseResponse<bool>> VerifyOtpNoDeleteAsync(string phoneNumber, string code)
+        {
+            var normalizedPhoneNumber = NormalizeIraqiPhoneNumber(phoneNumber);
+            if (normalizedPhoneNumber is null)
+                return Task.FromResult(BaseResponse<bool>.Fail("Invalid Iraqi phone number format.", 400));
+
+            var key = CacheKey(normalizedPhoneNumber);
+
+            if (!_cache.TryGetValue(key, out OtpEntry? entry) || entry is null)
+                return Task.FromResult(BaseResponse<bool>.Fail("Verification code expired or not found.", 400));
+
+            lock (entry.SyncRoot)
+            {
+                if (entry.ExpiresAt < DateTimeOffset.UtcNow)
+                {
+                    _cache.Remove(key);
+                    return Task.FromResult(BaseResponse<bool>.Fail("Verification code has expired.", 400));
+                }
+
+                if (entry.RemainingAttempts <= 0)
+                {
+                    _cache.Remove(key);
+                    return Task.FromResult(BaseResponse<bool>.Fail("Too many failed attempts. Request a new code.", 429));
+                }
+
+                var candidateHash = HashCode(code, entry.Salt);
+                var isMatch = CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(candidateHash),
+                    Encoding.UTF8.GetBytes(entry.CodeHash));
+
+                if (!isMatch)
+                {
+                    entry.RemainingAttempts--;
+                    if (entry.RemainingAttempts == 0)
+                        _cache.Remove(key);
+                    else
+                        _cache.Set(key, entry, entry.ExpiresAt - DateTimeOffset.UtcNow);
+                    return Task.FromResult(BaseResponse<bool>.Fail("Invalid verification code.", 400));
+                }
+
+                return Task.FromResult(BaseResponse<bool>.Success(true, "Verification successful"));
+            }
+        }
         public Task<BaseResponse<bool>> VerifyOtpAsync(string phoneNumber, string code)
         {
             var normalizedPhoneNumber = NormalizeIraqiPhoneNumber(phoneNumber);

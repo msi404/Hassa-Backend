@@ -74,7 +74,7 @@ namespace Hassa_Backend.Services.Auth
 
             if (!dto.IsAuth)
             {
-                var verification = await _otp.VerifyOtpAsync(formattedPhoneNumber, dto.Code);
+                var verification = await _otp.VerifyOtpNoDeleteAsync(formattedPhoneNumber, dto.Code);
                 if (!verification.IsSuccess)
                     return BaseResponse<LoginResDTO>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
 
@@ -102,6 +102,7 @@ namespace Hassa_Backend.Services.Auth
 
         public async Task<BaseResponse<LoginResDTO>> Register(CustomerRegistration dto)
         {
+            
             var verification = await _otp.VerifyOtpAsync("964" + dto.PhoneNumber, dto.OtpCode);
             if (!verification.IsSuccess)
                 return BaseResponse<LoginResDTO>.Fail(
