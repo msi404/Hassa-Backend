@@ -20,12 +20,13 @@ namespace Hassa_Backend.Services.Auth
         Task<BaseResponse<LoginResDTO>> Register(CustomerRegistration dto);
 
         Task<BaseResponse<Guid>> InternalRegister(RegisterDTO form, string role);
+        Task<BaseResponse<bool>> VerifyOTP(OTPVerificationDTO form);
     }
 
     public class CustomerAuthService : ICustomerAuthServices
     {
         private const string JwtIssuer = "store.hassa.net";
-        private const int JwtExpiryDays = 1;
+        private const int JwtExpiryDays = 365;
         private const int AccountNotVerifiedCode = 222;
 
         private readonly AppData _context;
@@ -73,9 +74,12 @@ namespace Hassa_Backend.Services.Auth
 
             if (!dto.IsAuth)
             {
-                return BaseResponse<LoginResDTO>.Fail(
-                    "Unregistered customers must submit the verification code with the registration request.",
-                    StatusCodes.Status400BadRequest);
+                var verification = await _otp.VerifyOtpAsync(formattedPhoneNumber, dto.Code);
+                if (!verification.IsSuccess)
+                    return BaseResponse<LoginResDTO>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
+
+                return BaseResponse<LoginResDTO>.Fail("OTP Verified", 215);
+
             }
             var user = await _userManager.Users.FirstOrDefaultAsync(u => u.PhoneNumber == dto.PhoneNumber);
             if (user == null)
@@ -92,6 +96,8 @@ namespace Hassa_Backend.Services.Auth
             return await IssueLoginResponseAsync(user, role, "Login Successful", dto.Platform);
 
         }
+        
+        
 
 
         public async Task<BaseResponse<LoginResDTO>> Register(CustomerRegistration dto)
@@ -109,6 +115,7 @@ namespace Hassa_Backend.Services.Auth
                 FullName = dto.Name,
                 Gender = dto.Gender,
                 Email = dto.Email,
+                IsOTPActivated = true
             };
             var roleExists = await _roleManager.RoleExistsAsync(Roles.Customer);
             if (!roleExists)
@@ -125,30 +132,14 @@ namespace Hassa_Backend.Services.Auth
 
         }
 
-        public async Task<BaseResponse<LoginResDTO>> VerifyOTP(OTPVerificationDTO form)
+        public async Task<BaseResponse<bool>> VerifyOTP(OTPVerificationDTO form)
         {
-            var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == form.PhoneNumber);
-            if (user == null)
-                return BaseResponse<LoginResDTO>.Fail("User not found", 404);
-
-            var verification = await _otp.VerifyOtpAsync(form.PhoneNumber, form.OTPCode);
+            var formattedPhoneNumber = "964" + form.PhoneNumber;
+            var verification = await _otp.VerifyOtpAsync(formattedPhoneNumber, form.OTPCode);
             if (!verification.IsSuccess)
-                return BaseResponse<LoginResDTO>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
-
-            if (!user.IsOTPActivated)
-            {
-                user.IsOTPActivated = true;
-                var result = await _userManager.UpdateAsync(user);
-                if (!result.Succeeded)
-                {
-                    var errorMsg = "Failed to update user: " + string.Join(", ", result.Errors.Select(e => e.Description));
-                    return BaseResponse<LoginResDTO>.Fail(errorMsg, 400);
-                }
-            }
-
-            var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? Roles.User;
-
-            return await IssueLoginResponseAsync(user, role, "Verification complete", form.Platform);
+                return BaseResponse<bool>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
+            
+            return BaseResponse<bool>.Success(true);
         }
 
         public async Task<BaseResponse<string>> SendOTP(string phoneNumber, OtpDeliveryChannel channel)
