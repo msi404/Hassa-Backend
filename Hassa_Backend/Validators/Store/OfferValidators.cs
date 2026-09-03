@@ -9,6 +9,8 @@ public sealed class CreateOfferRequestValidator : AbstractValidator<CreateOfferR
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Description).MaximumLength(1000);
+        RuleFor(x => x.ImagePath).MaximumLength(512)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
         RuleFor(x => x.DiscountPrice).GreaterThanOrEqualTo(0);
         RuleFor(x => x.StartDate).LessThanOrEqualTo(x => x.EndDate);
 
@@ -32,6 +34,8 @@ public sealed class UpdateOfferRequestValidator : AbstractValidator<UpdateOfferR
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Description).MaximumLength(1000);
+        RuleFor(x => x.ImagePath).MaximumLength(512)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
         RuleFor(x => x.DiscountPrice).GreaterThanOrEqualTo(0);
         RuleFor(x => x.StartDate).LessThanOrEqualTo(x => x.EndDate);
 

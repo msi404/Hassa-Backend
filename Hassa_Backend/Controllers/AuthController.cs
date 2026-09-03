@@ -1,5 +1,6 @@
 using Hassa_Backend.Models.DTOs.Auth;
 using Hassa_Backend.Models.DTOs.Auth.OTP;
+using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -15,10 +16,12 @@ namespace Hassa_Backend.Controllers
     public class AuthController : ControllerBase
     {
         private readonly IAuthServices _authServices;
+        private readonly ITokenService _tokenService;
 
-        public AuthController(IAuthServices authServices)
+        public AuthController(IAuthServices authServices, ITokenService tokenService)
         {
             _authServices = authServices;
+            _tokenService = tokenService;
         }
 
         [HttpPost("login")]
@@ -40,6 +43,20 @@ namespace Hassa_Backend.Controllers
         {
             var response = await _authServices.VerifyOTP(form);
             return StatusCode(response.StateCode, response);
+        }
+
+        [HttpPost("refresh")]
+        public async Task<IActionResult> Refresh([FromBody] RefreshRequestDTO form)
+        {
+            var response = await _tokenService.RefreshAsync(form.RefreshToken);
+            return StatusCode(response.StateCode, response);
+        }
+
+        [HttpPost("logout")]
+        public async Task<IActionResult> Logout([FromBody] RefreshRequestDTO form)
+        {
+            await _tokenService.RevokeAsync(form.RefreshToken);
+            return Ok(BaseResponse<string>.Success("Signed out.", "Success", StatusCodes.Status200OK));
         }
 
         [HttpPost("send-otp")]

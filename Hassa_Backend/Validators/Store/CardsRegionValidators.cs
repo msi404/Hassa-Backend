@@ -9,6 +9,8 @@ public sealed class CardRegionCreateDTOValidator : AbstractValidator<CardRegionC
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
         RuleFor(x => x.NameEn).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.ImagePath).MaximumLength(512)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
     }
 }
 
@@ -18,5 +20,7 @@ public sealed class CardRegionUpdateDTOValidator : AbstractValidator<CardRegionU
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
         RuleFor(x => x.NameEn).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.ImagePath).MaximumLength(512)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
     }
 }

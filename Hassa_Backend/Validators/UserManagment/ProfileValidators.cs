@@ -28,7 +28,6 @@ public sealed class ProfileUpdatePhotoDTOValidator : AbstractValidator<ProfileUp
     {
         RuleFor(x => x.ImageUrl)
             .NotEmpty().MaximumLength(2048)
-            .Must(url => Uri.TryCreate(url, UriKind.RelativeOrAbsolute, out _))
-            .WithMessage("ImageUrl must be a valid URL.");
+            .MustBeSiteRelativeAssetPath();
     }
 }

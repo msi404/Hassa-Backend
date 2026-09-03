@@ -14,6 +14,10 @@ public sealed class ProductCreateDTOValidator : AbstractValidator<ProductCreateD
         RuleFor(x => x.CardCurrency).MaximumLength(10).When(x => x.CardCurrency is not null);
         RuleFor(x => x.BrandId).NotEmpty();
         RuleFor(x => x.PlatformId).NotEmpty();
+        RuleFor(x => x.ImagePath).MaximumLength(2048)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
+        RuleFor(x => x.ImageList)
+            .MustBeSiteRelativeAssetPathList().When(x => !string.IsNullOrWhiteSpace(x.ImageList));
         RuleFor(x => x.PremiumPlanId).MaximumLength(128).When(x => x.PremiumPlanId is not null);
         RuleFor(x => x.CartLimit)
             .Equal(1)
@@ -33,6 +37,10 @@ public sealed class ProductUpdateDTOValidator : AbstractValidator<ProductUpdateD
         RuleFor(x => x.CardCurrency).MaximumLength(10).When(x => x.CardCurrency is not null);
         RuleFor(x => x.BrandId).NotEmpty();
         RuleFor(x => x.PlatformId).NotEmpty();
+        RuleFor(x => x.ImagePath).MaximumLength(2048)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
+        RuleFor(x => x.ImageList)
+            .MustBeSiteRelativeAssetPathList().When(x => !string.IsNullOrWhiteSpace(x.ImageList));
         RuleFor(x => x.PremiumPlanId).MaximumLength(128).When(x => x.PremiumPlanId is not null);
         RuleFor(x => x.CartLimit)
             .Equal(1)

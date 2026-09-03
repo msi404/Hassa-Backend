@@ -12,7 +12,8 @@ public sealed class PlatformCreateDTOValidator : AbstractValidator<PlatformCreat
         RuleFor(x => x.Color1).MaximumLength(16);
         RuleFor(x => x.Color2).MaximumLength(16);
         RuleFor(x => x.PlatformApiId).MaximumLength(64);
-        RuleFor(x => x.ImagePath).MaximumLength(512);
+        RuleFor(x => x.ImagePath).MaximumLength(512)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
     }
 }
 
@@ -25,6 +26,7 @@ public sealed class PlatformUpdateDTOValidator : AbstractValidator<PlatformUpdat
         RuleFor(x => x.Color1).MaximumLength(16);
         RuleFor(x => x.Color2).MaximumLength(16);
         RuleFor(x => x.PlatformApiId).MaximumLength(64);
-        RuleFor(x => x.ImagePath).MaximumLength(512);
+        RuleFor(x => x.ImagePath).MaximumLength(512)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
     }
 }

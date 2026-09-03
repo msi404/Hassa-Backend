@@ -11,7 +11,7 @@ public sealed class BannerCreateDTOValidator : AbstractValidator<BannerCreateDTO
         RuleFor(banner => banner.TitleEn).NotEmpty().MaximumLength(200);
         RuleFor(banner => banner.Description).NotEmpty().MaximumLength(1000);
         RuleFor(banner => banner.DescriptionEn).NotEmpty().MaximumLength(1000);
-        RuleFor(banner => banner.ImagePath).NotEmpty().MaximumLength(512);
+        RuleFor(banner => banner.ImagePath).NotEmpty().MaximumLength(512).MustBeSiteRelativeAssetPath();
         RuleFor(banner => banner.Location).IsInEnum();
     }
 }
@@ -24,7 +24,7 @@ public sealed class BannerUpdateDTOValidator : AbstractValidator<BannerUpdateDTO
         RuleFor(banner => banner.TitleEn).NotEmpty().MaximumLength(200);
         RuleFor(banner => banner.Description).NotEmpty().MaximumLength(1000);
         RuleFor(banner => banner.DescriptionEn).NotEmpty().MaximumLength(1000);
-        RuleFor(banner => banner.ImagePath).NotEmpty().MaximumLength(512);
+        RuleFor(banner => banner.ImagePath).NotEmpty().MaximumLength(512).MustBeSiteRelativeAssetPath();
         RuleFor(banner => banner.Location).IsInEnum();
     }
 }

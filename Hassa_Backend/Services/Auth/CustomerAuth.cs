@@ -25,25 +25,26 @@ namespace Hassa_Backend.Services.Auth
 
     public class CustomerAuthService : ICustomerAuthServices
     {
-        private const string JwtIssuer = "store.hassa.net";
-        private const int JwtExpiryDays = 365;
         private const int AccountNotVerifiedCode = 222;
 
         private readonly AppData _context;
         private readonly UserManager<User> _userManager;
         private readonly RoleManager<ApplicationRole> _roleManager;
         private readonly IOTPServices _otp;
+        private readonly ITokenService _tokenService;
 
         public CustomerAuthService(
             AppData context,
             UserManager<User> userManager,
             RoleManager<ApplicationRole> roleManager,
-            IOTPServices otp)
+            IOTPServices otp,
+            ITokenService tokenService)
         {
             _context = context;
             _userManager = userManager;
             _roleManager = roleManager;
             _otp = otp;
+            _tokenService = tokenService;
         }
 
         public async Task<BaseResponse<string>> Login(string phoneNumber, OtpDeliveryChannel channel)
@@ -183,6 +184,9 @@ namespace Hassa_Backend.Services.Auth
                 return BaseResponse<string>.Fail("Password reset failed: " + errors, 400);
             }
 
+            // A password reset must not leave old sessions alive.
+            await _tokenService.RevokeAllForUserAsync(user.Id);
+
             return BaseResponse<string>.Success("Password updated successfully", "Success", 200);
         }
 
@@ -234,16 +238,15 @@ namespace Hassa_Backend.Services.Auth
 
         private async Task<BaseResponse<LoginResDTO>> IssueLoginResponseAsync(User user, string role, string successMessage, ClientPlatform platform)
         {
-            var secretKey = ConfigProvider.config["Jwt:SecretKey"];
-            if (string.IsNullOrWhiteSpace(secretKey))
-                return BaseResponse<LoginResDTO>.Fail("Server configuration error", 500);
-
-            var token = JwtToken.GenToken(user.Id, role, JwtIssuer, JwtExpiryDays, secretKey, platform);
+            var pair = await _tokenService.IssuePairAsync(user, role, platform);
             var permissions = await GetPermissionsAsync(role);
 
             var response = new LoginResDTO
             {
-                Token = token,
+                Token = pair.Token,
+                RefreshToken = pair.RefreshToken,
+                AccessTokenExpiresAt = pair.AccessTokenExpiresAt,
+                RefreshTokenExpiresAt = pair.RefreshTokenExpiresAt,
                 Id = user.Id,
                 Username = user.UserName ?? string.Empty,
                 FullName = user.FullName,

@@ -118,6 +118,7 @@ public static class AppServicesExtensions
         })
         .AddJwtBearer(options =>
         {
+            options.RequireHttpsMetadata = true;
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,
@@ -547,6 +548,7 @@ public static class AppServicesExtensions
         }
 
         services.AddScoped<IOTPServices, OTPService>();
+        services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IAuthServices, AuthService>();
         services.AddScoped<IRolePermissionService, RolePermissionService>();
 

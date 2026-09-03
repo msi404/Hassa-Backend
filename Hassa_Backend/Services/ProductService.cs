@@ -6,6 +6,7 @@ using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Interfaces;
+using Hassa_Backend.Validators;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
 
@@ -99,7 +100,7 @@ public sealed class ProductService(
             Description = !string.IsNullOrWhiteSpace(dto.Description) ? dto.Description : snapshot.Description ?? string.Empty,
             Title = !string.IsNullOrWhiteSpace(dto.Title) ? dto.Title : snapshot.Name ?? string.Empty,
             TitleEn = !string.IsNullOrWhiteSpace(dto.TitleEn) ? dto.TitleEn : snapshot.Name ?? string.Empty,
-            ImagePath = !string.IsNullOrWhiteSpace(dto.ImagePath) ? dto.ImagePath : snapshot.ImageUrl ?? string.Empty,
+            ImagePath = !string.IsNullOrWhiteSpace(dto.ImagePath) ? dto.ImagePath : SafeProviderImageUrl(snapshot.ImageUrl),
             ImageList = dto.ImageList,
             Currency = dto.Currency,
             Price = dto.Price,
@@ -206,6 +207,28 @@ public sealed class ProductService(
             affectedOffers.Count);
 
         return true;
+    }
+
+    // Image URL returned by the upstream catalog provider (Nojoom / LikeCard). It is not
+    // attacker-controlled, but a spoofed or compromised provider response must not be able
+    // to plant a "javascript:", "data:" or plain-HTTP image reference on a product (M-06).
+    private static string SafeProviderImageUrl(string? providerImageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(providerImageUrl))
+            return string.Empty;
+
+        var url = providerImageUrl.Trim();
+
+        if (AssetPathRules.IsSiteRelativeAssetPath(url))
+            return url;
+
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+            uri.Scheme == Uri.UriSchemeHttps &&
+            string.IsNullOrEmpty(uri.UserInfo) &&
+            uri.IsDefaultPort)
+            return url;
+
+        return string.Empty;
     }
 
     private async Task ValidateRequiredReferencesAsync(Guid brandId, Guid platformId)

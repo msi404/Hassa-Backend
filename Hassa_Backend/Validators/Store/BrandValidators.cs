@@ -9,6 +9,8 @@ public sealed class BrandCreateDTOValidator : AbstractValidator<BrandCreateDTO>
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(200);
         RuleFor(x => x.TitleEn).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.ImagePath).MaximumLength(512)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
     }
 }
 
@@ -18,5 +20,7 @@ public sealed class BrandUpdateDTOValidator : AbstractValidator<BrandUpdateDTO>
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(200);
         RuleFor(x => x.TitleEn).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.ImagePath).MaximumLength(512)
+            .MustBeSiteRelativeAssetPath().When(x => !string.IsNullOrWhiteSpace(x.ImagePath));
     }
 }

@@ -30,15 +30,19 @@ builder.Services.AddAuthConfig();
 builder.Services.CentralizeAPiRespose();
 builder.Services.AddServices(builder.Environment);
 // 1. Configure Forwarded Headers
-/*
+// The app runs behind a TLS-terminating reverse proxy that forwards cleartext HTTP
+// with X-Forwarded-Proto: https. Without honoring that header, Request.IsHttps stays
+// false for every request, which silently disables UseHsts() (the Strict-Transport-Security
+// header is never emitted) and UseHttpsRedirection() (no redirect is issued).
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
-    // Clear default loopback network restrictions so it trusts your tunnel proxy
+    // The container port is only reachable through the proxy, so trust the forwarded
+    // headers regardless of the immediate peer address.
     options.KnownProxies.Clear();
     options.KnownNetworks.Clear();
-});*/
+});
 
 builder.Services.AddScalarOpenApiConfig();
 builder.Services.AddHsts(options =>
@@ -46,6 +50,9 @@ builder.Services.AddHsts(options =>
     options.MaxAge = TimeSpan.FromDays(365);
     options.IncludeSubDomains = true;
 });
+// Kestrel listens on HTTP only (TLS terminates at the proxy), so UseHttpsRedirection
+// cannot infer a target port. Pin it to the public HTTPS port explicitly.
+builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 var app = builder.Build();
 
 CurrentUser.Configure(app.Services.GetRequiredService<IHttpContextAccessor>());
