@@ -4,6 +4,10 @@ namespace Hassa_Backend.Models.Payments;
 
 public sealed class InitiatePaymentRequest
 {
+    /// Unique ID for this payment attempt. Unlike OrderId, this changes when the customer retries
+    /// payment for the same order and can therefore be used as a provider idempotency reference.
+    public Guid PaymentAttemptId { get; set; } = Guid.NewGuid();
+
     public Guid OrderId { get; set; }
     public string OrderReference { get; set; } = string.Empty;
     public decimal Amount { get; set; }

@@ -56,7 +56,10 @@ public sealed class ZainCashGateway : IPaymentGateway
             var initRequest = new ZainCashInitRequest
             {
                 Language = NormalizeLanguage(_options.Lang),
-                ExternalReferenceId = request.OrderId,
+                // Zain Cash treats externalReferenceId as an idempotency key. An order can have
+                // multiple legitimate payment attempts, so the stable OrderId would make every
+                // retry fail with ZC-5641 (Duplicate Transaction Exist).
+                ExternalReferenceId = request.PaymentAttemptId,
                 OrderId = request.OrderReference,
                 ServiceType = _options.ServiceType,
                 Amount = new ZainCashAmount

@@ -71,6 +71,7 @@ public sealed class FulfillmentService(
             .FindByCondition(o => o.Id == payment.OrderId, trackChanges: true)
             .Include(o => o.OrderItems)
                 .ThenInclude(i => i.Product)
+            .Include(o => o.Delivery)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The order for this payment was not found.");
 

@@ -74,6 +74,7 @@ public sealed class PaymentGatewayService(
             throw new InvalidOperationException("The order is not in a valid state for payment initiation.");
 
         var orderReference = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString() : order.OrderNumber;
+        var localPaymentId = Guid.NewGuid();
 
         InitiatePaymentResult result;
         PaymentProvider effectiveProvider;
@@ -120,6 +121,7 @@ public sealed class PaymentGatewayService(
 
             var request = new InitiatePaymentRequest
             {
+                PaymentAttemptId = localPaymentId,
                 OrderId = order.Id,
                 OrderReference = orderReference,
                 Amount = order.TotalAmount,
@@ -135,7 +137,7 @@ public sealed class PaymentGatewayService(
 
         var payment = new Payment
         {
-            Id = Guid.NewGuid(),
+            Id = localPaymentId,
             CreatedAt = DateTime.UtcNow,
             OrderId = order.Id,
             Provider = effectiveProvider,

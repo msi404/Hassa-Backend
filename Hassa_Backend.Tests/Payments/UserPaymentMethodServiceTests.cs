@@ -18,6 +18,7 @@ using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Payments.QiCard;
+using Hassa_Backend.Models.Payments.ZainCash;
 using Hassa_Backend.Validators.Payments;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -119,6 +120,44 @@ public sealed class UserPaymentMethodServiceTests
         using var document = JsonDocument.Parse(handler.RequestBody!);
         Assert.True(document.RootElement.GetProperty("needPaymentToken").GetBoolean());
         Assert.Equal("NON_RECUR", document.RootElement.GetProperty("tokenType").GetString());
+    }
+
+    [Fact]
+    public async Task ZainCash_uses_the_unique_payment_attempt_as_its_external_reference()
+    {
+        var handler = new ZainCashInitiationHandler();
+        var gateway = new ZainCashGateway(
+            new HttpClient(handler),
+            Options.Create(new ZainCashOptions
+            {
+                BaseUrl = "https://provider/",
+                ClientId = "client",
+                ClientSecret = "secret",
+                CallbackSigningKey = "callback-signing-key-callback-signing-key",
+                ServiceType = "Hassa Store",
+                ReturnUrl = "https://frontend/result"
+            }),
+            NullLogger<ZainCashGateway>.Instance);
+        var orderId = Guid.NewGuid();
+        var paymentAttemptId = Guid.NewGuid();
+
+        var result = await gateway.InitiateAsync(new InitiatePaymentRequest
+        {
+            PaymentAttemptId = paymentAttemptId,
+            OrderId = orderId,
+            OrderReference = "ORD-RETRY-TEST",
+            Amount = 1_000
+        });
+
+        Assert.Equal(PaymentStatus.Pending, result.Status);
+        using var document = JsonDocument.Parse(handler.InitiationRequestBody!);
+        Assert.Equal(
+            paymentAttemptId,
+            document.RootElement.GetProperty("externalReferenceId").GetGuid());
+        Assert.NotEqual(
+            orderId,
+            document.RootElement.GetProperty("externalReferenceId").GetGuid());
+        Assert.Equal("ORD-RETRY-TEST", document.RootElement.GetProperty("orderId").GetString());
     }
 
     [Fact]
@@ -321,6 +360,54 @@ public sealed class UserPaymentMethodServiceTests
     }
 
     [Fact]
+    public async Task ZainCash_retries_for_the_same_order_use_distinct_payment_attempt_references()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Pending,
+            CreatedAt = DateTime.UtcNow
+        };
+        order.AddOrIncrementItem(new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Retry card",
+            Currency = "IQD",
+            Price = 1_000,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        }, 1);
+        fixture.Context.Orders.Add(order);
+        await fixture.Context.SaveChangesAsync();
+        var gateway = new FailingZainCashGateway();
+        var service = new PaymentGatewayService(
+            fixture.UnitOfWork,
+            new PaymentGatewayFactory([gateway]),
+            fixture.Service,
+            new NoDeliveryDispatchService(),
+            NullLogger<PaymentGatewayService>.Instance);
+
+        await service.InitiatePaymentAsync(order.Id, PaymentProvider.ZainCash);
+        await service.InitiatePaymentAsync(order.Id, PaymentProvider.ZainCash);
+
+        Assert.Equal(2, gateway.PaymentAttemptIds.Count);
+        Assert.DoesNotContain(Guid.Empty, gateway.PaymentAttemptIds);
+        Assert.Equal(2, gateway.PaymentAttemptIds.Distinct().Count());
+        var persistedPaymentIds = await fixture.Context.Payments
+            .Select(payment => payment.Id)
+            .ToListAsync();
+        Assert.Equal(
+            gateway.PaymentAttemptIds.Order(),
+            persistedPaymentIds.Order());
+    }
+
+    [Fact]
     public async Task Fulfillment_confirm_resolves_the_external_reference_and_verifies_the_local_payment()
     {
         await using var fixture = CreateFixture();
@@ -379,6 +466,91 @@ public sealed class UserPaymentMethodServiceTests
 
         Assert.True(result.Fulfilled);
         Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
+    }
+
+    [Fact]
+    public async Task ZainCash_confirm_returns_delivery_details_when_callback_dispatched_before_confirm()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Delivered device",
+            Currency = "IQD",
+            Price = 250_000,
+            Source = ProductSource.LikeCard,
+            ProductType = ProductType.Device,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        var delivery = new Delivery
+        {
+            Id = Guid.NewGuid(),
+            Status = DeliveryStatus.Pending,
+            Provider = "Boxy",
+            ExternalReference = "boxy-order-123",
+            DispatchedAt = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow
+        };
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Processing,
+            PaymentStatus = PaymentStatus.Paid,
+            RecipientName = "Zain Cash Customer",
+            PhoneNumber = "9647800000000",
+            DeliveryId = delivery.Id,
+            CreatedAt = DateTime.UtcNow
+        };
+        order.AddOrIncrementItem(product, 1);
+        var providerReference = Guid.NewGuid();
+        var payment = new Payment
+        {
+            Id = Guid.NewGuid(),
+            OrderId = order.Id,
+            Provider = PaymentProvider.ZainCash,
+            ProviderReference = providerReference.ToString(),
+            PaymentId = providerReference.ToString(),
+            PaymentStatus = PaymentStatus.Paid,
+            Amount = order.TotalAmount,
+            Currency = "IQD",
+            Gateway = "ZainCash"
+        };
+        order.PaymentId = payment.Id;
+        fixture.Context.Products.Add(product);
+        fixture.Context.Deliveries.Add(delivery);
+        fixture.Context.Orders.Add(order);
+        fixture.Context.Payments.Add(payment);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        var service = new FulfillmentService(
+            fixture.UnitOfWork,
+            new PaidPaymentGatewayService(payment.Id),
+            new UnusedLikeCardService(),
+            new UnusedCardsService(),
+            new NoCartReservationService(),
+            new ExistingDeliveryDispatchService(),
+            new EphemeralDataProtectionProvider(),
+            NullLogger<FulfillmentService>.Instance);
+
+        var result = await service.ConfirmAndFulfillAsync(providerReference);
+
+        Assert.True(result.Fulfilled);
+        Assert.Equal(order.Id, result.Order.Id);
+        Assert.Equal(order.RecipientName, result.Order.RecipientName);
+        Assert.Equal(order.PhoneNumber, result.Order.PhoneNumber);
+        Assert.Equal(delivery.Id, result.Order.DeliveryId);
+        Assert.NotNull(result.Order.Delivery);
+        Assert.Equal(delivery.Id, result.Order.Delivery.Id);
+        Assert.Equal(delivery.Provider, result.Order.Delivery.Provider);
+        Assert.Equal(delivery.ExternalReference, result.Order.Delivery.ExternalReference);
+        Assert.Single(result.Order.OrderItems);
+        Assert.Equal(product.Title, result.Order.OrderItems.Single().Name);
     }
 
     [Fact]
@@ -825,6 +997,34 @@ public sealed class UserPaymentMethodServiceTests
         }
     }
 
+    private sealed class ZainCashInitiationHandler : HttpMessageHandler
+    {
+        public string? InitiationRequestBody { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (request.RequestUri?.AbsolutePath.EndsWith("/oauth2/token", StringComparison.Ordinal) == true)
+            {
+                return JsonResponse(
+                    """{"access_token":"access-token","expires_in":300}""");
+            }
+
+            InitiationRequestBody = request.Content is null
+                ? null
+                : await request.Content.ReadAsStringAsync(cancellationToken);
+
+            return JsonResponse(
+                """{"status":"PENDING","transactionDetails":{"transactionId":"5e974b40-44ef-4a5d-a90e-61209642b862"},"redirectUrl":"https://provider/pay"}""");
+        }
+
+        private static HttpResponseMessage JsonResponse(string json) => new(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+        };
+    }
+
     private sealed class FakeTokenizingGateway(PaymentStatus initiationStatus = PaymentStatus.Pending)
         : IPaymentGateway, ITokenizingPaymentGateway
     {
@@ -877,6 +1077,44 @@ public sealed class UserPaymentMethodServiceTests
             Order order,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class FailingZainCashGateway : IPaymentGateway
+    {
+        public PaymentProvider Provider => PaymentProvider.ZainCash;
+        public List<Guid> PaymentAttemptIds { get; } = [];
+
+        public Task<InitiatePaymentResult> InitiateAsync(
+            InitiatePaymentRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            PaymentAttemptIds.Add(request.PaymentAttemptId);
+            return Task.FromResult(new InitiatePaymentResult
+            {
+                Status = PaymentStatus.Failed,
+                Error = "Provider rejected this attempt."
+            });
+        }
+
+        public Task<PaymentVerificationResult> VerifyAsync(
+            string providerReference,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<PaymentVerificationResult> HandleCallbackAsync(
+            PaymentCallbackData data,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class ExistingDeliveryDispatchService : IDeliveryDispatchService
+    {
+        public bool RequiresDispatch(Order order) => true;
+
+        public Task<Delivery> DispatchAsync(
+            Order order,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("An existing delivery must not be dispatched again.");
     }
 
     private sealed class NoCartReservationService : ICartReservationService
