@@ -43,6 +43,8 @@ public sealed class ProductService(
             query = query.Where(x => filter.ProductType.Contains(x.ProductType));
         if (filter.OutOfStock.HasValue)
             query = query.Where(x => x.OutOfStock == filter.OutOfStock.Value);
+        if (filter.IsPublished.HasValue)
+            query = query.Where(x => x.IsPublished == filter.IsPublished.Value);
 
         return query;
     }

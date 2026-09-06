@@ -50,12 +50,14 @@ public sealed class PlatformsController(IServiceManger services)
         params ProductType[] productTypes)
     {
         // These routes are intentionally prefiltered. Ignore attempts to override their
-        // provider or product types while preserving useful filters such as platformId,
-        // availability, paging, sorting and field selection.
+        // provider, product types or availability while preserving useful filters such as
+        // platformId, paging, sorting and field selection. Only published, in-stock
+        // products are ever exposed here.
         filter.Source = [ProductSource.Nojoom];
         filter.ProductType = productTypes;
         filter.IsPublished = true;
-        
+        filter.OutOfStock = false;
+
 
         var products = await services.ProductService.GetAll(filter);
         var response = BaseResponse<PagedList<object>>.Success(products);
