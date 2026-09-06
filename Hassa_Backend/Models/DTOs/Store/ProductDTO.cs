@@ -132,5 +132,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public bool? IsKey { get; set; }
         public ProductType[]? ProductType { get; set; }
         public bool? OutOfStock { get; set; }
+        public bool? IsPublished { get; set; }
+        
     }
 }

@@ -10,6 +10,9 @@ public sealed class AssetPathRulesTests
     [InlineData("/uploads/products/abc.webp")]
     [InlineData("/images/banners/cards.png")]
     [InlineData("/IMAGES/x.png")]
+    // TEMPORARY: bare file name with no slashes, until the frontend sends the full path.
+    [InlineData("abc.webp")]
+    [InlineData("0d1f2a3b4c5d6e7f8091a2b3c4d5e6f7.png")]
     public void IsSiteRelativeAssetPath_AllowsUploadPipelinePaths(string value)
     {
         Assert.True(AssetPathRules.IsSiteRelativeAssetPath(value));
@@ -29,6 +32,8 @@ public sealed class AssetPathRulesTests
     [InlineData("/uploads/../../etc/passwd")]
     [InlineData("/uploads/x\\..\\y")]
     [InlineData("uploads/x.png")]
+    [InlineData("../evil.png")]
+    [InlineData("a:b.png")]
     [InlineData("/other/x.png")]
     [InlineData("/uploads/a b.png")]
     [InlineData("/uploads/a\tb.png")]

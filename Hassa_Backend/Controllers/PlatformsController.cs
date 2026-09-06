@@ -54,6 +54,8 @@ public sealed class PlatformsController(IServiceManger services)
         // availability, paging, sorting and field selection.
         filter.Source = [ProductSource.Nojoom];
         filter.ProductType = productTypes;
+        filter.IsPublished = true;
+        
 
         var products = await services.ProductService.GetAll(filter);
         var response = BaseResponse<PagedList<object>>.Success(products);

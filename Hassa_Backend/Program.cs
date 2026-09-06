@@ -70,6 +70,9 @@ app.UseCors("AllowAll");
 
 //await app.UseIdentitySeedRoles(Roles.SuperAdmin, Roles.Admin, Roles.User, Roles.Customer);
 app.UseAuth();
+
+// After UseAuth so context.User is populated - the middleware only logs authenticated requests.
+app.UseUserActivityLogging();
 //await app.UseSeeder();
 //await app.UseDomainSeeder();
 //await app.UseSeedRolePermissions(Roles.SuperAdmin);

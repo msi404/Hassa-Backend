@@ -19,6 +19,8 @@ using Hassa_Backend.Models.Payments.ZainCash;
 using Hassa_Backend.Models.Sms;
 using Hassa_Backend.Models.Whatsapp;
 using Hassa_Backend.Models.Boxy;
+using Hassa_Backend.Models.ActivityLogging;
+using Hassa_Backend.Services.ActivityLogging;
 using Hassa_Backend.Services.BackgroundJobs;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Deliveries;
@@ -545,6 +547,45 @@ public static class AppServicesExtensions
         if (boxyDeliverySyncEnabled && !backgroundJobsDisabledForTesting)
         {
             services.AddHostedService<BoxyDeliverySyncService>();
+        }
+
+        // Per-request activity logging: a middleware buffers one record per authenticated
+        // request into an in-memory queue; the publisher resolves the user's name and ships
+        // the batch to an external API off the request path. Opt-in via UserActivityLog:Enabled.
+        services.AddOptions<UserActivityLogOptions>()
+            .Bind(ConfigProvider.config.GetSection(UserActivityLogOptions.SectionName))
+            .Validate(o => !o.Enabled ||
+                           (Uri.TryCreate(o.ExternalApiUrl, UriKind.Absolute, out var uri) &&
+                            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)),
+                "UserActivityLog:ExternalApiUrl must be an absolute http(s) URL when UserActivityLog:Enabled is true.")
+            .Validate(o => o.QueueCapacity >= 128, "UserActivityLog:QueueCapacity must be at least 128.")
+            .Validate(o => o.BatchSize is >= 1 and <= 1000, "UserActivityLog:BatchSize must be between 1 and 1000.")
+            .Validate(o => o.FlushIntervalSeconds is >= 1 and <= 120, "UserActivityLog:FlushIntervalSeconds must be between 1 and 120.")
+            .Validate(o => o.HttpTimeoutSeconds is >= 1 and <= 120, "UserActivityLog:HttpTimeoutSeconds must be between 1 and 120.")
+            .Validate(o => o.MaxRequestBodyBytes >= 0, "UserActivityLog:MaxRequestBodyBytes cannot be negative.")
+            .ValidateOnStart();
+        services.AddSingleton<IUserActivityLogQueue, UserActivityLogQueue>();
+
+        var userActivityLoggingEnabled =
+            ConfigProvider.config.GetValue<bool>($"{UserActivityLogOptions.SectionName}:Enabled");
+        if (userActivityLoggingEnabled && !backgroundJobsDisabledForTesting)
+        {
+            var activityLogHttpTimeout = TimeSpan.FromSeconds(Math.Clamp(
+                ConfigProvider.config.GetValue<int?>($"{UserActivityLogOptions.SectionName}:HttpTimeoutSeconds") ?? 10, 1, 120));
+
+            services.AddHttpClient(UserActivityLogPublisher.HttpClientName, client =>
+                {
+                    // The standard resilience handler owns per-attempt and total timeouts.
+                    client.Timeout = Timeout.InfiniteTimeSpan;
+                })
+                .AddStandardResilienceHandler(options =>
+                {
+                    options.AttemptTimeout.Timeout = activityLogHttpTimeout;
+                    options.TotalRequestTimeout.Timeout = activityLogHttpTimeout * 5;
+                    options.CircuitBreaker.SamplingDuration = activityLogHttpTimeout * 10;
+                });
+
+            services.AddHostedService<UserActivityLogPublisher>();
         }
 
         services.AddScoped<IOTPServices, OTPService>();

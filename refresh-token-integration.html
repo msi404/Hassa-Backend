@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refresh Token Integration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f6f7f9;
+    --surface: #ffffff;
+    --code-bg: #eef1f5;
+    --ink: #16202b;
+    --muted: #59636f;
+    --faint: #8b96a2;
+    --rule: #dce1e7;
+    --rule-strong: #c4ccd5;
+    --accent: #275ea8;
+    --accent-bright: #2f6fc4;
+    --warn-ink: #8a4b09;
+    --warn-bg: #fbf0e0;
+    --warn-edge: #d98a2b;
+    --danger-ink: #9b2317;
+    --danger-bg: #fbe9e6;
+    --danger-edge: #cf4436;
+    --ok-ink: #1c6b3a;
+    --ok-bg: #e6f2ea;
+    --ok-edge: #3f9a63;
+    --sel: #cfe0f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0e141b;
+      --surface: #161f28;
+      --code-bg: #1b242f;
+      --ink: #e4e9ef;
+      --muted: #97a2b0;
+      --faint: #6d7885;
+      --rule: #29333e;
+      --rule-strong: #38434f;
+      --accent: #7fb0e6;
+      --accent-bright: #9cc4f2;
+      --warn-ink: #e8b878;
+      --warn-bg: #2c2318;
+      --warn-edge: #8a5f2c;
+      --danger-ink: #eda69c;
+      --danger-bg: #2c1a17;
+      --danger-edge: #8f4038;
+      --ok-ink: #93cfa9;
+      --ok-bg: #16261c;
+      --ok-edge: #3c6f4f;
+      --sel: #23364e;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0e141b;
+    --surface: #161f28;
+    --code-bg: #1b242f;
+    --ink: #e4e9ef;
+    --muted: #97a2b0;
+    --faint: #6d7885;
+    --rule: #29333e;
+    --rule-strong: #38434f;
+    --accent: #7fb0e6;
+    --accent-bright: #9cc4f2;
+    --warn-ink: #e8b878;
+    --warn-bg: #2c2318;
+    --warn-edge: #8a5f2c;
+    --danger-ink: #eda69c;
+    --danger-bg: #2c1a17;
+    --danger-edge: #8f4038;
+    --ok-ink: #93cfa9;
+    --ok-bg: #16261c;
+    --ok-edge: #3c6f4f;
+    --sel: #23364e;
+  }
+
+  * { box-sizing: border-box; }
+  ::selection { background: var(--sel); }
+  img { max-width: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 49rem;
+    margin: 0 auto;
+    padding: 4rem 1.5rem 6rem;
+  }
+
+  /* ---------- header ---------- */
+  header { margin-bottom: 3rem; }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 0.9rem;
+  }
+  h1 {
+    font-size: clamp(1.9rem, 1.4rem + 2.2vw, 2.55rem);
+    font-weight: 700;
+    letter-spacing: -0.021em;
+    line-height: 1.12;
+    text-wrap: balance;
+    margin: 0 0 0.85rem;
+  }
+  .lede {
+    font-size: 1.06rem;
+    color: var(--muted);
+    max-width: 40rem;
+    margin: 0 0 1.6rem;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .meta span {
+    border: 1px solid var(--rule-strong);
+    border-radius: 999px;
+    padding: 0.2rem 0.7rem;
+    white-space: nowrap;
+  }
+
+  /* ---------- sections ---------- */
+  section { margin-top: 3.25rem; }
+  section > h2 {
+    font-size: 1.28rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    margin: 0 0 1.1rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+  }
+  h3 {
+    font-size: 0.99rem;
+    font-weight: 600;
+    margin: 2rem 0 0.6rem;
+  }
+  p { margin: 0 0 1rem; max-width: 42rem; }
+  a { color: var(--accent-bright); text-underline-offset: 2px; }
+  strong { font-weight: 600; }
+
+  ul.plain { margin: 0 0 1rem; padding-left: 1.15rem; max-width: 42rem; }
+  ul.plain li { margin: 0.35rem 0; }
+  ul.plain li::marker { color: var(--faint); }
+
+  code {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.86em;
+    background: var(--code-bg);
+    padding: 0.12em 0.4em;
+    border-radius: 4px;
+    border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+  }
+
+  pre {
+    margin: 0 0 1.2rem;
+    background: var(--code-bg);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 1rem 1.15rem;
+    overflow-x: auto;
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    tab-size: 2;
+  }
+  pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: inherit;
+  }
+  .cmnt { color: var(--faint); }
+
+  /* ---------- tl;dr ---------- */
+  .tldr {
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 10px;
+    padding: 1.35rem 1.5rem 1.4rem;
+  }
+  .tldr h2 {
+    font-size: 12px;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 0.85rem;
+    border: none;
+    padding: 0;
+  }
+  .tldr ol {
+    margin: 0;
+    padding-left: 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .tldr li { padding-left: 0.25rem; }
+  .tldr li::marker { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+  /* ---------- endpoint list ---------- */
+  .endpoints {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .ep {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.4rem 0.9rem;
+    align-items: baseline;
+    padding: 0.95rem 1.15rem;
+    background: var(--surface);
+  }
+  .ep + .ep { border-top: 1px solid var(--rule); }
+  .verb {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--rule));
+    border-radius: 5px;
+    padding: 0.12rem 0.45rem;
+    transform: translateY(-1px);
+  }
+  .ep .path {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 13px;
+    font-weight: 500;
+    word-break: break-all;
+  }
+  .ep .note {
+    grid-column: 2;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* ---------- data table ---------- */
+  .tablewrap { overflow-x: auto; margin-bottom: 1.2rem; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+  th {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--faint);
+    font-weight: 600;
+  }
+  td:first-child {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  td .sub { color: var(--muted); }
+
+  /* ---------- callouts ---------- */
+  .call {
+    border: 1px solid var(--rule);
+    border-left-width: 3px;
+    border-radius: 7px;
+    padding: 0.9rem 1.1rem;
+    margin: 0 0 1rem;
+    background: var(--surface);
+    max-width: 42rem;
+  }
+  .call .tag {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 0.3rem;
+  }
+  .call p { margin: 0; max-width: none; font-size: 14px; }
+  .call.warn { border-left-color: var(--warn-edge); background: var(--warn-bg); }
+  .call.warn .tag { color: var(--warn-ink); }
+  .call.danger { border-left-color: var(--danger-edge); background: var(--danger-bg); }
+  .call.danger .tag { color: var(--danger-ink); }
+  .call.ok { border-left-color: var(--ok-edge); background: var(--ok-bg); }
+  .call.ok .tag { color: var(--ok-ink); }
+
+  /* ---------- numbered steps ---------- */
+  ol.steps {
+    list-style: none;
+    counter-reset: step;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+  }
+  ol.steps > li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 2rem 1fr;
+    gap: 0 1rem;
+    max-width: 44rem;
+  }
+  ol.steps > li::before {
+    content: counter(step);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--rule));
+    border-radius: 6px;
+    width: 2rem;
+    height: 1.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+  ol.steps > li > .body { min-width: 0; }
+  ol.steps h3 { margin: 0.15rem 0 0.35rem; }
+  ol.steps p { margin: 0 0 0.5rem; }
+  ol.steps p:last-child { margin-bottom: 0; }
+  ol.steps pre { margin-top: 0.6rem; margin-bottom: 0; }
+
+  .status {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.86em;
+    font-weight: 600;
+  }
+  .s2 { color: var(--ok-ink); }
+  .s4 { color: var(--danger-ink); }
+
+  hr.soft {
+    border: none;
+    border-top: 1px solid var(--rule);
+    margin: 1.5rem 0;
+    max-width: 42rem;
+  }
+
+  footer {
+    margin-top: 4rem;
+    padding-top: 1.4rem;
+    border-top: 1px solid var(--rule);
+    font-size: 12.5px;
+    color: var(--faint);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+  }
+
+  @media (max-width: 560px) {
+    .wrap { padding-top: 2.75rem; }
+    .ep { grid-template-columns: 1fr; }
+    .ep .note, ol.steps > li { grid-column: 1; }
+    ol.steps > li { grid-template-columns: 1fr; }
+    ol.steps > li::before { margin-bottom: 0.5rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Backend&nbsp;·&nbsp;Auth</p>
+    <h1>Refresh Token Integration</h1>
+    <p class="lede">
+      Login now returns a short-lived access token plus a long-lived <em>refresh token</em>.
+      The web and mobile clients need to exchange the refresh token for a new access token
+      when the old one expires, instead of holding one token for a year.
+    </p>
+    <div class="meta">
+      <span>For: frontend team</span>
+      <span>API: Hassa backend</span>
+      <span>Status: pending deploy</span>
+      <span>Updated: 2026-09-03</span>
+    </div>
+  </header>
+
+  <div class="tldr">
+    <h2>The short version</h2>
+    <ol>
+      <li>On login, store <code>data.token</code> <em>and</em> <code>data.refreshToken</code>.</li>
+      <li>On a <code>401</code> from a normal endpoint, call <code>POST&nbsp;/api/&#8203;{auth|customerauth}/refresh</code> with the refresh token, then retry the request once.</li>
+      <li>Every refresh returns a <strong>new</strong> refresh token &mdash; overwrite the stored one immediately. The previous one is dead.</li>
+      <li>Never run two refreshes at once, and if <code>/refresh</code> itself returns <code>401</code>, send the user to login.</li>
+    </ol>
+  </div>
+
+  <section>
+    <h2>What changed</h2>
+    <p>
+      Access tokens used to last 365 days (customer app) or 1 day (dashboard). They now expire in
+      <strong>60 minutes</strong>. Nothing else about how you send them changes &mdash; still
+      <code>Authorization: Bearer &lt;token&gt;</code> on every authenticated request.
+    </p>
+    <p>
+      Every response that already returned a login payload (<code>LoginResDTO</code>) now carries three
+      extra fields. All existing fields (<code>token</code>, <code>id</code>, <code>username</code>,
+      <code>fullName</code>, <code>role</code>, <code>email</code>, <code>permissions</code>) are unchanged.
+    </p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>New field</th><th>Type</th><th>Meaning</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>refreshToken</td>
+            <td>string</td>
+            <td>Opaque credential. Send it back to <code>/refresh</code> and <code>/logout</code>. Not a JWT &mdash; don't try to decode it.</td>
+          </tr>
+          <tr>
+            <td>accessTokenExpiresAt</td>
+            <td>string (UTC ISO&#8209;8601)</td>
+            <td>When <code>token</code> stops working. Use this to refresh proactively.</td>
+          </tr>
+          <tr>
+            <td>refreshTokenExpiresAt</td>
+            <td>string (UTC ISO&#8209;8601)</td>
+            <td>When the refresh token expires if unused. Refreshing resets it (see below).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Endpoints that return the token pair</h3>
+    <ul class="plain">
+      <li><code>POST /api/auth/login</code> &rarr; <code>POST /api/auth/verify-otp</code> (dashboard)</li>
+      <li><code>POST /api/customerauth/login/verify</code> with <code>isAuth: true</code> (customer)</li>
+      <li><code>POST /api/customerauth/register</code> (customer)</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Token lifetimes</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Token</th><th>Lifetime</th><th>Behaviour</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>token<br><span class="sub">access</span></td>
+            <td>60 minutes</td>
+            <td>JWT, sent as <code>Bearer</code>. After it expires, calls return <code>401</code> until you refresh.</td>
+          </tr>
+          <tr>
+            <td>refreshToken</td>
+            <td>60 days, sliding</td>
+            <td>Each successful refresh issues a new one with a fresh 60&#8209;day window. If the user doesn't open the app for 60 days, they log in again.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sub" style="font-size:13px;color:var(--muted)">
+      Both durations are server config (<code>Jwt:AccessTokenMinutes</code>, <code>Jwt:RefreshTokenDays</code>) &mdash;
+      treat the numbers as "short" and "long", don't hardcode logic around exactly 60.
+    </p>
+  </section>
+
+  <section>
+    <h2>The endpoints you'll call</h2>
+    <p>Use the pair that matches your app. Both refresh endpoints behave identically &mdash; the refresh token isn't tied to a specific app &mdash; but keep it consistent per client.</p>
+    <div class="endpoints">
+      <div class="ep">
+        <span class="verb">POST</span>
+        <span class="path">/api/auth/refresh</span>
+        <span class="note">Dashboard / admin app. Body: <code>{ "refreshToken": "&hellip;" }</code>. No <code>Authorization</code> header needed.</span>
+      </div>
+      <div class="ep">
+        <span class="verb">POST</span>
+        <span class="path">/api/customerauth/refresh</span>
+        <span class="note">Customer app. Same body and rules as above.</span>
+      </div>
+      <div class="ep">
+        <span class="verb">POST</span>
+        <span class="path">/api/auth/logout</span>
+        <span class="note">Revokes the session. Body: <code>{ "refreshToken": "&hellip;" }</code>. Always returns <code>200</code>.</span>
+      </div>
+      <div class="ep">
+        <span class="verb">POST</span>
+        <span class="path">/api/customerauth/logout</span>
+        <span class="note">Customer app equivalent.</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Request &amp; response shapes</h2>
+    <p>Everything uses the standard envelope: <code>{ stateCode, isSuccess, message, data }</code>.</p>
+
+    <h3>Refresh &mdash; request</h3>
+<pre><code>POST /api/customerauth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "rXQ2b9k4...Zt1w==" }</code></pre>
+
+    <h3>Refresh &mdash; success <span class="status s2">200</span></h3>
+<pre><code>{
+  "stateCode": 200,
+  "isSuccess": true,
+  "message": "Token refreshed.",
+  "data": {
+    "token": "eyJhbGciOiJIUzUxMiJ9...",           <span class="cmnt">// new access token, use immediately</span>
+    "refreshToken": "9f81c07a...b4==",             <span class="cmnt">// NEW refresh token, replace the stored one</span>
+    "accessTokenExpiresAt": "2026-09-03T20:41:07.512Z",
+    "refreshTokenExpiresAt": "2026-11-02T19:41:07.512Z"
+  }
+}</code></pre>
+
+    <h3>Refresh &mdash; failure <span class="status s4">401</span></h3>
+<pre><code>{
+  "stateCode": 401,
+  "isSuccess": false,
+  "message": "This refresh token has already been used. The session has been revoked; please sign in again.",
+  "data": null
+}</code></pre>
+    <p>Other <code>401</code> messages you may see: <em>"Invalid refresh token."</em>,
+      <em>"Refresh token has expired. Please sign in again."</em>,
+      <em>"The account for this session no longer exists."</em>
+      Treat all of them the same way: drop local tokens, go to login.
+      A missing/blank <code>refreshToken</code> returns <span class="status s4">400</span>.</p>
+
+    <h3>Logout &mdash; response <span class="status s2">200</span></h3>
+<pre><code>{ "stateCode": 200, "isSuccess": true, "message": "Success", "data": "Signed out." }</code></pre>
+    <p>Logout always returns <code>200</code>, even if the token was already invalid. Call it, then clear local state regardless of the response.</p>
+  </section>
+
+  <section>
+    <h2>Client integration &mdash; step by step</h2>
+    <ol class="steps">
+      <li>
+        <div class="body">
+          <h3>Capture both tokens on login</h3>
+          <p>From any of the login / verify / register responses listed above, store <code>data.token</code>, <code>data.refreshToken</code>, and <code>data.accessTokenExpiresAt</code>.</p>
+        </div>
+      </li>
+      <li>
+        <div class="body">
+          <h3>Store the refresh token securely</h3>
+          <p><strong>Mobile:</strong> Keychain (iOS), EncryptedSharedPreferences / Keystore (Android). <strong>Web:</strong> keep it in memory if you can. If it must survive a reload, know that <code>localStorage</code> exposes it to any XSS on the page &mdash; it is the credential that matters most.</p>
+        </div>
+      </li>
+      <li>
+        <div class="body">
+          <h3>Send the access token on every authenticated call</h3>
+          <p>Unchanged: <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+        </div>
+      </li>
+      <li>
+        <div class="body">
+          <h3>Refresh when the access token is spent</h3>
+          <p><strong>Reactive (simplest):</strong> on the first <code>401</code> from a non-auth endpoint, refresh once and retry the original request.</p>
+          <p><strong>Proactive (optional):</strong> schedule a refresh ~1 minute before <code>accessTokenExpiresAt</code> so requests never hit a <code>401</code>.</p>
+        </div>
+      </li>
+      <li>
+        <div class="body">
+          <h3>Replace <em>both</em> tokens from the refresh response</h3>
+          <p>The response contains a new <code>token</code> and a new <code>refreshToken</code>. Persist both. The refresh token you just sent is now invalid &mdash; using it again triggers step&nbsp;6's failure.</p>
+        </div>
+      </li>
+      <li>
+        <div class="body">
+          <h3>Serialise refreshes &mdash; one at a time</h3>
+          <p>If several requests get <code>401</code> together, they must share a single in-flight refresh call and wait for its result. Firing multiple refreshes races the rotation and gets the whole session revoked.</p>
+        </div>
+      </li>
+      <li>
+        <div class="body">
+          <h3>Handle a failed refresh as "session over"</h3>
+          <p>If <code>/refresh</code> returns <code>401</code> (or anything non-<code>2xx</code>), clear the stored tokens and route to the login screen. Don't retry it.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Gotchas &mdash; read these</h2>
+
+    <div class="call danger">
+      <span class="tag">Rotation is mandatory</span>
+      <p>Each <code>/refresh</code> invalidates the token you sent and returns a replacement. If your client keeps using the old refresh token &mdash; a stale copy, a retry, a second tab &mdash; the backend treats it as a stolen-token replay and <strong>revokes the entire session</strong>. The user is logged out everywhere and must sign in again.</p>
+    </div>
+
+    <div class="call danger">
+      <span class="tag">One refresh at a time</span>
+      <p>Concrete failure: 3 requests <code>401</code> at once &rarr; you call <code>/refresh</code> 3&times; &rarr; the first rotates the token, the other two send a now-dead token &rarr; reuse detection fires &rarr; session killed. Use a single shared promise / mutex around the refresh call (see the example).</p>
+    </div>
+
+    <div class="call warn">
+      <span class="tag">Don't refresh on auth endpoints</span>
+      <p>A <code>401</code> from <code>/login</code>, <code>/verify-otp</code>, <code>/refresh</code> or <code>/logout</code> means bad credentials or a dead session &mdash; not an expired access token. Only trigger the refresh-and-retry flow for <em>other</em> endpoints, or you'll loop.</p>
+    </div>
+
+    <div class="call warn">
+      <span class="tag">401 vs 429</span>
+      <p>The auth routes are rate-limited to <strong>10 requests per 5 minutes per IP</strong>. <code>429</code> means back off &mdash; it is not an auth failure, don't clear tokens or bounce to login. <code>401</code> is the one that means re-authenticate.</p>
+    </div>
+
+    <div class="call warn">
+      <span class="tag">Refresh can fail mid-session</span>
+      <p>A password reset, or logout from another device, revokes refresh tokens server-side. So <code>/refresh</code> can start returning <code>401</code> even before any expiry. Step&nbsp;7 already covers this &mdash; always treat a failed refresh as "go to login".</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Reference: fetch wrapper with single-flight refresh</h2>
+    <p>Plain JS, framework-agnostic. Adapt the <code>load</code>/<code>save</code> and <code>redirectToLogin</code> hooks to your stack. An Axios interceptor follows the same shape.</p>
+<pre><code>const AUTH_BASE = "/api/customerauth";   <span class="cmnt">// or "/api/auth" for the dashboard</span>
+
+let accessToken  = load("token");
+let refreshToken = load("refreshToken");
+let refreshInFlight = null;              <span class="cmnt">// the single shared refresh promise</span>
+
+async function apiFetch(path, options = {}, allowRetry = true) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { ...options.headers, Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (res.status !== 401 || !allowRetry) return res;
+
+  <span class="cmnt">// all concurrent 401s await the same refresh</span>
+  refreshInFlight ??= doRefresh().finally(() =&gt; { refreshInFlight = null; });
+  const refreshed = await refreshInFlight;
+
+  if (!refreshed) { redirectToLogin(); return res; }
+  return apiFetch(path, options, false);          <span class="cmnt">// retry once with the new token</span>
+}
+
+async function doRefresh() {
+  const res = await fetch(`${AUTH_BASE}/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  });
+  if (!res.ok) return false;                      <span class="cmnt">// 401 -&gt; caller sends user to login</span>
+
+  const { data } = await res.json();
+  accessToken  = data.token;
+  refreshToken = data.refreshToken;               <span class="cmnt">// REPLACE - old one is now dead</span>
+  save("token", accessToken);
+  save("refreshToken", refreshToken);
+  return true;
+}
+
+async function logout() {
+  try {
+    await fetch(`${AUTH_BASE}/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } finally {
+    accessToken = refreshToken = null;
+    clearStored();
+    redirectToLogin();
+  }
+}</code></pre>
+  </section>
+
+  <section>
+    <h2>Rollout</h2>
+    <ul class="plain">
+      <li>Ship this <strong>before or with</strong> the backend deploy. After deploy, a client without refresh logic logs the user out 60 minutes after login.</li>
+      <li>Tokens issued <em>before</em> the deploy keep working until their original expiry &mdash; existing sessions won't break the moment it ships.</li>
+      <li>If the frontend needs more runway, the backend can temporarily raise <code>Jwt:AccessTokenMinutes</code> &mdash; ask before the deploy, not after.</li>
+      <li>Test matrix: expired-access-token retry, concurrent requests during refresh, reused refresh token &rarr; expect session revoke, logout revokes the token, <code>429</code> handling.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Refresh Token Integration &mdash; questions to the backend team. Endpoints and field names verified against the implementation on 2026-09-03.
+  </footer>
+</div>
+</body>
+</html>
