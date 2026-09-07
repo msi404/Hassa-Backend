@@ -559,6 +559,32 @@ public sealed class UserPaymentMethodServiceTests
         await using var fixture = CreateFixture();
         var userId = Guid.NewGuid();
         ConfigureCurrentUser(userId);
+        var cardsRegion = new CardsRegion
+        {
+            Id = Guid.NewGuid(),
+            Name = "الولايات المتحدة",
+            NameEn = "US"
+        };
+        var platformType = new PlatformType
+        {
+            Id = Guid.NewGuid(),
+            Name = "البطاقات الرقمية",
+            NameEn = "Digital Cards"
+        };
+        var rootPlatform = new Platform
+        {
+            Id = Guid.NewGuid(),
+            Name = "المتاجر",
+            NameEn = "Stores",
+            PlatformTypeId = platformType.Id
+        };
+        var productPlatform = new Platform
+        {
+            Id = Guid.NewGuid(),
+            Name = "متجر تجريبي",
+            NameEn = "Demo Store",
+            PlatformParantId = rootPlatform.Id
+        };
         var product = new Product
         {
             Id = Guid.NewGuid(),
@@ -569,7 +595,8 @@ public sealed class UserPaymentMethodServiceTests
             Source = ProductSource.LikeCard,
             ProductType = ProductType.Card,
             BrandId = Guid.NewGuid(),
-            PlatformId = Guid.NewGuid()
+            PlatformId = productPlatform.Id,
+            CardsRegionId = cardsRegion.Id
         };
         var order = new Order
         {
@@ -596,6 +623,7 @@ public sealed class UserPaymentMethodServiceTests
             Gateway = "QiCard"
         };
         order.PaymentId = payment.Id;
+        fixture.Context.AddRange(cardsRegion, platformType, rootPlatform, productPlatform);
         fixture.Context.Products.Add(product);
         fixture.Context.Orders.Add(order);
         fixture.Context.Payments.Add(payment);
@@ -619,6 +647,16 @@ public sealed class UserPaymentMethodServiceTests
         Assert.True(second.Fulfilled);
         Assert.Equal(2, first.Cards.Count);
         Assert.Equal(2, second.Cards.Count);
+        Assert.All(first.Cards, card =>
+        {
+            Assert.Equal("US", card.AccountType);
+            Assert.Equal("Digital Cards", card.ProductType);
+        });
+        Assert.All(second.Cards, card =>
+        {
+            Assert.Equal("US", card.AccountType);
+            Assert.Equal("Digital Cards", card.ProductType);
+        });
         Assert.Equal(1, likeCard.CreateBulkOrderCalls);
         var issuances = await fixture.Context.Set<CardIssuance>().OrderBy(row => row.UnitIndex).ToListAsync();
         Assert.Equal(2, issuances.Count);
@@ -1249,7 +1287,7 @@ public sealed class UserPaymentMethodServiceTests
         public IClientAddressRepository ClientAddress => null!;
         public IBrandRepository Brand => null!;
         public IBannerRepository Banner => null!;
-        public IPlatformRepository Platform => null!;
+        public IPlatformRepository Platform { get; } = new PlatformRepository(context);
         public IPlatformTypeRepository PlatformType => null!;
         public ICardsRegionRepository CardsRegion => null!;
         public IPromotionRepository Promotion => null!;

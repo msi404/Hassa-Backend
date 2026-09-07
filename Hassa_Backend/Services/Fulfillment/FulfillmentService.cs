@@ -71,6 +71,7 @@ public sealed class FulfillmentService(
             .FindByCondition(o => o.Id == payment.OrderId, trackChanges: true)
             .Include(o => o.OrderItems)
                 .ThenInclude(i => i.Product)
+                    .ThenInclude(product => product.CardsRegion)
             .Include(o => o.Delivery)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The order for this payment was not found.");
@@ -147,6 +148,9 @@ public sealed class FulfillmentService(
         }, cancellationToken);
 
         var items = order.OrderItems.ToDictionary(i => i.Id);
+        var platformTypeNames = await ResolvePlatformTypeNamesAsync(
+            order.OrderItems.Select(item => item.Product.PlatformId),
+            cancellationToken);
 
         var hasFailedIssuance = issuances.Any(c => c.Status == CardIssuanceStatus.Failed);
         var hasPendingIssuance = issuances.Any(c => c.Status == CardIssuanceStatus.Pending);
@@ -173,6 +177,10 @@ public sealed class FulfillmentService(
                 OrderItemId = c.OrderItemId,
                 ApiProductId = c.ApiProductId,
                 ProductName = items.GetValueOrDefault(c.OrderItemId)?.Name ?? string.Empty,
+                AccountType = GetAccountType(items.GetValueOrDefault(c.OrderItemId)),
+                ProductType = GetPlatformType(
+                    items.GetValueOrDefault(c.OrderItemId),
+                    platformTypeNames),
                 SerialCode = DecryptForDisplay(c),
                 ValidTo = c.ValidTo,
                 Status = c.Status,
@@ -195,6 +203,9 @@ public sealed class FulfillmentService(
             .ToListAsync(cancellationToken);
 
         var items = order.OrderItems.ToDictionary(i => i.Id);
+        var platformTypeNames = await ResolvePlatformTypeNamesAsync(
+            order.OrderItems.Select(item => item.Product.PlatformId),
+            cancellationToken);
 
         return issuances
             .Where(c => items.TryGetValue(c.OrderItemId, out var item)
@@ -205,6 +216,10 @@ public sealed class FulfillmentService(
             OrderItemId = c.OrderItemId,
             ApiProductId = c.ApiProductId,
             ProductName = items.GetValueOrDefault(c.OrderItemId)?.Name ?? string.Empty,
+            AccountType = GetAccountType(items.GetValueOrDefault(c.OrderItemId)),
+            ProductType = GetPlatformType(
+                items.GetValueOrDefault(c.OrderItemId),
+                platformTypeNames),
             ValidTo = c.ValidTo,
             Status = c.Status,
             PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
@@ -229,12 +244,18 @@ public sealed class FulfillmentService(
         if (item is null || issuance.UnitIndex >= item.Quantity)
             throw new InvalidOperationException("Card was not found.");
 
+        var platformTypeNames = await ResolvePlatformTypeNamesAsync(
+            [item.Product.PlatformId],
+            cancellationToken);
+
         return new IssuedCardDTO
         {
             CardId = issuance.Id,
             OrderItemId = issuance.OrderItemId,
             ApiProductId = issuance.ApiProductId,
             ProductName = item?.Name ?? string.Empty,
+            AccountType = GetAccountType(item),
+            ProductType = GetPlatformType(item, platformTypeNames),
             SerialCode = DecryptForDisplay(issuance),
             ValidTo = issuance.ValidTo,
             Status = issuance.Status,
@@ -255,8 +276,85 @@ public sealed class FulfillmentService(
             .FindByCondition(o => o.Id == orderId && o.UserId == userId, trackChanges: false)
             .Include(o => o.OrderItems)
                 .ThenInclude(item => item.Product)
+                    .ThenInclude(product => product.CardsRegion)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Order was not found.");
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string?>> ResolvePlatformTypeNamesAsync(
+        IEnumerable<Guid> platformIds,
+        CancellationToken cancellationToken)
+    {
+        var requestedIds = platformIds.Distinct().ToList();
+        var platforms = new Dictionary<Guid, PlatformTypeLookup>();
+        var pendingIds = requestedIds;
+
+        while (pendingIds.Count > 0)
+        {
+            var rows = await unitOfWork.Platform
+                .FindByCondition(platform => pendingIds.Contains(platform.Id), trackChanges: false)
+                .Select(platform => new PlatformTypeLookup
+                {
+                    Id = platform.Id,
+                    ParentId = platform.PlatformParantId,
+                    TypeName = platform.PlatformType == null ? null : platform.PlatformType.NameEn
+                })
+                .ToListAsync(cancellationToken);
+
+            foreach (var row in rows)
+                platforms[row.Id] = row;
+
+            pendingIds = rows
+                .Where(row => row.ParentId.HasValue && !platforms.ContainsKey(row.ParentId.Value))
+                .Select(row => row.ParentId!.Value)
+                .Distinct()
+                .ToList();
+        }
+
+        var result = new Dictionary<Guid, string?>();
+        foreach (var requestedId in requestedIds)
+        {
+            var visited = new HashSet<Guid>();
+            var currentId = requestedId;
+            string? typeName = null;
+
+            while (visited.Add(currentId) && platforms.TryGetValue(currentId, out var platform))
+            {
+                if (!string.IsNullOrWhiteSpace(platform.TypeName))
+                {
+                    typeName = platform.TypeName;
+                    break;
+                }
+
+                if (!platform.ParentId.HasValue)
+                    break;
+
+                currentId = platform.ParentId.Value;
+            }
+
+            result[requestedId] = typeName;
+        }
+
+        return result;
+    }
+
+    private static string? GetAccountType(OrderItem? item)
+        => string.IsNullOrWhiteSpace(item?.Product.CardsRegion?.NameEn)
+            ? null
+            : item.Product.CardsRegion.NameEn;
+
+    private static string? GetPlatformType(
+        OrderItem? item,
+        IReadOnlyDictionary<Guid, string?> platformTypeNames)
+        => item is null
+            ? null
+            : platformTypeNames.GetValueOrDefault(item.Product.PlatformId);
+
+    private sealed class PlatformTypeLookup
+    {
+        public Guid Id { get; init; }
+        public Guid? ParentId { get; init; }
+        public string? TypeName { get; init; }
     }
 
     /// Decrypts the provider's serial for display without ever persisting the plaintext.
