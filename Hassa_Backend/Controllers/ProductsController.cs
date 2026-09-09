@@ -38,6 +38,8 @@ public sealed class ProductsController(IServiceManger services)
     }
 
     [HttpPost]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> Create([FromBody] ProductCreateDTO dto)
     {
         var created = await Products.Create(dto);
@@ -49,6 +51,8 @@ public sealed class ProductsController(IServiceManger services)
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> Update(Guid id, [FromBody] ProductUpdateDTO dto)
     {
         var updated = await Products.Update(id, dto);
@@ -59,6 +63,8 @@ public sealed class ProductsController(IServiceManger services)
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> Delete(Guid id)
     {
         var deleted = await Products.Delete(id);

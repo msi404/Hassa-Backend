@@ -10,6 +10,7 @@ namespace Hassa_Backend.Controllers;
 
 [ApiController]
 [Route("api/payments")]
+[Authorize]
 [SwaggerGroup("dashboard")]
 public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatewayService) : ControllerBase
 {

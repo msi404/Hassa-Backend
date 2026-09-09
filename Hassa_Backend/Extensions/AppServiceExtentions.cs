@@ -174,7 +174,12 @@ public static class AppServicesExtensions
             };
         });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+        {
+            options.FallbackPolicy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .Build();
+        });
 
         var authenticationPermitLimit = ConfigProvider.config
             .GetValue<int?>("RateLimiting:AuthenticationPermitLimit") ?? 10;
@@ -433,8 +438,6 @@ public static class AppServicesExtensions
         services.AddScoped<IDeliveryDispatchService, BoxyDeliveryDispatchService>();
 
         services.AddScoped<DynamicAuthActionFilter>();
-        services.Configure<MvcOptions>(options =>
-            options.Filters.AddService<DynamicAuthActionFilter>());
 
         services.AddValidatorsFromAssembly(typeof(AppServicesExtensions).Assembly);
         services.AddFluentValidationAutoValidation();

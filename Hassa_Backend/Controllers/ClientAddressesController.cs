@@ -13,6 +13,7 @@ public sealed class ClientAddressesController(IServiceManger services)
     : CrudControllerBase<ClientAddressDTO, ClientAddressCreateDTO, ClientAddressUpdateDTO, ClientAddressFilterDTO>(services.ClientAddressService)
 {
     [HttpPost("my-addresses")]
+    [Authorize]
     [SwaggerGroup("app")]
     public async Task<IActionResult> CreateMyAddress([FromBody] CreateMyAddressRequest request)
     {
@@ -44,6 +45,7 @@ public sealed class ClientAddressesController(IServiceManger services)
     }
 
     [HttpGet("my-addresses")]
+    [Authorize]
     [SwaggerGroup("app")]
     public async Task<IActionResult> GetMyAddresses(CancellationToken cancellationToken)
     {

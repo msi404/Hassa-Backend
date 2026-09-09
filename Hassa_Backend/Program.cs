@@ -85,38 +85,6 @@ if (app.Environment.IsEnvironment("Testing"))
 {
     await app.UseE2eDataSeeder();
     await app.UseSeedRolePermissions(Roles.Admin);
-    await app.UseSeedSelectedRolePermissions(Roles.User,
-    [
-        ("Bein", "GetProvinces"),
-        ("Bein", "Activate"),
-        ("Cart", "Get"),
-        ("Cart", "AddItem"),
-        ("Cart", "AddOffer"),
-        ("Cart", "UpdateItem"),
-        ("Cart", "RemoveItem"),
-        ("Cart", "Clear"),
-        ("Checkout", "SaveDeliveryInformation"),
-        ("Checkout", "Checkout"),
-        ("Checkout", "InstantCheckout"),
-        ("Checkout", "Confirm"),
-        ("Checkout", "PreviewPromotion"),
-        ("ClientAddresses", "CreateMyAddress"),
-        ("ClientAddresses", "GetMyAddresses"),
-        ("Orders", "GetMyOrders"),
-        ("Orders", "GetMyOrder"),
-        ("Orders", "RevealCard"),
-        ("PaymentGateway", "Initiate"),
-        ("PaymentGateway", "Verify"),
-        ("Profile", "Get"),
-        ("Profile", "Update"),
-        ("Profile", "UpdatePhoto"),
-        ("UserPaymentMethods", "GetMine"),
-        ("UserPaymentMethods", "Tokenize"),
-        ("UserPaymentMethods", "GetStatus"),
-        ("UserPaymentMethods", "Verify"),
-        ("UserPaymentMethods", "SetDefault"),
-        ("UserPaymentMethods", "Delete")
-    ]);
 }
 
 app.UseCustomScalar();

@@ -10,6 +10,7 @@ namespace Hassa_Backend.Controllers;
 
 [ApiController]
 [Route("api/bein")]
+[Authorize]
 [SwaggerGroup("app")]
 public sealed class BeinController(IBeinConnectService beinConnectService) : ControllerBase
 {

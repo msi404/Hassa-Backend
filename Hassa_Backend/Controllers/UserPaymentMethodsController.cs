@@ -12,6 +12,7 @@ namespace Hassa_Backend.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 [SwaggerGroup("app")]
 public sealed class UserPaymentMethodsController(
     IUserPaymentMethodService service,
