@@ -86,6 +86,13 @@ public sealed class ProductService(
         }
 
         var cardsRegionId = await ResolveCardsRegionIdAsync(dto.CardsRegionId);
+        var cardActualPrice = dto.CardActualPrice
+            ?? (dto.Source == ProductSource.LikeCard ? snapshot.ReferencePrice : null);
+        var cardCurrency = !string.IsNullOrWhiteSpace(dto.CardCurrency)
+            ? dto.CardCurrency
+            : dto.Source == ProductSource.LikeCard && cardActualPrice.HasValue
+                ? "USD"
+                : null;
 
         var entity = new Product
         {
@@ -108,8 +115,8 @@ public sealed class ProductService(
             Price = dto.Price,
             DiscountAmount = dto.DiscountAmount,
             TaxAmount = dto.TaxAmount,
-            CardActualPrice = dto.CardActualPrice,
-            CardCurrency = dto.CardCurrency,
+            CardActualPrice = cardActualPrice,
+            CardCurrency = cardCurrency,
             CartLimit = dto.CartLimit,
             BrandId = dto.BrandId,
             PlatformId = dto.PlatformId,

@@ -19,6 +19,8 @@ using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Payments.QiCard;
 using Hassa_Backend.Models.Payments.ZainCash;
+using Hassa_Backend.Models.Catalog;
+using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Validators.Payments;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -287,6 +289,8 @@ public sealed class UserPaymentMethodServiceTests
             Name = "Stores",
             NameEn = "Stores EN",
             ImagePath = "/platforms/stores.png",
+            Color1 = "#112233",
+            Color2 = "#445566",
             PlatformTypeId = platformType.Id
         };
         var platformLeaf = new Platform
@@ -295,6 +299,8 @@ public sealed class UserPaymentMethodServiceTests
             Name = "Steam",
             NameEn = "Steam EN",
             ImagePath = "/platforms/steam.png",
+            Color1 = "#778899",
+            Color2 = "#AABBCC",
             PlatformParantId = platform.Id
         };
         var product = new Product
@@ -303,7 +309,8 @@ public sealed class UserPaymentMethodServiceTests
             Title = "Steam card",
             Currency = "IQD",
             Price = 15_000,
-            CardActualPrice = 10,
+            Source = ProductSource.LikeCard,
+            ApiProductId = 123,
             IsPublished = true,
             BrandId = Guid.NewGuid(),
             PlatformId = platformLeaf.Id
@@ -321,22 +328,30 @@ public sealed class UserPaymentMethodServiceTests
         fixture.Context.AddRange(platformType, platform, platformLeaf, product, order);
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
-        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+        var service = new CartService(
+            fixture.UnitOfWork,
+            new NoCartReservationService(),
+            new FixedCatalogProvider(123, 10));
 
         var cart = await service.GetCartAsync();
 
         Assert.NotNull(cart);
         var item = Assert.Single(cart.OrderItems);
         Assert.Equal(10, item.ActualPrice);
+        Assert.Equal("USD", item.ActualCurrency);
         Assert.NotNull(item.PlatformType);
         Assert.Equal("Digital Cards", item.PlatformType.Title);
         Assert.Equal("/types/cards.png", item.PlatformType.ImagePath);
         Assert.NotNull(item.Platform);
         Assert.Equal("Stores", item.Platform.Title);
         Assert.Equal("/platforms/stores.png", item.Platform.ImagePath);
+        Assert.Equal("#112233", item.Platform.Color1);
+        Assert.Equal("#445566", item.Platform.Color2);
         Assert.NotNull(item.PlatformLeaf);
         Assert.Equal("Steam", item.PlatformLeaf.Title);
         Assert.Equal("/platforms/steam.png", item.PlatformLeaf.ImagePath);
+        Assert.Equal("#778899", item.PlatformLeaf.Color1);
+        Assert.Equal("#AABBCC", item.PlatformLeaf.Color2);
     }
 
     [Fact]
@@ -1235,6 +1250,35 @@ public sealed class UserPaymentMethodServiceTests
             int quantity,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    private sealed class FixedCatalogProvider(int productId, decimal price)
+        : ICatalogProviderFactory, ICatalogProviderClient
+    {
+        public ProductSource Source => ProductSource.LikeCard;
+
+        public ICatalogProviderClient Resolve(ProductSource source)
+        {
+            Assert.Equal(ProductSource.LikeCard, source);
+            return this;
+        }
+
+        public Task<ExternalProductSnapshot> GetProductAsync(
+            int externalProductId,
+            CancellationToken cancellationToken = default)
+        {
+            Assert.Equal(productId, externalProductId);
+            return Task.FromResult(new ExternalProductSnapshot
+            {
+                Found = true,
+                ReferencePrice = price
+            });
+        }
+
+        public Task<List<CatalogProductListItemDTO>> ListProductsAsync(
+            int? categoryId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class PaidPaymentGatewayService(Guid expectedPaymentId) : IPaymentGatewayService

@@ -1,5 +1,6 @@
 using Hassa_Backend.Data;
 using Hassa_Backend.Models.Catalog;
+using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Catalog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -60,12 +61,28 @@ public sealed class ProductStatusSyncService(
                 // A product that disappeared from the provider catalog must not remain
                 // purchasable. NotFound snapshots deliberately report OutOfStock=true.
                 var needsUnpublish = snapshot.OutOfStock && product.IsPublished;
-                if (snapshot.OutOfStock == product.OutOfStock && !needsUnpublish)
+                var likeCardActualPrice = product.Source == ProductSource.LikeCard
+                    ? snapshot.ReferencePrice
+                    : null;
+                var actualPriceChanged = likeCardActualPrice.HasValue
+                    && product.CardActualPrice != likeCardActualPrice;
+                var actualCurrencyChanged = likeCardActualPrice.HasValue
+                    && !string.Equals(product.CardCurrency, "USD", StringComparison.OrdinalIgnoreCase);
+
+                if (snapshot.OutOfStock == product.OutOfStock
+                    && !needsUnpublish
+                    && !actualPriceChanged
+                    && !actualCurrencyChanged)
                     continue;
 
                 product.OutOfStock = snapshot.OutOfStock;
                 if (snapshot.OutOfStock)
                     product.IsPublished = false;
+                if (likeCardActualPrice.HasValue)
+                {
+                    product.CardActualPrice = likeCardActualPrice;
+                    product.CardCurrency = "USD";
+                }
                 product.UpdatedAt = DateTime.UtcNow;
                 updated++;
             }

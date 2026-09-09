@@ -5,6 +5,7 @@ using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Interfaces;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
@@ -13,11 +14,16 @@ namespace Hassa_Backend.Services;
 
 public sealed class CartService(
     IUnitOfWork unitOfWork,
-    ICartReservationService reservationService) : ICartService
+    ICartReservationService reservationService,
+    ICatalogProviderFactory? catalogProviderFactory = null,
+    ILogger<CartService>? logger = null) : ICartService
 {
     public async Task<OrderDTO?> GetCartAsync(CancellationToken cancellationToken = default)
     {
         var cart = await LoadCartAsync(RequireUserId(), trackChanges: false, cancellationToken);
+        if (cart is not null)
+            await HydrateMissingLikeCardPricesAsync(cart, cancellationToken);
+
         return cart is null ? null : ToCartDto(cart);
     }
 
@@ -316,6 +322,7 @@ public sealed class CartService(
                 continue;
 
             itemDto.ActualPrice = item.Product.CardActualPrice;
+            itemDto.ActualCurrency = item.Product.CardCurrency;
 
             var leaf = item.Product.Platform;
             if (leaf is null)
@@ -327,8 +334,18 @@ public sealed class CartService(
             itemDto.PlatformType = platformType is null
                 ? null
                 : ToCatalogSummary(platformType.Name, platformType.NameEn, platformType.ImagePath);
-            itemDto.Platform = ToCatalogSummary(platform.Name, platform.NameEn, platform.ImagePath);
-            itemDto.PlatformLeaf = ToCatalogSummary(leaf.Name, leaf.NameEn, leaf.ImagePath);
+            itemDto.Platform = ToCatalogSummary(
+                platform.Name,
+                platform.NameEn,
+                platform.ImagePath,
+                platform.Color1,
+                platform.Color2);
+            itemDto.PlatformLeaf = ToCatalogSummary(
+                leaf.Name,
+                leaf.NameEn,
+                leaf.ImagePath,
+                leaf.Color1,
+                leaf.Color2);
         }
 
         return dto;
@@ -337,12 +354,72 @@ public sealed class CartService(
     private static CartItemCatalogSummaryDTO ToCatalogSummary(
         string title,
         string titleEn,
-        string imagePath) => new()
+        string imagePath,
+        string? color1 = null,
+        string? color2 = null) => new()
         {
             Title = title,
             TitleEn = titleEn,
-            ImagePath = imagePath
+            ImagePath = imagePath,
+            Color1 = color1,
+            Color2 = color2
         };
+
+    private async Task HydrateMissingLikeCardPricesAsync(
+        Order cart,
+        CancellationToken cancellationToken)
+    {
+        var products = cart.OrderItems
+            .Select(item => item.Product)
+            .Where(product => product.Source == ProductSource.LikeCard
+                              && (!product.CardActualPrice.HasValue
+                                  || string.IsNullOrWhiteSpace(product.CardCurrency)))
+            .DistinctBy(product => product.Id)
+            .ToList();
+
+        foreach (var product in products)
+        {
+            try
+            {
+                var actualPrice = product.CardActualPrice;
+                if (!actualPrice.HasValue)
+                {
+                    if (catalogProviderFactory is null)
+                        continue;
+
+                    var snapshot = await catalogProviderFactory.Resolve(ProductSource.LikeCard)
+                        .GetProductAsync(product.ApiProductId, cancellationToken);
+                    actualPrice = snapshot.ReferencePrice;
+                }
+
+                if (!actualPrice.HasValue)
+                    continue;
+
+                const string actualCurrency = "USD";
+                product.CardActualPrice = actualPrice;
+                product.CardCurrency = actualCurrency;
+
+                await unitOfWork.Product
+                    .FindByCondition(candidate => candidate.Id == product.Id, trackChanges: false)
+                    .ExecuteUpdateAsync(
+                        setters => setters
+                            .SetProperty(candidate => candidate.CardActualPrice, actualPrice)
+                            .SetProperty(candidate => candidate.CardCurrency, actualCurrency),
+                        cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(
+                    ex,
+                    "Could not resolve the USD actual price for LikeCard product {ProductId}.",
+                    product.Id);
+            }
+        }
+    }
 
     private async Task EnsureCartStillDraftAsync(Guid orderId, CancellationToken cancellationToken)
     {
