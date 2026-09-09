@@ -14,5 +14,16 @@ namespace Hassa_Backend.Models.DTOs.Core
         public decimal OfferDiscountAmount { get; set; }
         public decimal TaxAmount { get; set; }
         public decimal TotalPrice { get; set; }
+        public decimal? ActualPrice { get; set; }
+        public CartItemCatalogSummaryDTO? PlatformType { get; set; }
+        public CartItemCatalogSummaryDTO? Platform { get; set; }
+        public CartItemCatalogSummaryDTO? PlatformLeaf { get; set; }
+    }
+
+    public sealed class CartItemCatalogSummaryDTO
+    {
+        public string Title { get; set; } = string.Empty;
+        public string TitleEn { get; set; } = string.Empty;
+        public string ImagePath { get; set; } = string.Empty;
     }
 }

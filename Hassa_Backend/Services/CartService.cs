@@ -18,7 +18,7 @@ public sealed class CartService(
     public async Task<OrderDTO?> GetCartAsync(CancellationToken cancellationToken = default)
     {
         var cart = await LoadCartAsync(RequireUserId(), trackChanges: false, cancellationToken);
-        return cart?.Adapt<OrderDTO>();
+        return cart is null ? null : ToCartDto(cart);
     }
 
     public async Task<OrderDTO> AddItemAsync(AddCartItemDTO dto, CancellationToken cancellationToken = default)
@@ -29,6 +29,7 @@ public sealed class CartService(
             .FindByCondition(p => p.Id == dto.ProductId, trackChanges: false)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new ResourceNotFoundException($"Product '{dto.ProductId}' was not found.");
+        await LoadProductPlatformsAsync([product], trackChanges: false, cancellationToken);
 
         var cart = await LoadCartAsync(userId, trackChanges: true, cancellationToken);
         var existingItem = cart?.OrderItems.FirstOrDefault(i => i.ProductId == product.Id);
@@ -74,7 +75,7 @@ public sealed class CartService(
             return true;
         }, cancellationToken);
 
-        return cart!.Adapt<OrderDTO>();
+        return ToCartDto(cart!);
     }
 
     public async Task<OrderDTO> AddOfferAsync(Guid offerId, CancellationToken cancellationToken = default)
@@ -101,6 +102,7 @@ public sealed class CartService(
             .OrderBy(i => i.DisplayOrder)
             .Select(i => i.Product)
             .ToList();
+        await LoadProductPlatformsAsync(products, trackChanges: false, cancellationToken);
 
         var currencies = products
             .Select(p => p.Currency.ToUpperInvariant())
@@ -174,7 +176,7 @@ public sealed class CartService(
             return true;
         }, cancellationToken);
 
-        return cart!.Adapt<OrderDTO>();
+        return ToCartDto(cart!);
     }
 
     public async Task<OrderDTO?> UpdateItemAsync(Guid orderItemId, int quantity, CancellationToken cancellationToken = default)
@@ -212,7 +214,7 @@ public sealed class CartService(
             return true;
         }, cancellationToken);
 
-        return cart.OrderItems.Count == 0 ? null : cart.Adapt<OrderDTO>();
+        return cart.OrderItems.Count == 0 ? null : ToCartDto(cart);
     }
 
     public async Task<OrderDTO?> RemoveItemAsync(Guid orderItemId, CancellationToken cancellationToken = default)
@@ -239,7 +241,7 @@ public sealed class CartService(
             return true;
         }, cancellationToken);
 
-        return cart.OrderItems.Count == 0 ? null : cart.Adapt<OrderDTO>();
+        return cart.OrderItems.Count == 0 ? null : ToCartDto(cart);
     }
 
     public async Task<OrderDTO?> ClearAsync(CancellationToken cancellationToken = default)
@@ -261,13 +263,86 @@ public sealed class CartService(
     }
 
     private async Task<Order?> LoadCartAsync(Guid userId, bool trackChanges, CancellationToken cancellationToken)
-        => await unitOfWork.Order
+    {
+        var cart = await unitOfWork.Order
             .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges)
             .IgnoreQueryFilters()
             .Where(o => !o.IsDeleted)
             .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
-            .ThenInclude(i => i.Product)
+                .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(cancellationToken);
+
+        if (cart is not null)
+            await LoadProductPlatformsAsync(
+                cart.OrderItems.Select(item => item.Product),
+                trackChanges,
+                cancellationToken);
+
+        return cart;
+    }
+
+    private async Task LoadProductPlatformsAsync(
+        IEnumerable<Product> products,
+        bool trackChanges,
+        CancellationToken cancellationToken)
+    {
+        var productList = products.ToList();
+        var platformIds = productList.Select(product => product.PlatformId).Distinct().ToList();
+        if (platformIds.Count == 0)
+            return;
+
+        var platforms = await unitOfWork.Platform
+            .FindByCondition(platform => platformIds.Contains(platform.Id), trackChanges)
+            .Include(platform => platform.PlatformType)
+            .Include(platform => platform.PlatformParant)
+                .ThenInclude(parent => parent!.PlatformType)
+            .ToDictionaryAsync(platform => platform.Id, cancellationToken);
+
+        foreach (var product in productList)
+        {
+            if (platforms.TryGetValue(product.PlatformId, out var platform))
+                product.Platform = platform;
+        }
+    }
+
+    private static OrderDTO ToCartDto(Order cart)
+    {
+        var dto = cart.Adapt<OrderDTO>();
+        var itemsById = cart.OrderItems.ToDictionary(item => item.Id);
+
+        foreach (var itemDto in dto.OrderItems)
+        {
+            if (!itemDto.Id.HasValue || !itemsById.TryGetValue(itemDto.Id.Value, out var item))
+                continue;
+
+            itemDto.ActualPrice = item.Product.CardActualPrice;
+
+            var leaf = item.Product.Platform;
+            if (leaf is null)
+                continue;
+
+            var platform = leaf.PlatformParant ?? leaf;
+            var platformType = platform.PlatformType ?? leaf.PlatformType;
+
+            itemDto.PlatformType = platformType is null
+                ? null
+                : ToCatalogSummary(platformType.Name, platformType.NameEn, platformType.ImagePath);
+            itemDto.Platform = ToCatalogSummary(platform.Name, platform.NameEn, platform.ImagePath);
+            itemDto.PlatformLeaf = ToCatalogSummary(leaf.Name, leaf.NameEn, leaf.ImagePath);
+        }
+
+        return dto;
+    }
+
+    private static CartItemCatalogSummaryDTO ToCatalogSummary(
+        string title,
+        string titleEn,
+        string imagePath) => new()
+        {
+            Title = title,
+            TitleEn = titleEn,
+            ImagePath = imagePath
+        };
 
     private async Task EnsureCartStillDraftAsync(Guid orderId, CancellationToken cancellationToken)
     {

@@ -269,6 +269,77 @@ public sealed class UserPaymentMethodServiceTests
     }
 
     [Fact]
+    public async Task Getting_the_cart_returns_compact_platform_hierarchy_and_actual_price()
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var platformType = new PlatformType
+        {
+            Id = Guid.NewGuid(),
+            Name = "Digital Cards",
+            NameEn = "Digital Cards EN",
+            ImagePath = "/types/cards.png"
+        };
+        var platform = new Platform
+        {
+            Id = Guid.NewGuid(),
+            Name = "Stores",
+            NameEn = "Stores EN",
+            ImagePath = "/platforms/stores.png",
+            PlatformTypeId = platformType.Id
+        };
+        var platformLeaf = new Platform
+        {
+            Id = Guid.NewGuid(),
+            Name = "Steam",
+            NameEn = "Steam EN",
+            ImagePath = "/platforms/steam.png",
+            PlatformParantId = platform.Id
+        };
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Steam card",
+            Currency = "IQD",
+            Price = 15_000,
+            CardActualPrice = 10,
+            IsPublished = true,
+            BrandId = Guid.NewGuid(),
+            PlatformId = platformLeaf.Id
+        };
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Draft,
+            PaymentStatus = PaymentStatus.Pending
+        };
+        order.AddOrIncrementItem(product, 1);
+        fixture.Context.AddRange(platformType, platform, platformLeaf, product, order);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+
+        var cart = await service.GetCartAsync();
+
+        Assert.NotNull(cart);
+        var item = Assert.Single(cart.OrderItems);
+        Assert.Equal(10, item.ActualPrice);
+        Assert.NotNull(item.PlatformType);
+        Assert.Equal("Digital Cards", item.PlatformType.Title);
+        Assert.Equal("/types/cards.png", item.PlatformType.ImagePath);
+        Assert.NotNull(item.Platform);
+        Assert.Equal("Stores", item.Platform.Title);
+        Assert.Equal("/platforms/stores.png", item.Platform.ImagePath);
+        Assert.NotNull(item.PlatformLeaf);
+        Assert.Equal("Steam", item.PlatformLeaf.Title);
+        Assert.Equal("/platforms/steam.png", item.PlatformLeaf.ImagePath);
+    }
+
+    [Fact]
     public async Task Removing_the_last_item_soft_deletes_the_empty_cart_order()
     {
         await using var fixture = CreateFixture();
