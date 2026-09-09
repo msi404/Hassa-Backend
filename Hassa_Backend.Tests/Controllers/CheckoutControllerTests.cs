@@ -4,6 +4,7 @@ using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Fulfillment;
 using Hassa_Backend.Services.Interfaces;
+using Hassa_Backend.Validators.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
@@ -53,6 +54,51 @@ public sealed class CheckoutControllerTests
         var objectResult = Assert.IsType<ObjectResult>(action);
         var response = Assert.IsType<BaseResponse<CheckoutResponse>>(objectResult.Value);
         Assert.Equal("Checkout initiated. Complete the payment using the redirect URL.", response.Message);
+    }
+
+    [Fact]
+    public async Task InstantCheckout_forwards_product_quantity_and_promo_code()
+    {
+        var checkoutResult = new CheckoutResponse
+        {
+            Order = new OrderDTO(),
+            PaymentId = Guid.NewGuid(),
+            PaymentStatus = PaymentStatus.Pending,
+            RedirectUrl = "https://provider/payment"
+        };
+        var service = new StubCheckoutService(checkoutResult);
+        var controller = new CheckoutController(
+            service,
+            new StubFulfillmentService(new FulfillmentResponse()));
+        var request = new InstantCheckoutRequest
+        {
+            ProductId = Guid.NewGuid(),
+            Quantity = 2,
+            PromoCode = "INSTANT10"
+        };
+
+        var action = await controller.InstantCheckout(request, default);
+
+        var objectResult = Assert.IsType<ObjectResult>(action);
+        var response = Assert.IsType<BaseResponse<CheckoutResponse>>(objectResult.Value);
+        Assert.Equal(StatusCodes.Status200OK, objectResult.StatusCode);
+        Assert.Same(request, service.InstantRequest);
+        Assert.Same(checkoutResult, response.Data);
+    }
+
+    [Fact]
+    public async Task InstantCheckout_validator_rejects_missing_product_and_invalid_quantity()
+    {
+        var validator = new InstantCheckoutRequestValidator();
+
+        var result = await validator.ValidateAsync(new InstantCheckoutRequest
+        {
+            ProductId = Guid.Empty,
+            Quantity = 0
+        });
+
+        Assert.Contains(result.Errors, error => error.PropertyName == nameof(InstantCheckoutRequest.ProductId));
+        Assert.Contains(result.Errors, error => error.PropertyName == nameof(InstantCheckoutRequest.Quantity));
     }
 
     [Fact]
@@ -162,6 +208,10 @@ public sealed class CheckoutControllerTests
             CheckoutRequest request,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        public Task<CheckoutResponse> InstantCheckoutAsync(
+            InstantCheckoutRequest request,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<PromotionPreviewResponse> PreviewPromotionAsync(
             PromotionPreviewRequest request,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -169,9 +219,19 @@ public sealed class CheckoutControllerTests
 
     private sealed class StubCheckoutService(CheckoutResponse result) : ICheckoutService
     {
+        public InstantCheckoutRequest? InstantRequest { get; private set; }
+
         public Task<CheckoutResponse> CheckoutAsync(
             CheckoutRequest request,
             CancellationToken cancellationToken = default) => Task.FromResult(result);
+
+        public Task<CheckoutResponse> InstantCheckoutAsync(
+            InstantCheckoutRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            InstantRequest = request;
+            return Task.FromResult(result);
+        }
 
         public Task<DeliveryInformationResponse> SaveDeliveryInformationAsync(
             DeliveryInformationRequest request,

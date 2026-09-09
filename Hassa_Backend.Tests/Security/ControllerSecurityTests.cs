@@ -16,12 +16,12 @@ public sealed class ControllerSecurityTests
     [InlineData("Create")]
     [InlineData("Update")]
     [InlineData("Delete")]
-    public void GenericCrudActionsRequireDynamicPermission(string methodName)
+    public void GenericCrudActionsUseGlobalDynamicAuthorization(string methodName)
     {
         var method = typeof(CrudControllerBase<,,,>).GetMethods()
             .Single(candidate => candidate.Name == methodName);
 
-        AssertDynamicAuth(method);
+        AssertNoCompetingAuthorizationMetadata(method);
     }
 
     [Fact]
@@ -36,10 +36,10 @@ public sealed class ControllerSecurityTests
     }
 
     [Fact]
-    public void PaymentDashboardIsReadOnlyAndProtected()
+    public void PaymentDashboardIsReadOnlyAndUsesGlobalDynamicAuthorization()
     {
         var controller = typeof(PaymentsController);
-        AssertDynamicAuth(controller);
+        AssertNoCompetingAuthorizationMetadata(controller);
 
         var declaredActions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Select(method => method.Name)
@@ -48,12 +48,12 @@ public sealed class ControllerSecurityTests
     }
 
     [Fact]
-    public void AdministrativeOrderActionsRequireDynamicPermission()
+    public void AdministrativeOrderActionsUseGlobalDynamicAuthorization()
     {
         foreach (var name in new[] { "GetAll", "GetById", "Update" })
         {
             var method = typeof(OrdersController).GetMethod(name)!;
-            AssertDynamicAuth(method);
+            AssertNoCompetingAuthorizationMetadata(method);
         }
     }
 
@@ -64,8 +64,19 @@ public sealed class ControllerSecurityTests
     [InlineData(typeof(PaymentTransactionsController))]
     [InlineData(typeof(RolePermissionController))]
     [InlineData(typeof(UploadController))]
-    public void ProtectedDashboardControllersRequireDynamicPermission(Type controller)
-        => AssertDynamicAuth(controller);
+    public void ProtectedDashboardControllersUseGlobalDynamicAuthorization(Type controller)
+        => AssertNoCompetingAuthorizationMetadata(controller);
+
+    [Fact]
+    public void ControllersDoNotMixNormalAndDynamicAuthorizationAttributes()
+    {
+        var controllerMembers = typeof(CartController).Assembly.GetTypes()
+            .Where(type => typeof(ControllerBase).IsAssignableFrom(type))
+            .SelectMany(type => type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Append<MemberInfo>(type));
+
+        Assert.All(controllerMembers, AssertNoCompetingAuthorizationMetadata);
+    }
 
     [Fact]
     public void PublicDtosCannotModifyPaymentStateOrExposeGatewayPayloads()
@@ -75,10 +86,10 @@ public sealed class ControllerSecurityTests
         Assert.Null(typeof(PaymentUpdateDTO).GetProperty("GatewayResponse"));
     }
 
-    private static void AssertDynamicAuth(MemberInfo member)
+    private static void AssertNoCompetingAuthorizationMetadata(MemberInfo member)
     {
-        Assert.NotEmpty(member.GetCustomAttributes<AuthorizeAttribute>());
-        Assert.Contains(
+        Assert.Empty(member.GetCustomAttributes<AuthorizeAttribute>());
+        Assert.DoesNotContain(
             member.GetCustomAttributes<ServiceFilterAttribute>(),
             attribute => attribute.ServiceType == typeof(DynamicAuthActionFilter));
     }

@@ -10,8 +10,6 @@ namespace Hassa_Backend.Controllers;
 [Route("api/[controller]")]
 [ApiController]
 [SwaggerGroup("dashboard")]
-[Authorize]
-[ServiceFilter(typeof(DynamicAuthActionFilter))]
 public sealed class CardsController(ICardsService cardsService) : ControllerBase
 {
     private readonly ICardsService _cardsService = cardsService;

@@ -19,8 +19,6 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     private IOrderService Orders => services.OrderService;
 
     [HttpGet]
-    [Authorize]
-    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> GetAll([FromQuery] OrderFilterDTO filter)
     {
         var result = await Orders.GetAll(filter);
@@ -29,8 +27,6 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize]
-    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> GetById(Guid id)
     {
         var dto = await Orders.GetById(id);
@@ -41,8 +37,6 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize]
-    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> Update(Guid id, [FromBody] OrderUpdateDTO dto)
     {
         try
@@ -66,7 +60,6 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     }
 
     [HttpGet("my-orders")]
-    [Authorize]
     [SwaggerGroup("app")]
     public async Task<IActionResult> GetMyOrders(
         [FromQuery] OrderFilterDTO filter,
@@ -105,7 +98,6 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     }
 
     [HttpGet("my-orders/{id:guid}")]
-    [Authorize]
     [SwaggerGroup("app")]
     public async Task<IActionResult> GetMyOrder(Guid id, CancellationToken cancellationToken)
     {
@@ -132,7 +124,6 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     }
 
     [HttpPost("my-orders/{orderId:guid}/cards/{cardId:guid}/reveal")]
-    [Authorize]
     [SwaggerGroup("app")]
     public async Task<IActionResult> RevealCard(Guid orderId, Guid cardId, CancellationToken cancellationToken)
     {

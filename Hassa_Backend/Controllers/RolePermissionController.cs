@@ -12,8 +12,6 @@ namespace Hassa_Backend.Controllers
     [Route("api/[controller]")]
     [ApiController]
     [SwaggerGroup("dashboard")]
-    [Authorize]
-    [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public class RolePermissionController : ControllerBase
     {
         private readonly IRolePermissionService _rolePermissionService;

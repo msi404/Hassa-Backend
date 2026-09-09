@@ -17,6 +17,24 @@ public sealed class CheckoutRequestValidator : AbstractValidator<CheckoutRequest
     }
 }
 
+public sealed class InstantCheckoutRequestValidator : AbstractValidator<InstantCheckoutRequest>
+{
+    public InstantCheckoutRequestValidator()
+    {
+        RuleFor(x => x.ProductId).NotEmpty();
+        RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.Provider).IsInEnum();
+        RuleFor(x => x.DeliveryAddressId)
+            .Must(id => !id.HasValue || id.Value != Guid.Empty)
+            .WithMessage("Delivery address ID must be a valid non-empty ID when provided.");
+        RuleFor(x => x.Comments).MaximumLength(1024);
+        RuleFor(x => x.PromoCode).MaximumLength(64);
+        RuleFor(x => x.DeliveryInformation!)
+            .SetValidator(new DeliveryInformationRequestValidator())
+            .When(x => x.DeliveryInformation is not null);
+    }
+}
+
 public sealed class PromotionPreviewRequestValidator : AbstractValidator<PromotionPreviewRequest>
 {
     public PromotionPreviewRequestValidator()

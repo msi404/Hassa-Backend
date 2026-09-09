@@ -112,6 +112,24 @@ namespace Hassa_Backend.Extensions
             return app;
         }
 
+        /// <summary>
+        /// Assigns a limited permission set to a role. This is used by isolated test fixtures
+        /// that need customer actions without granting access to dashboard actions.
+        /// </summary>
+        public static async Task<WebApplication> UseSeedSelectedRolePermissions(
+            this WebApplication app,
+            string roleName,
+            IEnumerable<(string Controller, string Action)> actions)
+        {
+            using var scope = app.Services.CreateScope();
+            var rolePermissionService = scope.ServiceProvider.GetRequiredService<IRolePermissionService>();
+
+            foreach (var action in actions.Distinct())
+                await rolePermissionService.AssignPermissionToRoleAsync(roleName, action.Controller, action.Action);
+
+            return app;
+        }
+
         public static async Task<WebApplication> UseIdentitySeedRoles(
             this WebApplication app,
             params string[] roles)

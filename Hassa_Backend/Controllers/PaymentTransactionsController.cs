@@ -11,8 +11,6 @@ namespace Hassa_Backend.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [SwaggerGroup("dashboard")]
-[Authorize]
-[ServiceFilter(typeof(DynamicAuthActionFilter))]
 public sealed class PaymentTransactionsController(IServiceManger services) : ControllerBase
 {
     private IPaymentTransactionService Transactions => services.PaymentTransactionService;

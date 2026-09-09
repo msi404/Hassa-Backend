@@ -8,5 +8,8 @@ public interface ICheckoutService
         DeliveryInformationRequest request,
         CancellationToken cancellationToken = default);
     Task<CheckoutResponse> CheckoutAsync(CheckoutRequest request, CancellationToken cancellationToken = default);
+    Task<CheckoutResponse> InstantCheckoutAsync(
+        InstantCheckoutRequest request,
+        CancellationToken cancellationToken = default);
     Task<PromotionPreviewResponse> PreviewPromotionAsync(PromotionPreviewRequest request, CancellationToken cancellationToken = default);
 }

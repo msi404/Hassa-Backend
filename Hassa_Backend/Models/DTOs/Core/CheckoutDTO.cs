@@ -22,6 +22,16 @@ namespace Hassa_Backend.Models.DTOs.Core
 
     }
 
+    public sealed class InstantCheckoutRequest : CheckoutRequest
+    {
+        public Guid ProductId { get; set; }
+        public int Quantity { get; set; } = 1;
+
+        /// Delivery details for this purchase. These are required when the selected product
+        /// needs physical delivery because instant checkout does not use the cart's saved details.
+        public DeliveryInformationRequest? DeliveryInformation { get; set; }
+    }
+
     public class CheckoutResponse
     {
         public OrderDTO Order { get; set; } = default!;

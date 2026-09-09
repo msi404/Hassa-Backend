@@ -4,6 +4,7 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Entities.Core;
+using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Interfaces;
@@ -147,7 +148,7 @@ public sealed class CheckoutService(
                     ct);
             }
 
-            await EnsureCartReservationsAsync(order, ct);
+            await EnsureProductReservationsAsync(order, ct);
 
             if (string.IsNullOrWhiteSpace(order.OrderNumber))
                 order.OrderNumber = Order.GenerateNumber();
@@ -165,6 +166,90 @@ public sealed class CheckoutService(
             return true;
         }, cancellationToken);
 
+        return await InitiatePaymentAsync(order, request, OrderStatus.Draft, cancellationToken);
+    }
+
+    public async Task<CheckoutResponse> InstantCheckoutAsync(
+        InstantCheckoutRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.PaymentMethodId.HasValue && request.SavePaymentMethod)
+            throw new InvalidOperationException("Choose an existing payment method or save a new one, not both.");
+
+        var userId = CurrentUser.GetUserId()
+            ?? throw new InvalidOperationException("Unable to resolve the current user.");
+
+        var product = await unitOfWork.Product
+            .FindByCondition(candidate => candidate.Id == request.ProductId, trackChanges: false)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new ResourceNotFoundException($"Product '{request.ProductId}' was not found.");
+
+        EnsureProductCanBeCheckedOut(product, request.Quantity);
+
+        var now = DateTime.UtcNow;
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = now,
+            UserId = userId,
+            Status = OrderStatus.Pending,
+            PaymentStatus = PaymentStatus.Pending,
+            Currency = product.Currency,
+            OrderNumber = Order.GenerateNumber(),
+            Comments = request.Comments ?? string.Empty,
+            DeliveryAddressId = request.DeliveryAddressId
+        };
+        order.AddOrIncrementItem(product, request.Quantity);
+
+        if (request.DeliveryInformation is not null)
+            ApplyDeliveryInformation(order, request.DeliveryInformation);
+
+        var requiresDeliveryAddress = deliveryDispatchService.RequiresDispatch(order);
+        if (requiresDeliveryAddress && !request.DeliveryAddressId.HasValue)
+            throw new InvalidOperationException("A delivery address is required for device purchases.");
+        if (requiresDeliveryAddress && !HasValidDeliveryInformation(order))
+            throw new InvalidOperationException("Delivery information is required for device purchases.");
+
+        if (request.DeliveryAddressId.HasValue)
+        {
+            var deliveryAddressExists = await unitOfWork.ClientAddress
+                .FindByCondition(
+                    address => address.Id == request.DeliveryAddressId.Value && address.UserId == userId,
+                    trackChanges: false)
+                .AnyAsync(cancellationToken);
+            if (!deliveryAddressExists)
+                throw new InvalidOperationException("The selected delivery address was not found.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.PromoCode))
+        {
+            var user = await userManager.FindByIdAsync(userId.ToString())
+                ?? throw new InvalidOperationException("The current user was not found.");
+            var promotion = await promotionService.EvaluateAsync(
+                request.PromoCode,
+                userId,
+                user.PhoneNumber,
+                order.OrderItems.ToList(),
+                cancellationToken);
+            order.ApplyPromotion(promotion.PromotionId, promotion.DiscountAmount);
+        }
+
+        await EnsureProductReservationsAsync(order, cancellationToken);
+        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            unitOfWork.Order.Create(order);
+            return Task.CompletedTask;
+        }, cancellationToken);
+
+        return await InitiatePaymentAsync(order, request, OrderStatus.Cancelled, cancellationToken);
+    }
+
+    private async Task<CheckoutResponse> InitiatePaymentAsync(
+        Order order,
+        CheckoutRequest request,
+        OrderStatus statusAfterFailedInitiation,
+        CancellationToken cancellationToken)
+    {
         PaymentInitiationResponse payment;
         try
         {
@@ -178,15 +263,13 @@ public sealed class CheckoutService(
         }
         catch
         {
-            await RestoreDraftAfterFailedInitiationAsync(order, cancellationToken);
+            await SetOrderStatusAfterFailedInitiationAsync(order, statusAfterFailedInitiation, cancellationToken);
             throw;
         }
 
-        // Keep the order as a draft when the gateway declines registration so the
-        // customer can correct the issue and retry checkout without a new cart.
         if (payment.Status == PaymentStatus.Failed)
         {
-            await RestoreDraftAfterFailedInitiationAsync(order, cancellationToken);
+            await SetOrderStatusAfterFailedInitiationAsync(order, statusAfterFailedInitiation, cancellationToken);
             throw new PaymentInitiationException(
                 payment.Provider,
                 payment.Error ?? "The payment provider could not initiate the payment.",
@@ -215,7 +298,10 @@ public sealed class CheckoutService(
         };
     }
 
-    private async Task RestoreDraftAfterFailedInitiationAsync(Order order, CancellationToken cancellationToken)
+    private async Task SetOrderStatusAfterFailedInitiationAsync(
+        Order order,
+        OrderStatus status,
+        CancellationToken cancellationToken)
     {
         await unitOfWork.ExecuteWithTransactionLockAsync(order.Id, async ct =>
         {
@@ -226,7 +312,7 @@ public sealed class CheckoutService(
             if (current.Status != OrderStatus.Pending || current.PaymentId.HasValue)
                 return false;
 
-            order.Status = OrderStatus.Draft;
+            order.Status = status;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
             return true;
@@ -280,7 +366,7 @@ public sealed class CheckoutService(
         };
     }
 
-    private async Task EnsureCartReservationsAsync(Order order, CancellationToken cancellationToken)
+    private async Task EnsureProductReservationsAsync(Order order, CancellationToken cancellationToken)
     {
         foreach (var item in order.OrderItems)
         {
@@ -307,6 +393,35 @@ public sealed class CheckoutService(
             // close to payment initiation as possible so an unavailable item never checks out.
             await reservationService.ReserveAsync(item.Product, 1, cancellationToken);
         }
+    }
+
+    private static void EnsureProductCanBeCheckedOut(Product product, int quantity)
+    {
+        var unavailableReason = OfferAvailability.GetProductUnavailableReason(product);
+        if (unavailableReason is not null)
+            throw new CartException(
+                $"Product '{product.Id}' is unavailable because {unavailableReason}.",
+                StatusCodes.Status409Conflict);
+
+        if (quantity <= 0)
+            throw new CartException("Quantity must be greater than zero.", StatusCodes.Status400BadRequest);
+
+        if (product.CartLimit > 0 && quantity > product.CartLimit)
+            throw new CartException(
+                $"The maximum quantity allowed for product '{product.Id}' is {product.CartLimit:0.##}.",
+                StatusCodes.Status400BadRequest);
+    }
+
+    private static void ApplyDeliveryInformation(Order order, DeliveryInformationRequest deliveryInformation)
+    {
+        var preferredDeliveryTime = deliveryInformation.PreferredDeliveryTime
+            ?? throw new InvalidOperationException("Preferred delivery time is required.");
+
+        order.RecipientName = deliveryInformation.RecipientName.Trim();
+        order.PhoneNumber = deliveryInformation.PhoneNumber.Trim();
+        order.AdditionalPhoneNumber = NormalizeOptionalText(deliveryInformation.AdditionalPhoneNumber);
+        order.PreferredDeliveryTime = preferredDeliveryTime;
+        order.Note = NormalizeOptionalText(deliveryInformation.Note);
     }
 
     private async Task EnsureOfferIsAvailableAsync(Order order, CancellationToken cancellationToken)

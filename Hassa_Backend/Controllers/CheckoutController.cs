@@ -14,7 +14,6 @@ namespace Hassa_Backend.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
 [SwaggerGroup("app")]
 public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentService fulfillment) : ControllerBase
 {
@@ -44,10 +43,21 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
 
     [HttpPost]
     public async Task<IActionResult> Checkout([FromBody] CheckoutRequest request, CancellationToken cancellationToken)
+        => await ExecuteCheckoutAsync(
+            () => checkout.CheckoutAsync(request, cancellationToken));
+
+    [HttpPost("instant")]
+    public async Task<IActionResult> InstantCheckout(
+        [FromBody] InstantCheckoutRequest request,
+        CancellationToken cancellationToken)
+        => await ExecuteCheckoutAsync(
+            () => checkout.InstantCheckoutAsync(request, cancellationToken));
+
+    private async Task<IActionResult> ExecuteCheckoutAsync(Func<Task<CheckoutResponse>> checkoutAction)
     {
         try
         {
-            var result = await checkout.CheckoutAsync(request, cancellationToken);
+            var result = await checkoutAction();
             var message = result.PaymentStatus switch
             {
                 PaymentStatus.Paid => "Payment completed. Confirm the checkout to fulfill the order.",
