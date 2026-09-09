@@ -21,7 +21,9 @@ ConfigProvider.config = builder.Configuration;
 
 builder.Services.AddControllersWithViews()
     .AddJsonOptions(options =>
-        options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
+        options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles)
+    .AddMvcOptions(options => options.Conventions.Add(new VersionedRouteConvention()));
+builder.Services.AddApiVersioningConfig();
 builder.Services.AddSizeLimit();
 builder.Services.AddDbConnection();
 AppServicesExtensions.AddCors(builder.Services);
@@ -64,6 +66,8 @@ app.UseHsts();
 app.UseHttpsRedirection();
 app.UseSecurityHeaders();
 app.UseStaticFiles();
+// Transitional: map pre-versioning /api/* URLs onto /api/v1/*. Must run before routing.
+app.UseLegacyApiVersionRewrite();
 app.UseRouting();
 app.UseCors("AllowAll");
 

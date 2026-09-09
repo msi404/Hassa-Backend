@@ -36,11 +36,20 @@ public sealed class OrderService(
 
         var query = ApplyFilter(Query(trackChanges: false), filter);
         query = ApplySearch(query, filter.Search);
-        query = ApplySort(query, filter.SortBy, filter.SortDir);
+        query = ApplySort(query, filter);
 
         var projected = query.ProjectToType<OrderDTO>();
         return await PagedList<OrderDTO>.Create(projected, filter.PageNumber, filter.PageSize);
     }
+
+    // Honours the explicit SortByDate option; otherwise falls back to the generic SortBy/SortDir.
+    protected override IQueryable<Order> ApplySort(IQueryable<Order> query, OrderFilterDTO filter)
+        => filter.SortByDate switch
+        {
+            OrderDateSort.Newest => query.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id),
+            OrderDateSort.Oldest => query.OrderBy(o => o.CreatedAt).ThenBy(o => o.Id),
+            _ => base.ApplySort(query, filter)
+        };
 
     protected override IQueryable<Order> ApplyFilter(IQueryable<Order> query, OrderFilterDTO filter)
     {
