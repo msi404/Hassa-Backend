@@ -53,11 +53,16 @@ public abstract class ServiceBase<TEntity, TDto, TCreateDto, TUpdateDto, TFilter
     protected virtual IQueryable<TEntity> ApplySort(IQueryable<TEntity> query, string? sortBy, string? sortDir)
         => query.ApplySort(sortBy, sortDir);
 
+    // Filter-aware sort hook: lets a derived service honour additional ordering options carried
+    // on its filter DTO. Defaults to the generic SortBy/SortDir behaviour.
+    protected virtual IQueryable<TEntity> ApplySort(IQueryable<TEntity> query, TFilterDto filter)
+        => ApplySort(query, filter.SortBy, filter.SortDir);
+
     public virtual async Task<PagedList<object>> GetAll(TFilterDto filter)
     {
         var query = ApplyFilter(Query(trackChanges: false), filter);
         query = ApplySearch(query, filter.Search);
-        query = ApplySort(query, filter.SortBy, filter.SortDir);
+        query = ApplySort(query, filter);
 
         var projected = query.ProjectToType<TDto>();
         var paged = await PagedList<TDto>.Create(projected, filter.PageNumber, filter.PageSize);

@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;

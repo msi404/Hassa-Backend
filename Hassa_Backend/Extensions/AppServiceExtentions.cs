@@ -447,6 +447,9 @@ public static class AppServicesExtensions
         services.AddExceptionHandler<CartExceptionHandler>();
         services.AddExceptionHandler<CardsApiExceptionHandler>();
         services.AddExceptionHandler<LikeCardApiExceptionHandler>();
+        // Registered last: catches everything the type-specific handlers above did not claim and
+        // returns the real error details instead of an empty HTTP 500.
+        services.AddExceptionHandler<UnhandledExceptionHandler>();
         services.AddProblemDetails();
 
         TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
