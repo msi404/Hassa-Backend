@@ -14,6 +14,8 @@ namespace Hassa_Backend.Models.DTOs.Core
         public Guid OrderItemId { get; set; }
         public int ApiProductId { get; set; }
         public string ProductName { get; set; } = string.Empty;
+        public string? AccountType { get; set; }
+        public string? ProductType { get; set; }
         public string SerialCode { get; set; } = string.Empty;
         public string? ValidTo { get; set; }
         public CardIssuanceStatus Status { get; set; }
@@ -32,6 +34,8 @@ namespace Hassa_Backend.Models.DTOs.Core
         public Guid OrderItemId { get; set; }
         public int ApiProductId { get; set; }
         public string ProductName { get; set; } = string.Empty;
+        public string? AccountType { get; set; }
+        public string? ProductType { get; set; }
         public string? ValidTo { get; set; }
         public CardIssuanceStatus Status { get; set; }
         public string? PremiumPlanId { get; set; }
