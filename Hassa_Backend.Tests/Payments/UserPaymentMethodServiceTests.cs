@@ -242,12 +242,15 @@ public sealed class UserPaymentMethodServiceTests
             Title = "Test card",
             Currency = "IQD",
             Price = 10_000,
+            CardActualPrice = 8,
+            CardCurrency = "USD",
             IsPublished = true,
             BrandId = Guid.NewGuid(),
             PlatformId = Guid.NewGuid()
         };
         fixture.Context.Products.Add(product);
         await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
         var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
 
         var cart = await service.AddItemAsync(new AddCartItemDTO
@@ -259,7 +262,10 @@ public sealed class UserPaymentMethodServiceTests
         Assert.Null(cart.PaymentId);
         Assert.Empty(fixture.Context.Payments);
         var orderId = cart.Id;
-        var itemId = Assert.Single(cart.OrderItems).Id;
+        var cartItem = Assert.Single(cart.OrderItems);
+        Assert.Equal(8, cartItem.ActualPrice);
+        Assert.Equal("USD", cartItem.ActualCurrency);
+        var itemId = cartItem.Id;
 
         var cleared = await service.ClearAsync();
 

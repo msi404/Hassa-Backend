@@ -81,7 +81,7 @@ public sealed class CartService(
             return true;
         }, cancellationToken);
 
-        return ToCartDto(cart!);
+        return ToCartDto(cart!, [product]);
     }
 
     public async Task<OrderDTO> AddOfferAsync(Guid offerId, CancellationToken cancellationToken = default)
@@ -182,7 +182,7 @@ public sealed class CartService(
             return true;
         }, cancellationToken);
 
-        return ToCartDto(cart!);
+        return ToCartDto(cart!, products);
     }
 
     public async Task<OrderDTO?> UpdateItemAsync(Guid orderItemId, int quantity, CancellationToken cancellationToken = default)
@@ -311,20 +311,26 @@ public sealed class CartService(
         }
     }
 
-    private static OrderDTO ToCartDto(Order cart)
+    private static OrderDTO ToCartDto(Order cart, IEnumerable<Product>? fallbackProducts = null)
     {
         var dto = cart.Adapt<OrderDTO>();
         var itemsById = cart.OrderItems.ToDictionary(item => item.Id);
+        var fallbackProductsById = fallbackProducts?.ToDictionary(product => product.Id);
 
         foreach (var itemDto in dto.OrderItems)
         {
             if (!itemDto.Id.HasValue || !itemsById.TryGetValue(itemDto.Id.Value, out var item))
                 continue;
 
-            itemDto.ActualPrice = item.Product.CardActualPrice;
-            itemDto.ActualCurrency = item.Product.CardCurrency;
+            var product = item.Product;
+            if (product is null
+                && !(fallbackProductsById?.TryGetValue(item.ProductId, out product) ?? false))
+                continue;
 
-            var leaf = item.Product.Platform;
+            itemDto.ActualPrice = product.CardActualPrice;
+            itemDto.ActualCurrency = product.CardCurrency;
+
+            var leaf = product.Platform;
             if (leaf is null)
                 continue;
 
