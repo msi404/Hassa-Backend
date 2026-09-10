@@ -451,6 +451,55 @@ public sealed class UserPaymentMethodServiceTests
         Assert.Equal(PaymentStatus.Failed, (await fixture.Context.Payments.SingleAsync()).PaymentStatus);
     }
 
+    [Theory]
+    [InlineData(PaymentProvider.QiCard)]
+    [InlineData(PaymentProvider.ZainCash)]
+    public async Task Payment_gateway_receives_the_order_total_including_delivery_fee(
+        PaymentProvider provider)
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Pending,
+            PaymentStatus = PaymentStatus.Pending,
+            CreatedAt = DateTime.UtcNow
+        };
+        order.AddOrIncrementItem(new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Device",
+            Currency = "IQD",
+            Price = 60_000,
+            Source = ProductSource.Nojoom,
+            ProductType = ProductType.Device,
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        }, 1);
+        order.SetDeliveryFee(3_000);
+        fixture.Context.Orders.Add(order);
+        await fixture.Context.SaveChangesAsync();
+
+        var gateway = new CapturingAmountGateway(provider);
+        var service = new PaymentGatewayService(
+            fixture.UnitOfWork,
+            new PaymentGatewayFactory([gateway]),
+            fixture.Service,
+            new NoDeliveryDispatchService(),
+            NullLogger<PaymentGatewayService>.Instance);
+
+        await service.InitiatePaymentAsync(order.Id, provider);
+
+        Assert.Equal(63_000, gateway.Amount);
+        Assert.Equal(63_000, (await fixture.Context.Payments.SingleAsync()).Amount);
+        Assert.Equal(63_000, (await fixture.Context.PaymentTransactions.SingleAsync()).Amount);
+    }
+
     [Fact]
     public async Task ZainCash_retries_for_the_same_order_use_distinct_payment_attempt_references()
     {
@@ -1203,6 +1252,8 @@ public sealed class UserPaymentMethodServiceTests
     {
         public bool RequiresDispatch(Order order) => false;
 
+        public decimal GetDeliveryFee(Order order) => 0m;
+
         public Task<Delivery> DispatchAsync(
             Order order,
             CancellationToken cancellationToken = default) =>
@@ -1237,9 +1288,40 @@ public sealed class UserPaymentMethodServiceTests
             throw new NotSupportedException();
     }
 
+    private sealed class CapturingAmountGateway(PaymentProvider provider) : IPaymentGateway
+    {
+        public PaymentProvider Provider => provider;
+        public decimal? Amount { get; private set; }
+
+        public Task<InitiatePaymentResult> InitiateAsync(
+            InitiatePaymentRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            Amount = request.Amount;
+            return Task.FromResult(new InitiatePaymentResult
+            {
+                ProviderReference = Guid.NewGuid().ToString(),
+                RedirectUrl = "https://provider/pay",
+                Status = PaymentStatus.Pending
+            });
+        }
+
+        public Task<PaymentVerificationResult> VerifyAsync(
+            string providerReference,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<PaymentVerificationResult> HandleCallbackAsync(
+            PaymentCallbackData data,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
     private sealed class ExistingDeliveryDispatchService : IDeliveryDispatchService
     {
         public bool RequiresDispatch(Order order) => true;
+
+        public decimal GetDeliveryFee(Order order) => 3_000m;
 
         public Task<Delivery> DispatchAsync(
             Order order,

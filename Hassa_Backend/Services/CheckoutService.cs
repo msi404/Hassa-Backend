@@ -116,6 +116,9 @@ public sealed class CheckoutService(
             await EnsureOfferIsAvailableAsync(order, ct);
 
             var requiresDeliveryAddress = deliveryDispatchService.RequiresDispatch(order);
+            order.SetDeliveryFee(requiresDeliveryAddress
+                ? deliveryDispatchService.GetDeliveryFee(order)
+                : 0m);
             if (requiresDeliveryAddress && !request.DeliveryAddressId.HasValue)
                 throw new InvalidOperationException("A delivery address is required for device purchases.");
             if (requiresDeliveryAddress && !HasValidDeliveryInformation(order))
@@ -180,7 +183,7 @@ public sealed class CheckoutService(
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
         var product = await unitOfWork.Product
-            .FindByCondition(candidate => candidate.Id == request.ProductId, trackChanges: false)
+            .FindByCondition(candidate => candidate.Id == request.ProductId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new ResourceNotFoundException($"Product '{request.ProductId}' was not found.");
 
@@ -199,12 +202,16 @@ public sealed class CheckoutService(
             Comments = request.Comments ?? string.Empty,
             DeliveryAddressId = request.DeliveryAddressId
         };
-        order.AddOrIncrementItem(product, request.Quantity);
+        var orderItem = order.AddOrIncrementItem(product, request.Quantity);
+        orderItem.Product = product;
 
         if (request.DeliveryInformation is not null)
             ApplyDeliveryInformation(order, request.DeliveryInformation);
 
         var requiresDeliveryAddress = deliveryDispatchService.RequiresDispatch(order);
+        order.SetDeliveryFee(requiresDeliveryAddress
+            ? deliveryDispatchService.GetDeliveryFee(order)
+            : 0m);
         if (requiresDeliveryAddress && !request.DeliveryAddressId.HasValue)
             throw new InvalidOperationException("A delivery address is required for device purchases.");
         if (requiresDeliveryAddress && !HasValidDeliveryInformation(order))

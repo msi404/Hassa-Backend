@@ -16,6 +16,7 @@ namespace Hassa_Backend.Models.DTOs.Core
         public decimal PromotionDiscountAmount { get; set; }
         public decimal OfferDiscountAmount { get; set; }
         public decimal TaxAmount { get; set; }
+        public decimal DeliveryFee { get; set; }
         public decimal TotalAmount { get; set; }
         public string? ExternalReference { get; set; }
         public string? RecipientName { get; set; }

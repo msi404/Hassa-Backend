@@ -19,6 +19,7 @@ public class Order : BaseEntity
     public decimal PromotionDiscountAmount { get; private set; }
     public decimal OfferDiscountAmount { get; private set; }
     public decimal TaxAmount { get; private set; }
+    public decimal DeliveryFee { get; private set; }
     public decimal TotalAmount { get; private set; }
 
     public string? ExternalReference { get; set; }
@@ -53,7 +54,13 @@ public class Order : BaseEntity
         OfferDiscountAmount = OrderItems.Sum(i => i.OfferDiscountAmount);
         DiscountAmount = OrderItems.Sum(i => i.DiscountAmount) + PromotionDiscountAmount;
         TaxAmount = OrderItems.Sum(i => i.TaxAmount);
-        TotalAmount = Math.Max(0, Subtotal - DiscountAmount + TaxAmount);
+        TotalAmount = Math.Max(0, Subtotal - DiscountAmount + TaxAmount + DeliveryFee);
+    }
+
+    public void SetDeliveryFee(decimal deliveryFee)
+    {
+        DeliveryFee = Math.Max(0, deliveryFee);
+        RecalculateTotals();
     }
 
     public void ApplyPromotion(Guid promotionId, decimal discountAmount)
@@ -109,6 +116,7 @@ public class Order : BaseEntity
         Note = null;
         DeliveryAddressId = null;
         DeliveryAddress = null;
+        SetDeliveryFee(0);
     }
 
     public OrderItem AddOrIncrementItem(Product product, int quantity)
@@ -117,6 +125,7 @@ public class Order : BaseEntity
         PromotionId = null;
         Promotion = null;
         PromotionDiscountAmount = 0;
+        DeliveryFee = 0;
         var existing = OrderItems.FirstOrDefault(i => i.ProductId == product.Id);
         if (existing is null)
         {
@@ -138,6 +147,7 @@ public class Order : BaseEntity
         PromotionId = null;
         Promotion = null;
         PromotionDiscountAmount = 0;
+        DeliveryFee = 0;
         var item = OrderItems.FirstOrDefault(i => i.Id == orderItemId);
         if (item is null) return;
 
@@ -155,6 +165,7 @@ public class Order : BaseEntity
         PromotionId = null;
         Promotion = null;
         PromotionDiscountAmount = 0;
+        DeliveryFee = 0;
         var item = OrderItems.FirstOrDefault(i => i.Id == orderItemId);
         if (item is null) return;
 

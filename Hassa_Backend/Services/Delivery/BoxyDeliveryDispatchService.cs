@@ -23,6 +23,9 @@ public sealed class BoxyDeliveryDispatchService(
                 ProductType: ProductType.Device or ProductType.DevicePremium
             });
 
+    public decimal GetDeliveryFee(Order order)
+        => RequiresDispatch(order) ? Math.Max(0, options.Value.DeliveryFee) : 0m;
+
     public async Task<Delivery> DispatchAsync(Order order, CancellationToken cancellationToken = default)
     {
         var sourceOrder = await context.Orders

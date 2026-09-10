@@ -7,6 +7,7 @@ public sealed class BoxyOptions
     public string ApiSecret { get; set; } = string.Empty;
     public string? SavedPickUpAddressUid { get; set; }
     public bool ReadyToPickUp { get; set; } = true;
+    public decimal DeliveryFee { get; set; } = 3_000m;
     public string ShipmentFeeType { get; set; } = "BY_MERCHANT";
     public string PickUpType { get; set; } = "PICK_UP";
     public string DefaultPackageSize { get; set; } = "M";

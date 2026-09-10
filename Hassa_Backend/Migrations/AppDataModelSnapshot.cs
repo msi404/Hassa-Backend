@@ -95,6 +95,10 @@ namespace Hassa_Backend.Migrations
                     b.Property<Guid?>("DeliveryAddressId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("DeliveryFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<Guid?>("DeliveryId")
                         .HasColumnType("uuid");
 

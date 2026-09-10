@@ -25,6 +25,7 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.PromotionDiscountAmount).HasPrecision(18, 2);
         builder.Property(o => o.OfferDiscountAmount).HasPrecision(18, 2);
         builder.Property(o => o.TaxAmount).HasPrecision(18, 2);
+        builder.Property(o => o.DeliveryFee).HasPrecision(18, 2);
         builder.Property(o => o.TotalAmount).HasPrecision(18, 2);
 
         builder.HasOne(o => o.User)
