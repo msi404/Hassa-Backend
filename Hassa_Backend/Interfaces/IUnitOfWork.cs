@@ -42,5 +42,15 @@ public interface IUnitOfWork
         Guid lockKey,
         Func<CancellationToken, Task<TResult>> action,
         CancellationToken cancellationToken = default)
+        => ExecuteWithTransactionLockAsync([lockKey], action, cancellationToken);
+
+    /// Same as the single-key overload, but holds advisory locks for every key in
+    /// <paramref name="lockKeys"/> for the life of the transaction - use when a single critical
+    /// section must be serialized against more than one resource (e.g. an order and the
+    /// promotion applied to it).
+    Task<TResult> ExecuteWithTransactionLockAsync<TResult>(
+        IReadOnlyCollection<Guid> lockKeys,
+        Func<CancellationToken, Task<TResult>> action,
+        CancellationToken cancellationToken = default)
         => ExecuteInTransactionAsync(action, cancellationToken);
 }

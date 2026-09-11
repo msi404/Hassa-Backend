@@ -9,7 +9,6 @@ namespace Hassa_Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [AllowAnonymous]
     [EnableRateLimiting("authentication")]
     public class CustomerAuthController : ControllerBase
     {

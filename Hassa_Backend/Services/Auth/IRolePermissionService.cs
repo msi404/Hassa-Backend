@@ -10,11 +10,11 @@ namespace Hassa_Backend.Services.Auth
     {
         Task<ApplicationRole> CreateRoleAsync(string roleName);
         Task<Permission> CreatePermissionAsync(string subject, string action);
-        Task<bool> AssignPermissionToRoleAsync(string roleName, string subject, string action);
+        Task<bool> AssignPermissionToRoleAsync(string roleName, string subject, string action, IEnumerable<string> callerRoles);
         Task<bool> RemovePermissionFromRoleAsync(string roleName, string subject, string action);
         Task<List<ApplicationRole>> GetRoles();
         Task<List<Permission>> GetPermissions();
-        Task<bool> AssignRoleToUserAsync(Guid userId, string roleName);
+        Task<bool> AssignRoleToUserAsync(Guid userId, string roleName, IEnumerable<string> callerRoles);
         Task<bool> RemoveRoleFromUserAsync(Guid userId, string roleName);
 
     }
@@ -40,8 +40,34 @@ namespace Hassa_Backend.Services.Auth
             return result.Succeeded;
         }
 
-        public async Task<bool> AssignRoleToUserAsync(Guid userId, string roleName)
+        public async Task<bool> AssignRoleToUserAsync(Guid userId, string roleName, IEnumerable<string> callerRoles)
         {
+            var isCallerSuperAdmin = callerRoles.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase);
+
+            if (!isCallerSuperAdmin)
+            {
+                // SuperAdmin's access is a hardcoded bypass elsewhere, not something reflected in
+                // RolePermissions rows, so the subset check below can't be trusted to gate it.
+                if (string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                // A caller can only grant a role that carries no more privilege than they already
+                // hold themselves - otherwise any role with "assign role" permission could hand out
+                // arbitrary, more powerful roles (privilege escalation).
+                var targetRolePermissions = await _context.Roles
+                    .AsNoTracking()
+                    .Where(r => r.Name == roleName)
+                    .SelectMany(r => r.RolePermissions)
+                    .Select(rp => rp.Permission)
+                    .Where(p => p != null)
+                    .Select(p => p!.FullName)
+                    .ToListAsync();
+
+                var callerPermissions = await GetPermissionNamesForRolesAsync(callerRoles);
+                if (targetRolePermissions.Any(p => !callerPermissions.Contains(p)))
+                    return false;
+            }
+
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.Id == userId);
             if (user == null)
                 return false;
@@ -55,6 +81,21 @@ namespace Hassa_Backend.Services.Auth
 
             var result = await _userManager.AddToRoleAsync(user, roleName);
             return result.Succeeded;
+        }
+
+        private async Task<HashSet<string>> GetPermissionNamesForRolesAsync(IEnumerable<string> roleNames)
+        {
+            var names = roleNames.ToList();
+            var permissions = await _context.Roles
+                .AsNoTracking()
+                .Where(r => r.Name != null && names.Contains(r.Name))
+                .SelectMany(r => r.RolePermissions)
+                .Select(rp => rp.Permission)
+                .Where(p => p != null)
+                .Select(p => p!.FullName)
+                .ToListAsync();
+
+            return permissions.ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         public async Task<List<ApplicationRole>> GetRoles()
@@ -109,8 +150,19 @@ namespace Hassa_Backend.Services.Auth
             return permission;
         }
 
-        public async Task<bool> AssignPermissionToRoleAsync(string roleName, string subject, string action)
+        public async Task<bool> AssignPermissionToRoleAsync(string roleName, string subject, string action, IEnumerable<string> callerRoles)
         {
+            // A caller can only grant a permission they already hold themselves - otherwise
+            // anyone with "assign permission" access could grant arbitrary, more powerful
+            // permissions (including to their own role), which is a privilege escalation.
+            if (!callerRoles.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
+            {
+                var requestedPermission = $"{subject}.{action}".ToLowerInvariant();
+                var callerPermissions = await GetPermissionNamesForRolesAsync(callerRoles);
+                if (!callerPermissions.Contains(requestedPermission))
+                    return false;
+            }
+
             var permission = await CreatePermissionAsync(subject, action);
 
             // Include RolePermissions when loading role

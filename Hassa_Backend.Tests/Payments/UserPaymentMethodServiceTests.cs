@@ -960,17 +960,42 @@ public sealed class UserPaymentMethodServiceTests
     [Fact]
     public void Tokenization_request_requires_an_absolute_http_return_url()
     {
-        var validator = new TokenizeRequestDtoValidator();
+        var validator = new TokenizeRequestDtoValidator(
+            Options.Create(new QiCardOptions { FinishPaymentUrl = "https://store-uat.hassa.io/purchase/success" }));
 
         Assert.False(validator.Validate(new TokenizeRequestDto
         {
             Provider = PaymentProvider.QiCard,
             ReturnUrl = "not-a-url"
         }).IsValid);
+
+        // Loopback (local frontend dev servers) is always allowed regardless of port.
         Assert.True(validator.Validate(new TokenizeRequestDto
         {
             Provider = PaymentProvider.QiCard,
             ReturnUrl = "http://localhost:5173/payment-methods/result"
+        }).IsValid);
+
+        // The app's own configured frontend host is allowed.
+        Assert.True(validator.Validate(new TokenizeRequestDto
+        {
+            Provider = PaymentProvider.QiCard,
+            ReturnUrl = "https://store-uat.hassa.io/payment-methods/result"
+        }).IsValid);
+    }
+
+    [Fact]
+    public void Tokenization_request_rejects_a_return_url_pointing_at_an_external_host()
+    {
+        var validator = new TokenizeRequestDtoValidator(
+            Options.Create(new QiCardOptions { FinishPaymentUrl = "https://store-uat.hassa.io/purchase/success" }));
+
+        // An attacker-controlled external host must never be accepted as a tokenization return
+        // URL - it would become QiCard's post-flow redirect target (M-19, open redirect).
+        Assert.False(validator.Validate(new TokenizeRequestDto
+        {
+            Provider = PaymentProvider.QiCard,
+            ReturnUrl = "https://attacker.example.com/phishing"
         }).IsValid);
     }
 

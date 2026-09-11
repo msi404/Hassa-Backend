@@ -166,8 +166,14 @@ public sealed class UnitOfWork(
         }
     }
 
-    public async Task<TResult> ExecuteWithTransactionLockAsync<TResult>(
+    public Task<TResult> ExecuteWithTransactionLockAsync<TResult>(
         Guid lockKey,
+        Func<CancellationToken, Task<TResult>> action,
+        CancellationToken cancellationToken = default)
+        => ExecuteWithTransactionLockAsync([lockKey], action, cancellationToken);
+
+    public async Task<TResult> ExecuteWithTransactionLockAsync<TResult>(
+        IReadOnlyCollection<Guid> lockKeys,
         Func<CancellationToken, Task<TResult>> action,
         CancellationToken cancellationToken = default)
     {
@@ -178,13 +184,21 @@ public sealed class UnitOfWork(
 
         try
         {
-            // Transaction-scoped PostgreSQL advisory locks serialize fulfillment for the same
-            // payment across requests and application instances. Different payments still run
-            // concurrently. The lock is released automatically on commit/rollback.
-            var lockId = BitConverter.ToInt64(lockKey.ToByteArray(), 0);
-            await context.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT pg_advisory_xact_lock({lockId})",
-                cancellationToken);
+            // Transaction-scoped PostgreSQL advisory locks serialize access to the same logical
+            // resources (an order, a promotion, ...) across requests and application instances.
+            // Unrelated resources still run concurrently. Locks are acquired in a fixed order so
+            // two callers needing the same set of keys can never wait on each other in reverse
+            // order and deadlock, and are released automatically on commit/rollback.
+            var lockIds = lockKeys
+                .Select(key => BitConverter.ToInt64(key.ToByteArray(), 0))
+                .Distinct()
+                .OrderBy(id => id);
+            foreach (var lockId in lockIds)
+            {
+                await context.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock({lockId})",
+                    cancellationToken);
+            }
 
             _currentTransaction = transaction;
             var result = await action(cancellationToken);

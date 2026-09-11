@@ -100,13 +100,16 @@ namespace Hassa_Backend.Services.Auth
 
         public async Task<BaseResponse<LoginResDTO>> VerifyOTP(OTPVerificationDTO form)
         {
-            var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == form.PhoneNumber);
-            if (user == null)
-                return BaseResponse<LoginResDTO>.Fail("User not found", 404);
-
+            // Verify the code before looking up the user - a code can only be valid for a phone
+            // number that actually received it, so this can't be used to probe for account
+            // existence (M-10). The old "User not found" check ran first and leaked exactly that.
             var verification = await _otp.VerifyOtpAsync(form.PhoneNumber, form.OTPCode);
             if (!verification.IsSuccess)
                 return BaseResponse<LoginResDTO>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
+
+            var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == form.PhoneNumber);
+            if (user == null)
+                return BaseResponse<LoginResDTO>.Fail("Invalid or expired OTP", verification.StateCode);
 
             if (!user.IsOTPActivated)
             {
@@ -127,8 +130,11 @@ namespace Hassa_Backend.Services.Auth
         public async Task<BaseResponse<string>> SendOTP(string phoneNumber, OtpDeliveryChannel channel)
         {
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == phoneNumber);
+
+            // Never disclose that a phone number has no account here (M-10) - fake the same
+            // success shape a real send would return instead of sending anything.
             if (user == null)
-                return BaseResponse<string>.Fail("User not found", 404);
+                return BaseResponse<string>.Success(phoneNumber, $"Verification code sent via {channel}");
 
             if (user.IsOTPActivated)
                 return BaseResponse<string>.Fail("OTP is already activated for this user", 400);
@@ -139,21 +145,25 @@ namespace Hassa_Backend.Services.Auth
         public async Task<BaseResponse<string>> ForgetPassword(ForgetPasswordDTO dto)
         {
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == dto.PhoneNumber);
+
+            // Same reasoning as SendOTP: only send a real code when the account exists, but
+            // return an identical response either way so the caller can't enumerate accounts.
             if (user == null)
-                return BaseResponse<string>.Fail("User not found", 404);
+                return BaseResponse<string>.Success(dto.PhoneNumber, $"Verification code sent via {dto.OtpChannel}");
 
             return await _otp.GenerateAndSendOtpAsync(dto.PhoneNumber, dto.OtpChannel);
         }
 
         public async Task<BaseResponse<string>> VerifyForgetPassword(ForgetPasswordVerifyDTO dto)
         {
-            var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == dto.PhoneNumber);
-            if (user == null)
-                return BaseResponse<string>.Fail("User not found", 404);
-
+            // Verify first, look up the user second - see VerifyOTP above for why (M-10).
             var verification = await _otp.VerifyOtpAsync(dto.PhoneNumber, dto.OTPCode);
             if (!verification.IsSuccess)
                 return BaseResponse<string>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
+
+            var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == dto.PhoneNumber);
+            if (user == null)
+                return BaseResponse<string>.Fail("Invalid or expired OTP", verification.StateCode);
 
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
             var resetResult = await _userManager.ResetPasswordAsync(user, token, dto.NewPassword);

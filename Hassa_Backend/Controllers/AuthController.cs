@@ -11,7 +11,6 @@ namespace Hassa_Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [AllowAnonymous]
     [EnableRateLimiting("authentication")]
     public class AuthController : ControllerBase
     {
@@ -30,7 +29,7 @@ namespace Hassa_Backend.Controllers
             var response = await _authServices.Login(form);
             return StatusCode(response.StateCode, response);
         }
-
+/*
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterDTO form)
         {
@@ -38,12 +37,13 @@ namespace Hassa_Backend.Controllers
             return StatusCode(response.StateCode, response);
         }
 
+
         [HttpPost("verify-otp")]
         public async Task<IActionResult> VerifyOTP([FromBody] OTPVerificationDTO form)
         {
             var response = await _authServices.VerifyOTP(form);
             return StatusCode(response.StateCode, response);
-        }
+        }*/
 
         [HttpPost("refresh")]
         public async Task<IActionResult> Refresh([FromBody] RefreshRequestDTO form)
@@ -58,7 +58,7 @@ namespace Hassa_Backend.Controllers
             await _tokenService.RevokeAsync(form.RefreshToken);
             return Ok(BaseResponse<string>.Success("Signed out.", "Success", StatusCodes.Status200OK));
         }
-
+/*
         [HttpPost("send-otp")]
         public async Task<IActionResult> SendOTP(
             [FromQuery] string phoneNumber,
@@ -80,6 +80,6 @@ namespace Hassa_Backend.Controllers
         {
             var response = await _authServices.VerifyForgetPassword(dto);
             return StatusCode(response.StateCode, response);
-        }
+        }*/
     }
 }

@@ -18,6 +18,11 @@ public interface IPromotionService : IServiceBase<PromotionDTO, PromotionCreateD
         string? phoneNumber,
         IReadOnlyCollection<OrderItem> orderItems,
         CancellationToken cancellationToken = default);
+
+    /// Resolves a promo code to its promotion id without evaluating eligibility - used to obtain
+    /// an advisory-lock key before EvaluateAsync runs, so usage-limit checks can be serialized
+    /// per promotion across concurrent checkouts. Returns null if the code doesn't exist.
+    Task<Guid?> FindPromotionIdByCodeAsync(string promoCode, CancellationToken cancellationToken = default);
 }
 
 public sealed record PromotionEvaluation(Guid PromotionId, string PromoCode, decimal DiscountAmount);

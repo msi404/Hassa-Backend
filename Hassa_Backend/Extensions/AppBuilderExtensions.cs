@@ -106,8 +106,11 @@ namespace Hassa_Backend.Extensions
                 .Distinct()
                 .ToList();
 
+            // Startup seeding has no caller to check privileges against; it's trusted
+            // infrastructure code, so it bypasses the escalation guard like SuperAdmin would.
+            var trustedCaller = new[] { Roles.SuperAdmin };
             foreach (var action in actions)
-                await rolePermissionService.AssignPermissionToRoleAsync(roleName, action.ControllerName, action.ActionName);
+                await rolePermissionService.AssignPermissionToRoleAsync(roleName, action.ControllerName, action.ActionName, trustedCaller);
 
             return app;
         }

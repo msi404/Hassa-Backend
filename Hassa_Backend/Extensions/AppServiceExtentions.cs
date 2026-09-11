@@ -183,6 +183,8 @@ public static class AppServicesExtensions
 
         var authenticationPermitLimit = ConfigProvider.config
             .GetValue<int?>("RateLimiting:AuthenticationPermitLimit") ?? 10;
+        var promotionPermitLimit = ConfigProvider.config
+            .GetValue<int?>("RateLimiting:PromotionPermitLimit") ?? 20;
 
         services.AddRateLimiter(options =>
         {
@@ -193,6 +195,24 @@ public static class AppServicesExtensions
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = authenticationPermitLimit,
+                        Window = TimeSpan.FromMinutes(5),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+
+            // Bounds how many promo codes a single caller can try against the (now message-
+            // generic) preview/checkout evaluation, since even a uniform rejection message still
+            // lets a very high-volume guesser eventually confirm a code via the one signal that
+            // can't be hidden - success (M-21). Partitioned by user id, falling back to IP for the
+            // rare unauthenticated case, so rotating IPs on one account doesn't reset the budget.
+            options.AddPolicy("promotion", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                        ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = promotionPermitLimit,
                         Window = TimeSpan.FromMinutes(5),
                         QueueLimit = 0,
                         AutoReplenishment = true

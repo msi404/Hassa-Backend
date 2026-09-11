@@ -13,7 +13,6 @@ namespace Hassa_Backend.Services.Auth
     public interface ICustomerAuthServices
     {
 
-        Task<BaseResponse<string>> SendOTP(string phoneNumber, OtpDeliveryChannel channel);
         Task<BaseResponse<string>> Login(string phoneNumber, OtpDeliveryChannel channel);
         Task<BaseResponse<LoginResDTO>> LoginVerify(CustomerLogin dto);
 
@@ -56,8 +55,8 @@ namespace Hassa_Backend.Services.Auth
                 var otpResult1 = await _otp.GenerateAndSendOtpAsync(formattedPhoneNumber, channel);
 
                 var message1 = otpResult1.IsSuccess
-                    ? $"Phone number not registered. {otpResult1.Message}"
-                    : "Phone number not registered, but we couldn't send a verification code. Please request a new one.";
+                    ? $"OK"
+                    : " we couldn't send a verification code. Please request a new one.";
 
                 return BaseResponse<string>.Fail(message1, 215);
 
@@ -85,7 +84,7 @@ namespace Hassa_Backend.Services.Auth
             var user = await _userManager.Users.FirstOrDefaultAsync(u => u.PhoneNumber == dto.PhoneNumber);
             if (user == null)
             {
-                return BaseResponse<LoginResDTO>.Fail("User Not Found", 400);
+                return BaseResponse<LoginResDTO>.Fail("OK", 400);
             }
             var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault();
 
@@ -122,7 +121,7 @@ namespace Hassa_Backend.Services.Auth
             var roleExists = await _roleManager.RoleExistsAsync(Roles.Customer);
             if (!roleExists)
             {
-                return BaseResponse<LoginResDTO>.Fail($"Role '{Roles.Customer}' does not exist.", 400);
+                return BaseResponse<LoginResDTO>.Fail($"Err", 400);
             }
             var createError = await TryCreateUserAsync(user, Roles.Customer);
             if (createError is not null)
@@ -144,51 +143,9 @@ namespace Hassa_Backend.Services.Auth
             return BaseResponse<bool>.Success(true);
         }
 
-        public async Task<BaseResponse<string>> SendOTP(string phoneNumber, OtpDeliveryChannel channel)
-        {
-            var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == phoneNumber);
-            if (user == null)
-                return BaseResponse<string>.Fail("User not found", 404);
-
-            if (user.IsOTPActivated)
-                return BaseResponse<string>.Fail("OTP is already activated for this user", 400);
-
-            return await _otp.GenerateAndSendOtpAsync(phoneNumber, channel);
-        }
-
-        public async Task<BaseResponse<string>> ForgetPassword(ForgetPasswordDTO dto)
-        {
-            var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == dto.PhoneNumber);
-            if (user == null)
-                return BaseResponse<string>.Fail("User not found", 404);
-
-            return await _otp.GenerateAndSendOtpAsync(dto.PhoneNumber, dto.OtpChannel);
-        }
-
-        public async Task<BaseResponse<string>> VerifyForgetPassword(ForgetPasswordVerifyDTO dto)
-        {
-            var user = await _userManager.Users.FirstOrDefaultAsync(x => x.PhoneNumber == dto.PhoneNumber);
-            if (user == null)
-                return BaseResponse<string>.Fail("User not found", 404);
-
-            var verification = await _otp.VerifyOtpAsync(dto.PhoneNumber, dto.OTPCode);
-            if (!verification.IsSuccess)
-                return BaseResponse<string>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
-
-            var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-            var resetResult = await _userManager.ResetPasswordAsync(user, token, dto.NewPassword);
-
-            if (!resetResult.Succeeded)
-            {
-                var errors = string.Join(", ", resetResult.Errors.Select(e => e.Description));
-                return BaseResponse<string>.Fail("Password reset failed: " + errors, 400);
-            }
-
-            // A password reset must not leave old sessions alive.
-            await _tokenService.RevokeAllForUserAsync(user.Id);
-
-            return BaseResponse<string>.Success("Password updated successfully", "Success", 200);
-        }
+      
+       
+      
 
         public async Task<BaseResponse<Guid>> InternalRegister(RegisterDTO form, string role)
         {
@@ -218,7 +175,7 @@ namespace Hassa_Backend.Services.Auth
             {
                 var result = await _userManager.CreateAsync(user);
                 if (!result.Succeeded)
-                    return "User registration failed: " + string.Join("; ", result.Errors.Select(e => e.Description));
+                    return "User registration failed";
             }
             catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
             {
@@ -227,11 +184,11 @@ namespace Hassa_Backend.Services.Auth
 
             var roleExists = await _roleManager.RoleExistsAsync(role);
             if (!roleExists)
-                return $"Role '{role}' does not exist.";
+                return $"Role does not exist.";
 
             var addRoleResult = await _userManager.AddToRoleAsync(user, role);
             if (!addRoleResult.Succeeded)
-                return "Failed to assign role: " + string.Join(", ", addRoleResult.Errors.Select(e => e.Description));
+                return "Failed to assign role: ";
 
             return null;
         }

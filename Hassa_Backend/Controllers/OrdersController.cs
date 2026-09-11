@@ -3,6 +3,7 @@ using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Services.Interfaces;
 using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Services.Fulfillment;
@@ -33,7 +34,22 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     [ServiceFilter(typeof(DynamicAuthActionFilter))]
     public async Task<IActionResult> GetById(Guid id)
     {
-        var dto = await Orders.GetById(id);
+        // The permission check above only proves the caller may use this action at all, not that
+        // they own this specific order. Dashboard staff (Admin/SuperAdmin) can look up any order;
+        // everyone else is scoped to their own, same as GetMyOrder.
+        var isElevated = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.SuperAdmin);
+
+        OrderDTO? dto;
+        if (isElevated)
+        {
+            dto = await Orders.GetById(id);
+        }
+        else
+        {
+            var userId = CurrentUser.GetUserId();
+            dto = userId.HasValue ? await Orders.GetForUserAsync(userId.Value, id) : null;
+        }
+
         var response = dto is null
             ? BaseResponse<OrderDTO>.Fail("Resource not found.", StatusCodes.Status404NotFound)
             : BaseResponse<OrderDTO>.Success(dto);

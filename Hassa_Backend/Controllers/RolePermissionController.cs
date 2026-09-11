@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
+using System.Security.Claims;
 
 namespace Hassa_Backend.Controllers
 {
@@ -25,6 +26,8 @@ namespace Hassa_Backend.Controllers
             _rolePermissionService = rolePermissionService;
             _actionDescriptorCollectionProvider = actionDescriptorCollectionProvider;
         }
+
+        private List<string> CallerRoles => User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
 
         [HttpPost("create-role")]
         public async Task<IActionResult> CreateRole([FromQuery] string roleName)
@@ -57,10 +60,10 @@ namespace Hassa_Backend.Controllers
         [HttpPost("assign-permission")]
         public async Task<IActionResult> AssignPermission([FromQuery] string roleName, [FromQuery] string subject, [FromQuery] string action)
         {
-            var result = await _rolePermissionService.AssignPermissionToRoleAsync(roleName, subject, action);
+            var result = await _rolePermissionService.AssignPermissionToRoleAsync(roleName, subject, action, CallerRoles);
             if (result)
                 return Ok(new { message = "Permission assigned to role" });
-            return BadRequest(new { error = "Failed to assign permission to role" });
+            return BadRequest(new { error = "Failed to assign permission to role. Either the role/permission was not found, or you do not already hold that permission yourself." });
         }
 
         [HttpDelete("remove-permission")]
@@ -89,10 +92,10 @@ namespace Hassa_Backend.Controllers
         [HttpPost("AddUserRole")]
         public async Task<IActionResult> AddUserRole([FromBody] UserAssignRoleDTO dto)
         {
-            var success = await _rolePermissionService.AssignRoleToUserAsync(dto.UserId, dto.RoleName);
+            var success = await _rolePermissionService.AssignRoleToUserAsync(dto.UserId, dto.RoleName, CallerRoles);
 
             if (!success)
-                return BadRequest("Failed to assign role. Either user or role not found, or already assigned.");
+                return BadRequest("Failed to assign role. Either user or role not found, already assigned, or the role exceeds your own privileges.");
 
             return Ok("Role assigned successfully.");
         }
@@ -140,10 +143,11 @@ namespace Hassa_Backend.Controllers
                 .OrderBy(a => a.Controller)
                 .ThenBy(a => a.Action)
                 .ToList();
+            var callerRoles = CallerRoles;
             var isok = new List<bool>();
             foreach (var act in actions)
             {
-               var result = await _rolePermissionService.AssignPermissionToRoleAsync(Roles.SuperAdmin, act.Controller, act.Action);
+               var result = await _rolePermissionService.AssignPermissionToRoleAsync(Roles.SuperAdmin, act.Controller, act.Action, callerRoles);
                 isok.Add(result);
             }
             return Ok(isok);

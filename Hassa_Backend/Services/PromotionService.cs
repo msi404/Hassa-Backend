@@ -95,7 +95,7 @@ public sealed class PromotionService
             .ApplySort(filter.SortBy, filter.SortDir);
         var totalCount = await contextQuery.CountAsync(cancellationToken);
         var pageNumber = Math.Max(1, filter.PageNumber);
-        var pageSize = Math.Max(1, filter.PageSize);
+        var pageSize = Math.Clamp(filter.PageSize, 1, PagingDefaults.MaxPageSize);
         var contexts = await contextQuery
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
@@ -217,6 +217,25 @@ public sealed class PromotionService
         return ToDto(promotion);
     }
 
+    public async Task<Guid?> FindPromotionIdByCodeAsync(string promoCode, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(promoCode))
+            return null;
+
+        var normalizedCode = NormalizePromoCode(promoCode);
+        return await Query(trackChanges: false)
+            .Where(p => p.PromoCode == normalizedCode)
+            .Select(p => (Guid?)p.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    // Every rejection below - missing, inactive, not-yet-started, expired, phone-ineligible,
+    // over the usage limit, or not applicable to the cart - must throw this exact same message.
+    // A distinct message per stage would let a caller brute-force a wordlist of guessed codes
+    // and learn from the response alone which guesses are real, currently-active promo codes,
+    // including ones restricted to a phone-number allowlist (M-21).
+    private const string InvalidPromoCodeMessage = "This promo code is invalid or cannot be applied to your cart.";
+
     public async Task<PromotionEvaluation> EvaluateAsync(
         string promoCode,
         Guid userId,
@@ -230,15 +249,15 @@ public sealed class PromotionService
         var normalizedCode = NormalizePromoCode(promoCode);
         var promotion = await Query(trackChanges: false)
             .FirstOrDefaultAsync(p => p.PromoCode == normalizedCode, cancellationToken)
-            ?? throw new InvalidOperationException("The promo code was not found.");
+            ?? throw new InvalidOperationException(InvalidPromoCodeMessage);
 
         var now = DateTime.UtcNow;
         if (!promotion.Active)
-            throw new InvalidOperationException("The promo code is inactive.");
+            throw new InvalidOperationException(InvalidPromoCodeMessage);
         if (now < promotion.StartAt)
-            throw new InvalidOperationException("The promo code is not active yet.");
+            throw new InvalidOperationException(InvalidPromoCodeMessage);
         if (now > promotion.EndAt)
-            throw new InvalidOperationException("The promo code has expired.");
+            throw new InvalidOperationException(InvalidPromoCodeMessage);
 
         EnsurePhoneNumberIsEligible(promotion.Context, phoneNumber);
 
@@ -251,15 +270,15 @@ public sealed class PromotionService
             trackChanges: false);
 
         if (promotion.TotalUsage > 0 && await countedOrders.CountAsync(cancellationToken) >= promotion.TotalUsage)
-            throw new InvalidOperationException("The promo code has reached its total usage limit.");
+            throw new InvalidOperationException(InvalidPromoCodeMessage);
 
         if (promotion.TotalUsagePerUser > 0
             && await countedOrders.CountAsync(o => o.UserId == userId, cancellationToken) >= promotion.TotalUsagePerUser)
-            throw new InvalidOperationException("You have reached the usage limit for this promo code.");
+            throw new InvalidOperationException(InvalidPromoCodeMessage);
 
         var eligibleItems = orderItems.Where(item => IsItemEligible(item, promotion.Context)).ToList();
         if (eligibleItems.Count == 0)
-            throw new InvalidOperationException("The promo code does not apply to any product in the cart.");
+            throw new InvalidOperationException(InvalidPromoCodeMessage);
 
         var eligibleAmount = eligibleItems.Sum(item => Math.Max(0, item.Subtotal - item.DiscountAmount));
         var discount = promotion.DiscountType switch
@@ -273,7 +292,7 @@ public sealed class PromotionService
         };
 
         if (discount <= 0)
-            throw new InvalidOperationException("The promo code does not produce a discount for this cart.");
+            throw new InvalidOperationException(InvalidPromoCodeMessage);
 
         return new PromotionEvaluation(promotion.Id, promotion.PromoCode, discount);
     }
@@ -332,7 +351,7 @@ public sealed class PromotionService
 
         var normalizedPhone = NormalizePhoneNumber(phoneNumber);
         if (string.IsNullOrEmpty(normalizedPhone) || !context.PhoneNumbers.Contains(normalizedPhone, StringComparer.Ordinal))
-            throw new InvalidOperationException("The promo code is not available for this phone number.");
+            throw new InvalidOperationException(InvalidPromoCodeMessage);
     }
 
     private static void Normalize(PromotionCreateDTO dto)

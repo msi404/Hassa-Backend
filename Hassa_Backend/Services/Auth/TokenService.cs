@@ -86,6 +86,41 @@ namespace Hassa_Backend.Services.Auth
             var hash = Hash(refreshToken);
             var now = DateTime.UtcNow;
 
+            // A token's family never changes once issued, so this initial lookup is safe to do
+            // without a lock - it only tells us which family to serialize on. Everything that
+            // depends on RevokedAt (the actual replay/theft decision) is re-checked below, inside
+            // a transaction holding that family's advisory lock, so two concurrent requests for
+            // the same token can no longer both pass the check-then-act race and each walk away
+            // with a valid pair (M-18). This changes no response, status code, or message.
+            var familyId = await _db.RefreshTokens
+                .Where(t => t.TokenHash == hash)
+                .Select(t => (Guid?)t.FamilyId)
+                .FirstOrDefaultAsync(ct);
+            if (familyId is null)
+                return BaseResponse<TokenPairDTO>.Fail("Invalid refresh token.", StatusCodes.Status401Unauthorized);
+
+            await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                var lockId = BitConverter.ToInt64(familyId.Value.ToByteArray(), 0);
+                await _db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockId})", ct);
+
+                var response = await RotateLockedAsync(hash, now, ct);
+
+                await _db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return response;
+            }
+            catch
+            {
+                await transaction.RollbackAsync(ct);
+                throw;
+            }
+        }
+
+        /// Must only run inside a transaction already holding the token's family advisory lock.
+        private async Task<BaseResponse<TokenPairDTO>> RotateLockedAsync(string hash, DateTime now, CancellationToken ct)
+        {
             var existing = await _db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
             if (existing is null)
                 return BaseResponse<TokenPairDTO>.Fail("Invalid refresh token.", StatusCodes.Status401Unauthorized);
@@ -133,7 +168,6 @@ namespace Hassa_Backend.Services.Auth
             existing.RevokedAt = now;
             existing.ReplacedByTokenHash = replacement.TokenHash;
             _db.RefreshTokens.Add(replacement);
-            await _db.SaveChangesAsync(ct);
 
             return BaseResponse<TokenPairDTO>.Success(
                 BuildPair(user.Id, role, existing.Platform, replacement.ExpiresAt, raw),

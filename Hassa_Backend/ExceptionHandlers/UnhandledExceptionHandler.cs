@@ -4,10 +4,11 @@ using Microsoft.AspNetCore.Diagnostics;
 namespace Hassa_Backend.ExceptionHandlers;
 
 /// <summary>
-/// Last handler in the chain. Anything the type-specific handlers above did not claim lands here and
-/// is returned as a structured <see cref="BaseResponse{T}"/> carrying the real exception message and
-/// its inner-exception chain, instead of an empty HTTP 500. Purely response shaping - it changes no
-/// application behaviour and swallows nothing that a more specific handler would have taken.
+/// Last handler in the chain. Anything the type-specific handlers above did not claim lands here.
+/// The real exception message, its type, and its inner-exception chain are logged and, in
+/// Development only, echoed in the response for local debugging. Every other environment gets a
+/// generic message plus a trace id, since exception text routinely carries DB provider errors,
+/// file paths, or upstream endpoint/query details that aren't meant for an external client (M-13).
 /// </summary>
 public sealed class UnhandledExceptionHandler(
     ILogger<UnhandledExceptionHandler> logger,
@@ -21,21 +22,29 @@ public sealed class UnhandledExceptionHandler(
         // Keep the same diagnostics the bare UseExceptionHandler() pipeline would have logged.
         logger.LogError(
             exception,
-            "Unhandled exception for {Method} {Path}",
+            "Unhandled exception for {Method} {Path} (traceId {TraceId})",
             httpContext.Request.Method,
-            httpContext.Request.Path);
+            httpContext.Request.Path,
+            httpContext.TraceIdentifier);
 
-        var details = new Dictionary<string, object?>
-        {
-            ["exception"] = exception.GetType().FullName,
-            ["inner"] = CollectInnerMessages(exception),
-        };
-
+        BaseResponse<object?> response;
         if (environment.IsDevelopment())
-            details["stackTrace"] = exception.StackTrace;
-
-        var response = BaseResponse<object?>.Fail(exception.Message, StatusCodes.Status500InternalServerError);
-        response.Data = details;
+        {
+            response = BaseResponse<object?>.Fail(exception.Message, StatusCodes.Status500InternalServerError);
+            response.Data = new Dictionary<string, object?>
+            {
+                ["exception"] = exception.GetType().FullName,
+                ["inner"] = CollectInnerMessages(exception),
+                ["stackTrace"] = exception.StackTrace,
+            };
+        }
+        else
+        {
+            response = BaseResponse<object?>.Fail(
+                "An unexpected error occurred. Please try again later.",
+                StatusCodes.Status500InternalServerError);
+            response.Data = new Dictionary<string, object?> { ["traceId"] = httpContext.TraceIdentifier };
+        }
 
         httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
         await httpContext.Response.WriteAsJsonAsync(response, cancellationToken);

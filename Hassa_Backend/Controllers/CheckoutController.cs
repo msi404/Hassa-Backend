@@ -9,6 +9,7 @@ using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Hassa_Backend.Controllers;
 
@@ -164,6 +165,7 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
     }
 
     [HttpPost("promotion/preview")]
+    [EnableRateLimiting("promotion")]
     public async Task<IActionResult> PreviewPromotion(
         [FromBody] PromotionPreviewRequest request,
         CancellationToken cancellationToken)

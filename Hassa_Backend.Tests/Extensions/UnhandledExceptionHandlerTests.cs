@@ -10,7 +10,7 @@ namespace Hassa_Backend.Tests.Extensions;
 public sealed class UnhandledExceptionHandlerTests
 {
     [Fact]
-    public async Task Returns_the_real_message_and_a_structured_500_body()
+    public async Task Returns_a_generic_message_and_a_trace_id_outside_development()
     {
         var (handled, body) = await RunAsync(
             new InvalidOperationException("Boxy rejected the dispatch", new TimeoutException("upstream timed out")),
@@ -19,19 +19,30 @@ public sealed class UnhandledExceptionHandlerTests
         Assert.True(handled);
         Assert.Equal(500, body.GetProperty("stateCode").GetInt32());
         Assert.False(body.GetProperty("isSuccess").GetBoolean());
+
+        // The real exception text must never reach a client outside Development (M-13).
+        Assert.Equal("An unexpected error occurred. Please try again later.", body.GetProperty("message").GetString());
+
+        var data = body.GetProperty("data");
+        Assert.False(data.TryGetProperty("exception", out _));
+        Assert.False(data.TryGetProperty("inner", out _));
+        Assert.False(data.TryGetProperty("stackTrace", out _));
+        Assert.True(data.TryGetProperty("traceId", out _));
+    }
+
+    [Fact]
+    public async Task Includes_the_real_message_and_inner_chain_only_in_development()
+    {
+        var (_, body) = await RunAsync(
+            new InvalidOperationException("Boxy rejected the dispatch", new TimeoutException("upstream timed out")),
+            environmentName: Environments.Development);
+
         Assert.Equal("Boxy rejected the dispatch", body.GetProperty("message").GetString());
 
         var data = body.GetProperty("data");
         Assert.Equal("System.InvalidOperationException", data.GetProperty("exception").GetString());
         Assert.Equal("TimeoutException: upstream timed out", data.GetProperty("inner")[0].GetString());
-        Assert.False(data.TryGetProperty("stackTrace", out _));
-    }
-
-    [Fact]
-    public async Task Includes_the_stack_trace_only_in_development()
-    {
-        var (_, body) = await RunAsync(new Exception("kaboom"), environmentName: Environments.Development);
-        Assert.True(body.GetProperty("data").TryGetProperty("stackTrace", out _));
+        Assert.True(data.TryGetProperty("stackTrace", out _));
     }
 
     private static async Task<(bool Handled, JsonElement Body)> RunAsync(Exception exception, string environmentName)

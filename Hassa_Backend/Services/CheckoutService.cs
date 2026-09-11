@@ -93,8 +93,20 @@ public sealed class CheckoutService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The cart is empty.");
 
+        // Resolved up front (before any lock is taken) so its id can be included as a second
+        // advisory-lock key alongside the order - EvaluateAsync's usage-limit check and the
+        // order being persisted into a counted status must be serialized per promotion across
+        // concurrent checkouts, not just per order (M-12).
+        Guid? promotionId = null;
+        if (!string.IsNullOrWhiteSpace(request.PromoCode))
+        {
+            promotionId = await promotionService.FindPromotionIdByCodeAsync(request.PromoCode, cancellationToken)
+                ?? throw new InvalidOperationException("The promo code was not found.");
+        }
+        var lockKeys = promotionId.HasValue ? new[] { orderId, promotionId.Value } : new[] { orderId };
+
         Order order = null!;
-        await unitOfWork.ExecuteWithTransactionLockAsync(orderId, async ct =>
+        await unitOfWork.ExecuteWithTransactionLockAsync(lockKeys, async ct =>
         {
             // Reload only after acquiring the order lock. A cart mutation that started first may
             // have committed while checkout was waiting, and its latest items/prices must be the
@@ -228,25 +240,39 @@ public sealed class CheckoutService(
                 throw new InvalidOperationException("The selected delivery address was not found.");
         }
 
+        await EnsureProductReservationsAsync(order, cancellationToken);
+
         if (!string.IsNullOrWhiteSpace(request.PromoCode))
         {
             var user = await userManager.FindByIdAsync(userId.ToString())
                 ?? throw new InvalidOperationException("The current user was not found.");
-            var promotion = await promotionService.EvaluateAsync(
-                request.PromoCode,
-                userId,
-                user.PhoneNumber,
-                order.OrderItems.ToList(),
-                cancellationToken);
-            order.ApplyPromotion(promotion.PromotionId, promotion.DiscountAmount);
-        }
+            var promotionId = await promotionService.FindPromotionIdByCodeAsync(request.PromoCode, cancellationToken)
+                ?? throw new InvalidOperationException("The promo code was not found.");
 
-        await EnsureProductReservationsAsync(order, cancellationToken);
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+            // Evaluate and apply the promotion, then create the order, under the promotion's own
+            // advisory lock so concurrent checkouts for the same code can't all observe the
+            // pre-race usage count and all pass (M-12).
+            await unitOfWork.ExecuteWithTransactionLockAsync(promotionId, async ct =>
+            {
+                var promotion = await promotionService.EvaluateAsync(
+                    request.PromoCode,
+                    userId,
+                    user.PhoneNumber,
+                    order.OrderItems.ToList(),
+                    ct);
+                order.ApplyPromotion(promotion.PromotionId, promotion.DiscountAmount);
+                unitOfWork.Order.Create(order);
+                return true;
+            }, cancellationToken);
+        }
+        else
         {
-            unitOfWork.Order.Create(order);
-            return Task.CompletedTask;
-        }, cancellationToken);
+            await unitOfWork.ExecuteInTransactionAsync(_ =>
+            {
+                unitOfWork.Order.Create(order);
+                return Task.CompletedTask;
+            }, cancellationToken);
+        }
 
         return await InitiatePaymentAsync(order, request, OrderStatus.Cancelled, cancellationToken);
     }
