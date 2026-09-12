@@ -17,13 +17,30 @@ public sealed class BeinConnectService(
         CancellationToken cancellationToken = default)
         => client.GetProvincesAsync(cancellationToken);
 
-    public async Task<BeinActivationResult> ActivateAsync(
+    public Task<BeinActivationResult> ActivateAsync(
         BeinActivationRequest request,
         CancellationToken cancellationToken = default)
     {
         var userId = CurrentUser.GetUserId()
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
+        // Serialize concurrent activation attempts for the same order item behind a
+        // transaction-scoped advisory lock, so the "already activated" guard below always
+        // observes a committed result from any racing request instead of a stale read.
+        return unitOfWork.ExecuteWithTransactionLockAsync(
+            request.OrderItemId,
+            transactionCancellationToken => ActivateCoreAsync(
+                userId,
+                request,
+                transactionCancellationToken),
+            cancellationToken);
+    }
+
+    private async Task<BeinActivationResult> ActivateCoreAsync(
+        Guid userId,
+        BeinActivationRequest request,
+        CancellationToken cancellationToken)
+    {
         var item = await unitOfWork.OrderItem
             .FindByCondition(candidate => candidate.Id == request.OrderItemId, trackChanges: true)
             .Include(candidate => candidate.Order)
