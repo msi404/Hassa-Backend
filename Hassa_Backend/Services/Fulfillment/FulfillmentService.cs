@@ -420,6 +420,7 @@ public sealed class FulfillmentService(
         }
     }
 
+    
     private static bool RequiresBeinActivation(OrderItem? item)
         => item?.Product.ProductType == ProductType.CardPremium &&
            item.Product.IsSubscription &&
