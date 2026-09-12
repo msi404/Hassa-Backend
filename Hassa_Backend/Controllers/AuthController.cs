@@ -12,6 +12,7 @@ namespace Hassa_Backend.Controllers
     [Route("api/[controller]")]
     [ApiController]
     [EnableRateLimiting("authentication")]
+    [AllowAnonymous]
     public class AuthController : ControllerBase
     {
         private readonly IAuthServices _authServices;
