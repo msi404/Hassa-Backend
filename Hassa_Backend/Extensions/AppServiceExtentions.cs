@@ -7,6 +7,8 @@ using Hassa_Backend.Helpers;
 
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Common;
+using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.Catalog;
@@ -388,6 +390,7 @@ public static class AppServicesExtensions
         services.AddScoped<IPromotionRepository, PromotionRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<ICardIssuanceRepository, CardIssuanceRepository>();
+        services.AddScoped<IBeinConnectSubscriptionRepository, BeinConnectSubscriptionRepository>();
         services.AddScoped<IOfferRepository, OfferRepository>();
         services.AddScoped<IOfferItemRepository, OfferItemRepository>();
 
@@ -408,6 +411,7 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IPromotionRepository>(provider.GetRequiredService<IPromotionRepository>));
         services.AddScoped(provider => new Lazy<IProductRepository>(provider.GetRequiredService<IProductRepository>));
         services.AddScoped(provider => new Lazy<ICardIssuanceRepository>(provider.GetRequiredService<ICardIssuanceRepository>));
+        services.AddScoped(provider => new Lazy<IBeinConnectSubscriptionRepository>(provider.GetRequiredService<IBeinConnectSubscriptionRepository>));
         services.AddScoped(provider => new Lazy<IOfferRepository>(provider.GetRequiredService<IOfferRepository>));
         services.AddScoped(provider => new Lazy<IOfferItemRepository>(provider.GetRequiredService<IOfferItemRepository>));
 
@@ -474,6 +478,9 @@ public static class AppServicesExtensions
 
         TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
         TypeAdapterConfig.GlobalSettings.Default.MaxDepth(2);
+        TypeAdapterConfig<BeinConnectSubscription, BeinConnectSubscriptionDTO>
+            .NewConfig()
+            .Map(destination => destination.ClientName, source => source.User.FullName);
         services.AddMapster();
 
         services.Configure<WhatsAppOptions>(ConfigProvider.config.GetSection("WhatsApp"));
@@ -484,7 +491,12 @@ public static class AppServicesExtensions
         services.Configure<BoxyDeliverySyncOptions>(ConfigProvider.config.GetSection("BoxyDeliverySync"));
 
         // Config section was renamed "Cards" -> "nojoom"; keep this in sync with appsettings.json.
-        services.Configure<CardsOptions>(ConfigProvider.config.GetSection("nojoom"));
+        services.AddOptions<CardsOptions>()
+            .Bind(ConfigProvider.config.GetSection("nojoom"))
+            .Validate(
+                options => options.RequestTimeoutSeconds is >= 5 and <= 120,
+                "nojoom:RequestTimeoutSeconds must be between 5 and 120.")
+            .ValidateOnStart();
         services.Configure<LikeCardOptions>(ConfigProvider.config.GetSection("LikeCard"));
         services.Configure<BeinConnectOptions>(ConfigProvider.config.GetSection("BeinConnect"));
         services.PostConfigure<BeinConnectOptions>(options =>
@@ -510,8 +522,13 @@ public static class AppServicesExtensions
             client.Timeout = TimeSpan.FromSeconds(30);
         }).RedactLoggedHeaders(["api-key", "api-secret"]);
 
-        services.AddHttpClient<ICardsService, CardsService>()
-            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHttpClient<ICardsService, CardsService>((serviceProvider, client) =>
+        {
+            var options = serviceProvider
+                .GetRequiredService<Microsoft.Extensions.Options.IOptions<CardsOptions>>()
+                .Value;
+            client.Timeout = TimeSpan.FromSeconds(options.RequestTimeoutSeconds);
+        });
 
         services.AddHttpClient<ILikeCardService, LikeCardService>((serviceProvider, client) =>
         {

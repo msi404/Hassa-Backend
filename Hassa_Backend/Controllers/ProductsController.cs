@@ -62,6 +62,18 @@ public sealed class ProductsController(IServiceManger services)
         return StatusCode(response.StateCode, response);
     }
 
+    [HttpPatch("{id:guid}")]
+    [Authorize]
+    [ServiceFilter(typeof(DynamicAuthActionFilter))]
+    public async Task<IActionResult> Patch(Guid id, [FromBody] ProductPatchDTO dto)
+    {
+        var updated = await Products.Patch(id, dto);
+        var response = updated is null
+            ? BaseResponse<ProductDTO>.Fail("Resource not found.", StatusCodes.Status404NotFound)
+            : BaseResponse<ProductDTO>.Success(updated, "Updated successfully.");
+        return StatusCode(response.StateCode, response);
+    }
+
     [HttpDelete("{id:guid}")]
     [Authorize]
     [ServiceFilter(typeof(DynamicAuthActionFilter))]

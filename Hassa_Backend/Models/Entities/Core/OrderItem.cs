@@ -33,6 +33,8 @@ public class OrderItem : BaseEntity
     // It is only exposed through the authenticated beIN activation flow.
     public string? BeinSubscriptionJson { get; set; }
 
+    public BeinConnectSubscription? BeinConnectSubscription { get; set; }
+
     private OrderItem() { }
 
     public static OrderItem FromProduct(Product product, int quantity)

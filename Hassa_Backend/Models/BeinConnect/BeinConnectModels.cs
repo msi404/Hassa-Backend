@@ -52,6 +52,25 @@ public sealed class BeinActivationRequest
     public int ProvinceId { get; set; }
 }
 
+public sealed class BeinSubscriptionUpdateRequest
+{
+    [Required]
+    [JsonPropertyName("first_name")]
+    public string FirstName { get; set; } = string.Empty;
+
+    [Required]
+    [JsonPropertyName("last_name")]
+    public string LastName { get; set; } = string.Empty;
+
+    [Required]
+    [JsonPropertyName("phone")]
+    public string Phone { get; set; } = string.Empty;
+
+    [Range(1, int.MaxValue)]
+    [JsonPropertyName("province_id")]
+    public int ProvinceId { get; set; }
+}
+
 public sealed class BeinActivationResult
 {
     [JsonPropertyName("already_activated")]

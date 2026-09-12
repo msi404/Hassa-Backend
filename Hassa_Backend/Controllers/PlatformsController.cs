@@ -55,6 +55,7 @@ public sealed class PlatformsController(IServiceManger services)
         // products are ever exposed here.
         filter.Source = [ProductSource.Nojoom];
         filter.ProductType = productTypes;
+        filter.IsSubscription = productTypes.Contains(ProductType.Subscription);
         filter.IsPublished = true;
         filter.OutOfStock = false;
 

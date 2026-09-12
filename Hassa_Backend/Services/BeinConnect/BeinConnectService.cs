@@ -3,6 +3,9 @@ using Hassa_Backend.Exceptions;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.BeinConnect;
+using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.Entities.Store;
+using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,16 +20,42 @@ public sealed class BeinConnectService(
         CancellationToken cancellationToken = default)
         => client.GetProvincesAsync(cancellationToken);
 
-    public Task<BeinActivationResult> ActivateAsync(
+    public async Task<BeinActivationResult> ActivateAsync(
         BeinActivationRequest request,
         CancellationToken cancellationToken = default)
+    {
+        var outcome = await ExecuteActivationAsync(request, cancellationToken);
+        return new BeinActivationResult
+        {
+            AlreadyActivated = outcome.AlreadyActivated,
+            Subscription = outcome.ProviderSubscription
+        };
+    }
+
+    public async Task<BeinConnectSubscriptionDTO> UpdateSubscriptionAsync(
+        Guid orderItemId,
+        BeinSubscriptionUpdateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var outcome = await ExecuteActivationAsync(new BeinActivationRequest
+        {
+            OrderItemId = orderItemId,
+            FirstName = request.FirstName,
+            LastName = request.LastName,
+            Phone = request.Phone,
+            ProvinceId = request.ProvinceId
+        }, cancellationToken);
+
+        return ToDto(outcome.Record);
+    }
+
+    private Task<ActivationOutcome> ExecuteActivationAsync(
+        BeinActivationRequest request,
+        CancellationToken cancellationToken)
     {
         var userId = CurrentUser.GetUserId()
             ?? throw new InvalidOperationException("Unable to resolve the current user.");
 
-        // Serialize concurrent activation attempts for the same order item behind a
-        // transaction-scoped advisory lock, so the "already activated" guard below always
-        // observes a committed result from any racing request instead of a stale read.
         return unitOfWork.ExecuteWithTransactionLockAsync(
             request.OrderItemId,
             transactionCancellationToken => ActivateCoreAsync(
@@ -36,7 +65,7 @@ public sealed class BeinConnectService(
             cancellationToken);
     }
 
-    private async Task<BeinActivationResult> ActivateCoreAsync(
+    private async Task<ActivationOutcome> ActivateCoreAsync(
         Guid userId,
         BeinActivationRequest request,
         CancellationToken cancellationToken)
@@ -44,39 +73,63 @@ public sealed class BeinConnectService(
         var item = await unitOfWork.OrderItem
             .FindByCondition(candidate => candidate.Id == request.OrderItemId, trackChanges: true)
             .Include(candidate => candidate.Order)
+                .ThenInclude(order => order.User)
             .Include(candidate => candidate.Product)
+            .Include(candidate => candidate.BeinConnectSubscription)
+                .ThenInclude(subscription => subscription!.User)
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Deliberately use the same response for a missing item and another user's item.
+        // Use the same response for a missing item and another user's item so ownership cannot
+        // be discovered by probing order-item IDs.
         if (item is null || item.Order.UserId != userId)
             throw new ResourceNotFoundException("Order item was not found.");
 
-        if (item.Product.ProductType != ProductType.CardPremium)
+        if (item.Product.ProductType != ProductType.CardPremium ||
+            !item.Product.IsSubscription)
             throw new InvalidOperationException(
-                "BeIN activation is only available for card-premium items.");
+                "This order item is not configured as a BeIN Connect subscription product.");
 
         if (item.Quantity != 1)
             throw new InvalidOperationException(
                 "BeIN activation requires exactly one unit per order item.");
 
-        if (!string.IsNullOrWhiteSpace(item.BeinSubscriptionJson))
+        var record = item.BeinConnectSubscription;
+        var existingSubscriptionJson = item.BeinSubscriptionJson;
+        if (record?.IsClaimed == true || !string.IsNullOrWhiteSpace(existingSubscriptionJson))
         {
+            if (string.IsNullOrWhiteSpace(existingSubscriptionJson))
+                throw InvalidStoredSubscription(item.Id);
+
             try
             {
-                using var existingDocument = JsonDocument.Parse(item.BeinSubscriptionJson);
-                return new BeinActivationResult
+                using var existingDocument = JsonDocument.Parse(existingSubscriptionJson);
+
+                if (record is null)
                 {
-                    AlreadyActivated = true,
-                    Subscription = existingDocument.RootElement.Clone()
-                };
+                    record = CreateRecord(item.Id, userId, item.Order.User);
+                    PopulateClaimedRecordFromLegacy(record);
+                    unitOfWork.BeinConnectSubscription.Create(record);
+                    item.BeinConnectSubscription = record;
+                }
+                else if (!record.IsClaimed)
+                {
+                    PopulateClaimedRecordFromLegacy(record);
+                    record.UpdatedAt = DateTime.UtcNow;
+                    unitOfWork.BeinConnectSubscription.Update(record);
+                }
+
+                return new ActivationOutcome(
+                    record,
+                    existingDocument.RootElement.Clone(),
+                    AlreadyActivated: true);
             }
             catch (JsonException ex)
             {
-                logger.LogError(ex,
+                logger.LogError(
+                    ex,
                     "Stored BeIN subscription is invalid for order item {OrderItemId}.",
                     item.Id);
-                throw new InvalidOperationException(
-                    "The stored BeIN activation data is invalid. Contact support.");
+                throw InvalidStoredSubscription(item.Id);
             }
         }
 
@@ -91,12 +144,7 @@ public sealed class BeinConnectService(
             throw new InvalidOperationException(
                 "BeIN activation is only available after the item is fulfilled.");
 
-        var planId = string.IsNullOrWhiteSpace(item.Product.PremiumPlanId)
-            ? request.PlanId?.Trim()
-            : item.Product.PremiumPlanId.Trim();
-        if (string.IsNullOrWhiteSpace(planId))
-            throw new InvalidOperationException(
-                "A BeIN plan ID is not configured for this product.");
+        var planId = ResolvePlanId(item.Product.PremiumPlanId, request.PlanId);
 
         var normalizedPhone = IraqiPhoneNumber.Normalize(request.Phone);
         if (normalizedPhone is null)
@@ -107,11 +155,13 @@ public sealed class BeinConnectService(
         if (firstName.Length == 0 || lastName.Length == 0)
             throw new InvalidOperationException("First name and last name are required.");
 
-        var clientName = string.IsNullOrWhiteSpace(request.ClientName)
-            ? $"{firstName} {lastName}"
-            : request.ClientName.Trim();
+        var clientName = !string.IsNullOrWhiteSpace(record?.ClientName)
+            ? record.ClientName
+            : string.IsNullOrWhiteSpace(request.ClientName)
+                ? $"{firstName} {lastName}"
+                : request.ClientName.Trim();
 
-        var subscription = await client.CreateSubscriptionAsync(
+        var providerSubscription = await client.CreateSubscriptionAsync(
             planId,
             clientName,
             firstName,
@@ -120,11 +170,27 @@ public sealed class BeinConnectService(
             request.ProvinceId,
             cancellationToken);
 
-        item.BeinSubscriptionJson = subscription.GetRawText();
+        var isNewRecord = record is null;
+        record ??= CreateRecord(item.Id, userId, item.Order.User);
+        record.FirstName = firstName;
+        record.LastName = lastName;
+        record.PhoneNumber = normalizedPhone;
+        record.ProvinceId = request.ProvinceId;
+        record.IsClaimed = true;
+        record.UpdatedAt = DateTime.UtcNow;
+
+        // Keep the legacy column synchronized while existing clients still consume it through
+        // fulfillment card DTOs. The new record is the auditable source of truth.
+        item.BeinSubscriptionJson = providerSubscription.GetRawText();
+        item.BeinConnectSubscription = record;
         item.UpdatedAt = DateTime.UtcNow;
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
+            if (isNewRecord)
+                unitOfWork.BeinConnectSubscription.Create(record);
+            else
+                unitOfWork.BeinConnectSubscription.Update(record);
             unitOfWork.OrderItem.Update(item);
             return Task.CompletedTask;
         }, cancellationToken);
@@ -134,10 +200,61 @@ public sealed class BeinConnectService(
             item.Id,
             userId);
 
-        return new BeinActivationResult
-        {
-            AlreadyActivated = false,
-            Subscription = subscription
-        };
+        return new ActivationOutcome(record, providerSubscription, AlreadyActivated: false);
     }
+
+    private static BeinConnectSubscription CreateRecord(
+        Guid orderItemId,
+        Guid userId,
+        User user)
+        => new()
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = DateTime.UtcNow,
+            OrderItemId = orderItemId,
+            UserId = userId,
+            User = user
+        };
+
+    private static void PopulateClaimedRecordFromLegacy(BeinConnectSubscription record)
+    {
+        record.IsClaimed = true;
+    }
+
+    private static string ResolvePlanId(string? productPlanId, string? fallbackPlanId)
+    {
+        var planId = string.IsNullOrWhiteSpace(productPlanId)
+            ? fallbackPlanId?.Trim()
+            : productPlanId.Trim();
+        return string.IsNullOrWhiteSpace(planId)
+            ? throw new InvalidOperationException(
+                "A BeIN plan ID is not configured for this product.")
+            : planId;
+    }
+
+    private static InvalidOperationException InvalidStoredSubscription(Guid orderItemId)
+        => new(
+            $"The stored BeIN activation data for order item '{orderItemId}' is invalid. " +
+            "Contact support.");
+
+    private static BeinConnectSubscriptionDTO ToDto(BeinConnectSubscription record)
+        => new()
+        {
+            Id = record.Id,
+            CreatedAt = record.CreatedAt,
+            UpdatedAt = record.UpdatedAt,
+            OrderItemId = record.OrderItemId,
+            UserId = record.UserId,
+            ProvinceId = record.ProvinceId,
+            IsClaimed = record.IsClaimed,
+            ClientName = record.ClientName,
+            PhoneNumber = record.PhoneNumber,
+            FirstName = record.FirstName,
+            LastName = record.LastName,
+        };
+
+    private sealed record ActivationOutcome(
+        BeinConnectSubscription Record,
+        JsonElement ProviderSubscription,
+        bool AlreadyActivated);
 }

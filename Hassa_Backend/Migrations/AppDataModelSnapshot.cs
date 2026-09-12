@@ -481,6 +481,61 @@ namespace Hassa_Backend.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.BeinConnectSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("IsClaimed")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("OrderItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("ProvinceId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderItemId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("BeinConnectSubscriptions", (string)null);
+                });
+
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Brand", b =>
                 {
                     b.Property<Guid>("Id")
@@ -907,6 +962,11 @@ namespace Hassa_Backend.Migrations
 
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSubscription")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<int>("OrderIndex")
                         .HasColumnType("integer");
@@ -1701,6 +1761,25 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.BeinConnectSubscription", b =>
+                {
+                    b.HasOne("Hassa_Backend.Models.Entities.Core.OrderItem", "OrderItem")
+                        .WithOne("BeinConnectSubscription")
+                        .HasForeignKey("Hassa_Backend.Models.Entities.Store.BeinConnectSubscription", "OrderItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OrderItem");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.CardIssuance", b =>
                 {
                     b.HasOne("Hassa_Backend.Models.Entities.Core.OrderItem", "OrderItem")
@@ -1912,6 +1991,11 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("OrderItems");
 
                     b.Navigation("PaymentTransactions");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.OrderItem", b =>
+                {
+                    b.Navigation("BeinConnectSubscription");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Brand", b =>

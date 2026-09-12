@@ -27,6 +27,7 @@ public sealed class UnitOfWork(
     Lazy<IPromotionRepository> promotionRepository,
     Lazy<IProductRepository> productRepository,
     Lazy<ICardIssuanceRepository> cardIssuanceRepository,
+    Lazy<IBeinConnectSubscriptionRepository> beinConnectSubscriptionRepository,
     Lazy<IOfferRepository> offerRepository,
     Lazy<IOfferItemRepository> offerItemRepository)
     : IUnitOfWork, IAsyncDisposable
@@ -52,6 +53,7 @@ public sealed class UnitOfWork(
     public IPromotionRepository Promotion => promotionRepository.Value;
     public IProductRepository Product => productRepository.Value;
     public ICardIssuanceRepository CardIssuance => cardIssuanceRepository.Value;
+    public IBeinConnectSubscriptionRepository BeinConnectSubscription => beinConnectSubscriptionRepository.Value;
 
     public IOfferRepository Offer => offerRepository.Value;
     public IOfferItemRepository OfferItem => offerItemRepository.Value;
@@ -77,6 +79,7 @@ public sealed class UnitOfWork(
             _ when typeof(T) == typeof(Promotion) => Promotion,
             _ when typeof(T) == typeof(Product) => Product,
             _ when typeof(T) == typeof(CardIssuance) => CardIssuance,
+            _ when typeof(T) == typeof(BeinConnectSubscription) => BeinConnectSubscription,
             _ when typeof(T) == typeof(Offer) => Offer,
             _ when typeof(T) == typeof(OfferItem) => OfferItem,
             _ => throw new InvalidOperationException($"No repository is registered for entity type '{typeof(T).Name}'.")

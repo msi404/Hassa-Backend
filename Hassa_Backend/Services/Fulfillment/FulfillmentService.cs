@@ -72,6 +72,8 @@ public sealed class FulfillmentService(
             .Include(o => o.OrderItems)
                 .ThenInclude(i => i.Product)
                     .ThenInclude(product => product.CardsRegion)
+            .Include(o => o.OrderItems)
+                .ThenInclude(i => i.BeinConnectSubscription)
             .Include(o => o.Delivery)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The order for this payment was not found.");
@@ -135,8 +137,13 @@ public sealed class FulfillmentService(
         var fulfilled = providerCardUnits == 0
             || issuances.Count(c => c.Status == CardIssuanceStatus.Issued) >= providerCardUnits;
 
+        var newBeinSubscriptions = BuildMissingBeinSubscriptions(order, issuances);
+
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
+            foreach (var subscription in newBeinSubscriptions)
+                unitOfWork.BeinConnectSubscription.Create(subscription);
+
             order.Status = requiresDelivery
                 ? order.Delivery?.Status == DeliveryStatus.Pending
                     ? OrderStatus.Processing
@@ -277,6 +284,8 @@ public sealed class FulfillmentService(
             .Include(o => o.OrderItems)
                 .ThenInclude(item => item.Product)
                     .ThenInclude(product => product.CardsRegion)
+            .Include(o => o.OrderItems)
+                .ThenInclude(item => item.BeinConnectSubscription)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("Order was not found.");
     }
@@ -384,23 +393,62 @@ public sealed class FulfillmentService(
 
     private static bool RequiresBeinActivation(OrderItem? item)
         => item?.Product.ProductType == ProductType.CardPremium &&
+           item.Product.IsSubscription &&
            !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) &&
+           item.BeinConnectSubscription?.IsClaimed != true &&
            string.IsNullOrWhiteSpace(item.BeinSubscriptionJson);
 
     private static System.Text.Json.JsonElement? ReadBeinSubscription(OrderItem? item)
     {
-        if (string.IsNullOrWhiteSpace(item?.BeinSubscriptionJson))
+        var subscriptionJson = item?.BeinSubscriptionJson;
+        if (string.IsNullOrWhiteSpace(subscriptionJson))
             return null;
 
         try
         {
-            using var document = System.Text.Json.JsonDocument.Parse(item.BeinSubscriptionJson);
+            using var document = System.Text.Json.JsonDocument.Parse(subscriptionJson);
             return document.RootElement.Clone();
         }
         catch (System.Text.Json.JsonException)
         {
             return null;
         }
+    }
+
+    private static List<BeinConnectSubscription> BuildMissingBeinSubscriptions(
+        Order order,
+        IReadOnlyCollection<CardIssuance> issuances)
+    {
+        var now = DateTime.UtcNow;
+        var issuedCounts = issuances
+            .Where(issuance => issuance.Status == CardIssuanceStatus.Issued)
+            .GroupBy(issuance => issuance.OrderItemId)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        var subscriptions = new List<BeinConnectSubscription>();
+        foreach (var item in order.OrderItems)
+        {
+            if (item.Product.ProductType != ProductType.CardPremium ||
+                !item.Product.IsSubscription ||
+                string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) ||
+                item.BeinConnectSubscription is not null ||
+                issuedCounts.GetValueOrDefault(item.Id) < item.Quantity)
+            {
+                continue;
+            }
+
+            var subscription = new BeinConnectSubscription
+            {
+                Id = Guid.NewGuid(),
+                CreatedAt = now,
+                UserId = order.UserId,
+                OrderItemId = item.Id
+            };
+            item.BeinConnectSubscription = subscription;
+            subscriptions.Add(subscription);
+        }
+
+        return subscriptions;
     }
 
     private async Task<(List<CardIssuance> Rows, string? Error, string? ErrorCode)> IssueAllCardsAsync(

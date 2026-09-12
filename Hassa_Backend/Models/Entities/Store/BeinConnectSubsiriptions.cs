@@ -10,14 +10,12 @@ public class BeinConnectSubscription : BaseEntity
     public string PhoneNumber { get; set; } = string.Empty;
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
-    
+
     public Guid UserId { get; set; }
     public User User { get; set; } = default!;
 
     public string ClientName => User?.FullName ?? string.Empty;
 
-
     public Guid OrderItemId { get; set; }
     public OrderItem OrderItem { get; set; } = default!;
-
 }

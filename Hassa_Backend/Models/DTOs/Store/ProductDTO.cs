@@ -1,4 +1,5 @@
 using Hassa_Backend.Models.Enums;
+using System.ComponentModel.DataAnnotations;
 
 namespace Hassa_Backend.Models.DTOs.Store
 {
@@ -12,6 +13,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string InstructionsEn { get; set; } = string.Empty;
         public int ApiProductId { get; set; }
         public bool IsPublished { get; set; } = false;
+        public bool IsSubscription { get; set; } = false;
         public bool OutOfStock { get; set; } = false;
         public int OrderIndex { get; set; }
         public ProductSource Source { get; set; }
@@ -49,6 +51,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string Title { get; set; } = string.Empty;
         public string TitleEn { get; set; } = string.Empty;
         public string ImagePath { get; set; } = string.Empty;
+        public bool IsSubscription { get; set; } = false;
         public bool OutOfStock { get; set; }
         public string Currency { get; set; } = string.Empty;
         public decimal Price { get; set; }
@@ -68,6 +71,7 @@ namespace Hassa_Backend.Models.DTOs.Store
 
         public int ApiProductId { get; set; }
         public bool IsPublished { get; set; } = false;
+        public bool IsSubscription { get; set; } = false;
         public int OrderIndex { get; set; }
         public ProductSource Source { get; set; }
         public bool IsKey { get; set; }
@@ -97,6 +101,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? Title { get; set; }
         public string? TitleEn { get; set; }
         public bool IsPublished { get; set; } = false;
+        public bool IsSubscription { get; set; } = false;
         public int OrderIndex { get; set; }
         public bool IsKey { get; set; }
         public ProductType ProductType { get; set; }
@@ -120,6 +125,12 @@ namespace Hassa_Backend.Models.DTOs.Store
         public Guid? CardsRegionId { get; set; }
     }
 
+    public sealed class ProductPatchDTO
+    {
+        [Required]
+        public bool? IsSubscription { get; set; }
+    }
+
     public class ProductFilterDTO : BaseFilter
     {
         public string? Title { get; set; }
@@ -133,6 +144,7 @@ namespace Hassa_Backend.Models.DTOs.Store
         public ProductType[]? ProductType { get; set; }
         public bool? OutOfStock { get; set; }
         public bool? IsPublished { get; set; }
+        public bool? IsSubscription { get; set; }
         
     }
 }

@@ -78,6 +78,8 @@ public sealed class OrderService(
             .FindByCondition(e => e.Id == id, trackChanges: true)
             .Include(e => e.OrderItems)
                 .ThenInclude(item => item.Product)
+            .Include(e => e.OrderItems)
+                .ThenInclude(item => item.BeinConnectSubscription)
             .FirstOrDefaultAsync();
         if (entity is null) return default;
 
