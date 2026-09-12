@@ -36,6 +36,7 @@ namespace Hassa_Backend.Models.DTOs.Core
 
     public class PaymentFilterDTO : BaseFilter
     {
+        public PaymentProvider? Provider { get; set; }
         public Guid? OrderId { get; set; }
         public PaymentType? PaymentType { get; set; }
         public PaymentStatus? PaymentStatus { get; set; }

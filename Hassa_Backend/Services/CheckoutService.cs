@@ -127,6 +127,9 @@ public sealed class CheckoutService(
 
             await EnsureOfferIsAvailableAsync(order, ct);
 
+            if (request.Provider == PaymentProvider.CashOnDelivery)
+                CashOnDeliveryPolicy.ValidateItems(order, request.PaymentMethodId.HasValue, request.SavePaymentMethod);
+
             var requiresDeliveryAddress = deliveryDispatchService.RequiresDispatch(order);
             order.SetDeliveryFee(requiresDeliveryAddress
                 ? deliveryDispatchService.GetDeliveryFee(order)
@@ -174,6 +177,8 @@ public sealed class CheckoutService(
                 order.ClearPromotion();
             else
                 order.ApplyPromotion(promotion.PromotionId, promotion.DiscountAmount);
+            if (request.Provider == PaymentProvider.CashOnDelivery)
+                CashOnDeliveryPolicy.Validate(order, request.PaymentMethodId.HasValue, request.SavePaymentMethod);
             // Freeze the cart before contacting the payment provider. Cart mutations use the
             // same order lock, keeping the charged amount and fulfilled item snapshot identical.
             order.Status = OrderStatus.Pending;
@@ -216,6 +221,9 @@ public sealed class CheckoutService(
         };
         var orderItem = order.AddOrIncrementItem(product, request.Quantity);
         orderItem.Product = product;
+
+        if (request.Provider == PaymentProvider.CashOnDelivery)
+            CashOnDeliveryPolicy.ValidateItems(order, request.PaymentMethodId.HasValue, request.SavePaymentMethod);
 
         if (request.DeliveryInformation is not null)
             ApplyDeliveryInformation(order, request.DeliveryInformation);
@@ -261,6 +269,8 @@ public sealed class CheckoutService(
                     order.OrderItems.ToList(),
                     ct);
                 order.ApplyPromotion(promotion.PromotionId, promotion.DiscountAmount);
+                if (request.Provider == PaymentProvider.CashOnDelivery)
+                    CashOnDeliveryPolicy.Validate(order);
                 unitOfWork.Order.Create(order);
                 return true;
             }, cancellationToken);
@@ -269,6 +279,8 @@ public sealed class CheckoutService(
         {
             await unitOfWork.ExecuteInTransactionAsync(_ =>
             {
+                if (request.Provider == PaymentProvider.CashOnDelivery)
+                    CashOnDeliveryPolicy.Validate(order);
                 unitOfWork.Order.Create(order);
                 return Task.CompletedTask;
             }, cancellationToken);
@@ -310,16 +322,21 @@ public sealed class CheckoutService(
                 payment.ProviderErrorCode);
         }
 
-        await unitOfWork.ExecuteInTransactionAsync(_ =>
+        // Cash initiation already commits the pending order under its lock. A later write
+        // here could overwrite a delivery confirmation that completed in the meantime.
+        if (payment.Provider != PaymentProvider.CashOnDelivery)
         {
-            // Token charges may complete synchronously and PaymentGatewayService may already have
-            // confirmed/dispatched the order. Do not regress it back to Pending.
-            if (payment.Status == PaymentStatus.Pending)
-                order.Status = OrderStatus.Pending;
-            order.UpdatedAt = DateTime.UtcNow;
-            unitOfWork.Order.Update(order);
-            return Task.CompletedTask;
-        }, cancellationToken);
+            await unitOfWork.ExecuteInTransactionAsync(_ =>
+            {
+                // Token charges may complete synchronously and PaymentGatewayService may already have
+                // confirmed/dispatched the order. Do not regress it back to Pending.
+                if (payment.Status == PaymentStatus.Pending)
+                    order.Status = OrderStatus.Pending;
+                order.UpdatedAt = DateTime.UtcNow;
+                unitOfWork.Order.Update(order);
+                return Task.CompletedTask;
+            }, cancellationToken);
+        }
 
         return new CheckoutResponse
         {
@@ -327,7 +344,8 @@ public sealed class CheckoutService(
             PaymentId = payment.PaymentId,
             TokenizationId = payment.TokenizationId,
             RedirectUrl = payment.RedirectUrl,
-            PaymentStatus = payment.Status
+            PaymentStatus = payment.Status,
+            Provider = payment.Provider
         };
     }
 

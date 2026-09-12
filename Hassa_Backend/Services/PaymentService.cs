@@ -16,6 +16,8 @@ public sealed class PaymentService(
     protected override IQueryable<Payment> ApplyFilter(IQueryable<Payment> query, PaymentFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);
+        if (filter.Provider.HasValue)
+            query = query.Where(x => x.Provider == filter.Provider.Value);
 
         if (filter.OrderId.HasValue)
             query = query.Where(x => x.OrderId == filter.OrderId.Value);

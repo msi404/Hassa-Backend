@@ -38,7 +38,7 @@ using Xunit;
 
 namespace Hassa_Backend.Tests.Payments;
 
-public sealed class UserPaymentMethodServiceTests
+public sealed partial class UserPaymentMethodServiceTests
 {
     [Fact]
     public void QiCard_saved_method_charge_is_not_marked_as_recurring()

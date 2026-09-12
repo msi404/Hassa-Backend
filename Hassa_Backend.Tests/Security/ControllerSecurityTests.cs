@@ -59,6 +59,7 @@ public sealed class ControllerSecurityTests
 
     [Theory]
     [InlineData(typeof(CardsController))]
+    [InlineData(typeof(CashPaymentsController))]
     [InlineData(typeof(CatalogController))]
     [InlineData(typeof(ContextsController))]
     [InlineData(typeof(PaymentTransactionsController))]

@@ -52,13 +52,22 @@ public sealed class PaymentGatewayService(
     IDeliveryDispatchService deliveryDispatchService,
     ILogger<PaymentGatewayService> logger) : IPaymentGatewayService
 {
-    public async Task<PaymentInitiationResponse> InitiatePaymentAsync(
+    public Task<PaymentInitiationResponse> InitiatePaymentAsync(
         Guid orderId,
         PaymentProvider provider,
         bool appChannel = false,
         Guid? paymentMethodId = null,
         bool savePaymentMethod = false,
         CancellationToken cancellationToken = default)
+        => provider == PaymentProvider.CashOnDelivery
+            ? unitOfWork.ExecuteWithTransactionLockAsync(orderId,
+                ct => InitiatePaymentCoreAsync(orderId, provider, appChannel, paymentMethodId, savePaymentMethod, ct),
+                cancellationToken)
+            : InitiatePaymentCoreAsync(orderId, provider, appChannel, paymentMethodId, savePaymentMethod, cancellationToken);
+
+    private async Task<PaymentInitiationResponse> InitiatePaymentCoreAsync(
+        Guid orderId, PaymentProvider provider, bool appChannel, Guid? paymentMethodId,
+        bool savePaymentMethod, CancellationToken cancellationToken)
     {
         if (paymentMethodId.HasValue && savePaymentMethod)
             throw new InvalidOperationException("Choose an existing payment method or save a new one, not both.");
@@ -80,7 +89,23 @@ public sealed class PaymentGatewayService(
         PaymentProvider effectiveProvider;
         object loggedRequest;
 
-        if (paymentMethodId.HasValue)
+        if (provider == PaymentProvider.CashOnDelivery)
+        {
+            var items = await unitOfWork.OrderItem
+                .FindByCondition(item => item.OrderId == order.Id, trackChanges: true)
+                .Include(item => item.Product)
+                .ToListAsync(cancellationToken);
+            order.OrderItems = items;
+            CashOnDeliveryPolicy.Validate(order, paymentMethodId.HasValue, savePaymentMethod);
+            effectiveProvider = provider;
+            result = new InitiatePaymentResult
+            {
+                ProviderReference = localPaymentId.ToString(),
+                Status = PaymentStatus.Pending
+            };
+            loggedRequest = new { order.Id, order.TotalAmount, PaymentType = "CashOnDelivery" };
+        }
+        else if (paymentMethodId.HasValue)
         {
             // Charging a saved method: the method's own provider is authoritative, not the caller's.
             var saved = await userPaymentMethodService.GetDecryptedTokenAsync(order.UserId, paymentMethodId.Value, cancellationToken);
@@ -141,6 +166,7 @@ public sealed class PaymentGatewayService(
             CreatedAt = DateTime.UtcNow,
             OrderId = order.Id,
             Provider = effectiveProvider,
+            PaymentType = effectiveProvider == PaymentProvider.CashOnDelivery ? PaymentType.Cash : PaymentType.CreditCard,
             Gateway = effectiveProvider.ToString(),
             Amount = order.TotalAmount,
             Currency = "IQD",
@@ -205,6 +231,7 @@ public sealed class PaymentGatewayService(
             // A rejected registration is retained as a payment-attempt audit record, but it must
             // not become the current payment of the reusable draft cart.
             order.PaymentId = result.Status == PaymentStatus.Failed ? null : payment.Id;
+            order.Payment = result.Status == PaymentStatus.Failed ? null : payment;
             order.PaymentStatus = result.Status == PaymentStatus.Failed
                 ? PaymentStatus.Pending
                 : result.Status;
@@ -348,6 +375,13 @@ public sealed class PaymentGatewayService(
 
         EnsureCurrentUserOwns(order.UserId);
 
+        if (payment.Provider == PaymentProvider.CashOnDelivery)
+            return new PaymentVerificationResult
+            {
+                Status = payment.PaymentStatus,
+                ProviderReference = payment.ProviderReference
+            };
+
         var gateway = gatewayFactory.Resolve(payment.Provider);
         var result = await gateway.VerifyAsync(payment.ProviderReference, cancellationToken);
 
@@ -396,6 +430,7 @@ public sealed class PaymentGatewayService(
         var pending = await unitOfWork.Payment
             .FindByCondition(p =>
                 p.PaymentStatus == PaymentStatus.Pending
+                && p.Provider != PaymentProvider.CashOnDelivery
                 && p.ProviderReference != ""
                 && p.CreatedAt <= newestEligible
                 && p.CreatedAt >= oldestEligible,

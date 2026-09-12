@@ -75,11 +75,40 @@ public sealed class FulfillmentService(
             .Include(o => o.OrderItems)
                 .ThenInclude(i => i.BeinConnectSubscription)
             .Include(o => o.Delivery)
+            .Include(o => o.Payment)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The order for this payment was not found.");
 
         if (order.UserId != userId)
             throw new InvalidOperationException("This payment does not belong to the current user.");
+
+        if (payment.Provider == PaymentProvider.CashOnDelivery)
+        {
+            if (order.PaymentId != payment.Id)
+                throw new InvalidOperationException("This payment is no longer the current order payment.");
+            if (order.Status is OrderStatus.Cancelled or OrderStatus.Rejected or OrderStatus.Refunded ||
+                order.Delivery?.Status == DeliveryStatus.Failed ||
+                payment.PaymentStatus is PaymentStatus.Failed or PaymentStatus.Refunded)
+                throw new InvalidOperationException("This cash order is no longer eligible for dispatch.");
+            CashOnDeliveryPolicy.Validate(order);
+            if (payment.Amount != order.TotalAmount)
+                throw new InvalidOperationException("Cash payment amount does not match the order total.");
+            if (order.DeliveryId is null)
+            {
+                var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
+                order.DeliveryId = delivery.Id;
+                order.Delivery = delivery;
+                order.Status = delivery.Status == DeliveryStatus.Pending ? OrderStatus.Processing : OrderStatus.Sent;
+                order.UpdatedAt = DateTime.UtcNow;
+                unitOfWork.Order.Update(order);
+            }
+            return new FulfillmentResponse
+            {
+                Order = order.Adapt<OrderDTO>(),
+                PaymentStatus = payment.PaymentStatus,
+                Fulfilled = true
+            };
+        }
 
         // Use the central result handler so status transitions, transactions, delivery retries,
         // and an explicitly requested saved payment method are all completed idempotently.

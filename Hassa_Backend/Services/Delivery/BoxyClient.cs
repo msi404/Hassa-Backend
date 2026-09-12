@@ -30,6 +30,13 @@ public sealed class BoxyClient(
     {
         EnsureConfigured();
 
+        if (request.PaymentType == "COLLECT_ON_DELIVERY" && !string.IsNullOrWhiteSpace(request.CustomId))
+        {
+            var existing = await FindOrderByCustomIdAsync(request.CustomId, cancellationToken);
+            if (existing is not null)
+                return existing;
+        }
+
         using var message = new HttpRequestMessage(HttpMethod.Post, "merchants/orders/request")
         {
             Content = JsonContent.Create(request)
@@ -162,6 +169,29 @@ public sealed class BoxyClient(
         }
 
         return snapshot;
+    }
+
+    private async Task<BoxyOrderResult?> FindOrderByCustomIdAsync(string customId, CancellationToken cancellationToken)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get,
+            $"merchants/orders/custom-id/{Uri.EscapeDataString(customId)}");
+        message.Headers.Add("api-key", _options.ApiKey);
+        message.Headers.Add("api-secret", _options.ApiSecret);
+        using var response = await httpClient.SendAsync(message, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null;
+        // Never create another shipment when the lookup itself failed or was inconclusive.
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        BoxyApiResponse? result;
+        try { result = JsonSerializer.Deserialize<BoxyApiResponse>(body, SerializerOptions); }
+        catch (JsonException) { throw new BoxyApiException("Boxy returned an invalid shipment lookup response.", 502); }
+        if (!response.IsSuccessStatusCode ||
+            !string.Equals(result?.Status, "success", StringComparison.OrdinalIgnoreCase))
+            throw new BoxyApiException("Unable to check for an existing Boxy shipment. Retry confirmation later.", (int)response.StatusCode);
+        var existing = result?.Object?.Deserialize<BoxyOrderResult>(SerializerOptions);
+        if (string.IsNullOrWhiteSpace(existing?.Uid))
+            throw new BoxyApiException("Boxy shipment lookup did not return an order UID.", 502);
+        return existing;
     }
 
     private void EnsureConfigured()

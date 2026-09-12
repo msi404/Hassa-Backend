@@ -4,10 +4,10 @@ using Hassa_Backend.ActionFilters;
 using Hassa_Backend.Data;
 using Hassa_Backend.ExceptionHandlers;
 using Hassa_Backend.Helpers;
-
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Cards;
@@ -478,6 +478,9 @@ public static class AppServicesExtensions
 
         TypeAdapterConfig.GlobalSettings.Default.PreserveReference(true);
         TypeAdapterConfig.GlobalSettings.Default.MaxDepth(2);
+        TypeAdapterConfig<Hassa_Backend.Models.Entities.Core.Order, OrderDTO>.NewConfig()
+            .Map(destination => destination.PaymentProvider,
+                source => source.Payment == null ? (PaymentProvider?)null : source.Payment.Provider);
         TypeAdapterConfig<BeinConnectSubscription, BeinConnectSubscriptionDTO>
             .NewConfig()
             .Map(destination => destination.ClientName, source => source.User.FullName);
@@ -565,6 +568,7 @@ public static class AppServicesExtensions
         services.AddScoped<IPaymentGatewayFactory, PaymentGatewayFactory>();
         services.AddScoped<IUserPaymentMethodService, UserPaymentMethodService>();
         services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
+        services.AddScoped<CashCollectionService>();
         services.Configure<PaymentReconciliationOptions>(ConfigProvider.config.GetSection("PaymentReconciliation"));
 
         // Background polling is enabled by default for deployed environments, but

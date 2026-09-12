@@ -4,5 +4,6 @@ public enum PaymentProvider
 {
     ZainCash = 0,
     QiCard = 1,
-    Tabadul = 2
+    Tabadul = 2,
+    CashOnDelivery = 3
 }
