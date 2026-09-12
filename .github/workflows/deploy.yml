@@ -3,7 +3,7 @@ name: Deploy Hassa Backend
 on:
   push:
     branches:
-      - main
+      - master
 
 permissions:
   contents: read
