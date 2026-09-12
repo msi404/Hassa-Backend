@@ -151,6 +151,9 @@ public sealed class FulfillmentService(
         var platformTypeNames = await ResolvePlatformTypeNamesAsync(
             order.OrderItems.Select(item => item.Product.PlatformId),
             cancellationToken);
+        var beinSubscriptions = await LoadBeinSubscriptionsAsync(
+            order.OrderItems.Select(item => item.Id),
+            cancellationToken);
 
         var hasFailedIssuance = issuances.Any(c => c.Status == CardIssuanceStatus.Failed);
         var hasPendingIssuance = issuances.Any(c => c.Status == CardIssuanceStatus.Pending);
@@ -185,8 +188,8 @@ public sealed class FulfillmentService(
                 ValidTo = c.ValidTo,
                 Status = c.Status,
                 PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
-                RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId)),
-                BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId))
+                RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId), beinSubscriptions),
+                BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId), beinSubscriptions)
             }).ToList()
         };
     }
@@ -206,6 +209,9 @@ public sealed class FulfillmentService(
         var platformTypeNames = await ResolvePlatformTypeNamesAsync(
             order.OrderItems.Select(item => item.Product.PlatformId),
             cancellationToken);
+        var beinSubscriptions = await LoadBeinSubscriptionsAsync(
+            order.OrderItems.Select(item => item.Id),
+            cancellationToken);
 
         return issuances
             .Where(c => items.TryGetValue(c.OrderItemId, out var item)
@@ -223,8 +229,8 @@ public sealed class FulfillmentService(
             ValidTo = c.ValidTo,
             Status = c.Status,
             PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
-            RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId)),
-            BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId))
+            RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId), beinSubscriptions),
+            BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId), beinSubscriptions)
         }).ToList();
     }
 
@@ -247,6 +253,7 @@ public sealed class FulfillmentService(
         var platformTypeNames = await ResolvePlatformTypeNamesAsync(
             [item.Product.PlatformId],
             cancellationToken);
+        var beinSubscriptions = await LoadBeinSubscriptionsAsync([item.Id], cancellationToken);
 
         return new IssuedCardDTO
         {
@@ -260,8 +267,8 @@ public sealed class FulfillmentService(
             ValidTo = issuance.ValidTo,
             Status = issuance.Status,
             PremiumPlanId = item?.Product.PremiumPlanId,
-            RequiresBeinActivation = RequiresBeinActivation(item),
-            BeinSubscription = ReadBeinSubscription(item)
+            RequiresBeinActivation = RequiresBeinActivation(item, beinSubscriptions),
+            BeinSubscription = ReadBeinSubscription(item, beinSubscriptions)
         };
     }
 
@@ -382,19 +389,47 @@ public sealed class FulfillmentService(
         }
     }
 
-    private static bool RequiresBeinActivation(OrderItem? item)
-        => item?.Product.ProductType == ProductType.CardPremium &&
-           !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) &&
-           string.IsNullOrWhiteSpace(item.BeinSubscriptionJson);
-
-    private static System.Text.Json.JsonElement? ReadBeinSubscription(OrderItem? item)
+    private async Task<IReadOnlyDictionary<Guid, BeinConnectSubscription>> LoadBeinSubscriptionsAsync(
+        IEnumerable<Guid> orderItemIds,
+        CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(item?.BeinSubscriptionJson))
+        var ids = orderItemIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return new Dictionary<Guid, BeinConnectSubscription>();
+
+        var rows = await unitOfWork.BeinConnectSubscription
+            .FindByCondition(subscription => ids.Contains(subscription.OrderItemId), trackChanges: false)
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(subscription => subscription.OrderItemId);
+    }
+
+    private static bool RequiresBeinActivation(
+        OrderItem? item,
+        IReadOnlyDictionary<Guid, BeinConnectSubscription> subscriptions)
+    {
+        if (item?.Product is null)
+            return false;
+
+        var isPremiumProduct =
+            item.Product.ProductType == ProductType.CardPremium ||
+            item.Product.ProductType == ProductType.DevicePremium;
+
+        return isPremiumProduct &&
+               !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) &&
+               !subscriptions.ContainsKey(item.Id);
+    }
+
+    private static System.Text.Json.JsonElement? ReadBeinSubscription(
+        OrderItem? item,
+        IReadOnlyDictionary<Guid, BeinConnectSubscription> subscriptions)
+    {
+        if (item is null || !subscriptions.TryGetValue(item.Id, out var subscription))
             return null;
 
         try
         {
-            using var document = System.Text.Json.JsonDocument.Parse(item.BeinSubscriptionJson);
+            using var document = System.Text.Json.JsonDocument.Parse(subscription.SubscriptionResponseJson);
             return document.RootElement.Clone();
         }
         catch (System.Text.Json.JsonException)

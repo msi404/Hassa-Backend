@@ -1523,6 +1523,7 @@ public sealed class UserPaymentMethodServiceTests
         public ICardIssuanceRepository CardIssuance { get; } = new CardIssuanceRepository(context);
         public IOfferRepository Offer => null!;
         public IOfferItemRepository OfferItem => null!;
+        public IBeinConnectSubscriptionRepository BeinConnectSubscription { get; } = new BeinConnectSubscriptionRepository(context);
 
         public IRepositoryBase<T> Repository<T>() where T : class =>
             typeof(T) == typeof(UserPaymentMethod)

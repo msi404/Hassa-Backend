@@ -3,6 +3,7 @@ using Hassa_Backend.Exceptions;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.BeinConnect;
+using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -51,7 +52,7 @@ public sealed class BeinConnectService(
         if (item is null || item.Order.UserId != userId)
             throw new ResourceNotFoundException("Order item was not found.");
 
-        if (item.Product.ProductType != ProductType.CardPremium)
+        if (item.Product.ProductType != ProductType.CardPremium ||  item.Product.ProductType == ProductType.Device)
             throw new InvalidOperationException(
                 "BeIN activation is only available for card-premium items.");
 
@@ -59,11 +60,15 @@ public sealed class BeinConnectService(
             throw new InvalidOperationException(
                 "BeIN activation requires exactly one unit per order item.");
 
-        if (!string.IsNullOrWhiteSpace(item.BeinSubscriptionJson))
+        var existingSubscription = await unitOfWork.BeinConnectSubscription
+            .FindByCondition(s => s.OrderItemId == item.Id, trackChanges: false)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (existingSubscription is not null)
         {
             try
             {
-                using var existingDocument = JsonDocument.Parse(item.BeinSubscriptionJson);
+                using var existingDocument = JsonDocument.Parse(existingSubscription.SubscriptionResponseJson);
                 return new BeinActivationResult
                 {
                     AlreadyActivated = true,
@@ -120,12 +125,24 @@ public sealed class BeinConnectService(
             request.ProvinceId,
             cancellationToken);
 
-        item.BeinSubscriptionJson = subscription.GetRawText();
-        item.UpdatedAt = DateTime.UtcNow;
+        var subscriptionRecord = new BeinConnectSubscription
+        {
+            Id = Guid.NewGuid(),
+            CreatedAt = DateTime.UtcNow,
+            OrderItemId = item.Id,
+            UserId = userId,
+            PlanId = planId,
+            ClientName = clientName,
+            FirstName = firstName,
+            LastName = lastName,
+            PhoneNumber = normalizedPhone,
+            ProvinceId = request.ProvinceId,
+            SubscriptionResponseJson = subscription.GetRawText()
+        };
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
-            unitOfWork.OrderItem.Update(item);
+            unitOfWork.BeinConnectSubscription.Create(subscriptionRecord);
             return Task.CompletedTask;
         }, cancellationToken);
 

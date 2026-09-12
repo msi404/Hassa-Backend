@@ -390,6 +390,7 @@ public static class AppServicesExtensions
         services.AddScoped<ICardIssuanceRepository, CardIssuanceRepository>();
         services.AddScoped<IOfferRepository, OfferRepository>();
         services.AddScoped<IOfferItemRepository, OfferItemRepository>();
+        services.AddScoped<IBeinConnectSubscriptionRepository, BeinConnectSubscriptionRepository>();
 
         services.AddScoped(provider => new Lazy<IOrderRepository>(provider.GetRequiredService<IOrderRepository>));
         services.AddScoped(provider => new Lazy<IOrderItemRepository>(provider.GetRequiredService<IOrderItemRepository>));
@@ -410,6 +411,7 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<ICardIssuanceRepository>(provider.GetRequiredService<ICardIssuanceRepository>));
         services.AddScoped(provider => new Lazy<IOfferRepository>(provider.GetRequiredService<IOfferRepository>));
         services.AddScoped(provider => new Lazy<IOfferItemRepository>(provider.GetRequiredService<IOfferItemRepository>));
+        services.AddScoped(provider => new Lazy<IBeinConnectSubscriptionRepository>(provider.GetRequiredService<IBeinConnectSubscriptionRepository>));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
