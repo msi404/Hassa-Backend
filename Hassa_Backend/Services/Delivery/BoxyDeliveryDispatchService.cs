@@ -3,6 +3,7 @@ using Hassa_Backend.Helpers;
 using Hassa_Backend.Models.Boxy;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Services.Payments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -51,12 +52,18 @@ public sealed class BoxyDeliveryDispatchService(
         if (physicalItems.Count == 0)
             throw new InvalidOperationException("Only orders containing a Nojoom device can be dispatched to Boxy.");
 
+        var cashOnDelivery = sourceOrder.Payment?.Provider == PaymentProvider.CashOnDelivery;
+        if (cashOnDelivery)
+            CashOnDeliveryPolicy.Validate(sourceOrder);
+        else if (order.PaymentStatus != PaymentStatus.Paid)
+            throw new InvalidOperationException("Online payment must be verified before dispatch.");
+
         var request = new BoxyCreateOrderRequest
         {
             IsFragile = false,
             ReadyToPickUp = options.Value.ReadyToPickUp,
-            ShipmentFeeType = options.Value.ShipmentFeeType,
-            PaymentType = order.PaymentStatus == PaymentStatus.Paid ? "PREPAID" : "COLLECT_ON_DELIVERY",
+            ShipmentFeeType = cashOnDelivery ? "BY_MERCHANT" : options.Value.ShipmentFeeType,
+            PaymentType = cashOnDelivery ? "COLLECT_ON_DELIVERY" : "PREPAID",
             PickUpType = options.Value.PickUpType,
             Description = BuildDescription(sourceOrder),
             Size = options.Value.DefaultPackageSize,
@@ -88,6 +95,9 @@ public sealed class BoxyDeliveryDispatchService(
             }).ToList()
         };
 
+        if (cashOnDelivery)
+            request.Products = BuildCashProducts(sourceOrder);
+
         var boxyOrder = await boxyClient.CreateOrderAsync(request, cancellationToken);
 
         var delivery = new Delivery
@@ -110,6 +120,32 @@ public sealed class BoxyDeliveryDispatchService(
             boxyOrder.Uid);
 
         return delivery;
+    }
+
+    public static List<BoxyOrderProduct> BuildCashProducts(Order order)
+    {
+        CashOnDeliveryPolicy.Validate(order);
+        // Allocate the frozen checkout total (including delivery and all discounts) across
+        // physical units. BY_MERCHANT prevents Boxy adding another fee for the customer.
+        var remaining = checked((long)order.TotalAmount);
+        var items = order.OrderItems.OrderBy(item => item.Id).ToList();
+        var weight = items.Sum(item => Math.Max(0m, item.TotalPrice));
+        var result = new List<BoxyOrderProduct>();
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            var allocation = index == items.Count - 1 ? remaining :
+                weight == 0 ? 0 : checked((long)decimal.Floor(
+                    order.TotalAmount * Math.Max(0m, item.TotalPrice) / weight));
+            remaining -= allocation;
+            var unitPrice = allocation / item.Quantity;
+            var extraUnits = (int)(allocation % item.Quantity);
+            if (extraUnits > 0)
+                result.Add(new BoxyOrderProduct { Title = item.Name, Price = unitPrice + 1, Quantity = extraUnits });
+            if (item.Quantity > extraUnits)
+                result.Add(new BoxyOrderProduct { Title = item.Name, Price = unitPrice, Quantity = item.Quantity - extraUnits });
+        }
+        return result;
     }
 
     private static string BuildDescription(Order order)

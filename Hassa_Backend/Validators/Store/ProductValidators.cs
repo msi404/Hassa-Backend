@@ -1,5 +1,6 @@
 using FluentValidation;
 using Hassa_Backend.Models.DTOs.Store;
+using Hassa_Backend.Models.Enums;
 
 namespace Hassa_Backend.Validators.Store;
 
@@ -19,6 +20,10 @@ public sealed class ProductCreateDTOValidator : AbstractValidator<ProductCreateD
         RuleFor(x => x.ImageList)
             .MustBeSiteRelativeAssetPathList().When(x => !string.IsNullOrWhiteSpace(x.ImageList));
         RuleFor(x => x.PremiumPlanId).MaximumLength(128).When(x => x.PremiumPlanId is not null);
+        RuleFor(x => x.PremiumPlanId)
+            .NotEmpty()
+            .When(x => x.IsSubscription && x.ProductType == ProductType.CardPremium)
+            .WithMessage("A BeIN subscription product requires a premium plan ID.");
         RuleFor(x => x.CartLimit)
             .Equal(1)
             .When(x => !string.IsNullOrWhiteSpace(x.PremiumPlanId))
@@ -42,6 +47,10 @@ public sealed class ProductUpdateDTOValidator : AbstractValidator<ProductUpdateD
         RuleFor(x => x.ImageList)
             .MustBeSiteRelativeAssetPathList().When(x => !string.IsNullOrWhiteSpace(x.ImageList));
         RuleFor(x => x.PremiumPlanId).MaximumLength(128).When(x => x.PremiumPlanId is not null);
+        RuleFor(x => x.PremiumPlanId)
+            .NotEmpty()
+            .When(x => x.IsSubscription && x.ProductType == ProductType.CardPremium)
+            .WithMessage("A BeIN subscription product requires a premium plan ID.");
         RuleFor(x => x.CartLimit)
             .Equal(1)
             .When(x => !string.IsNullOrWhiteSpace(x.PremiumPlanId))

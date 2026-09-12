@@ -6,6 +6,7 @@ using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Services.Interfaces;
+using Hassa_Backend.Services.Payments;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
 
@@ -74,14 +75,34 @@ public sealed class OrderService(
     // is handed to delivery dispatch exactly once.
     public override async Task<OrderDTO?> Update(Guid id, OrderUpdateDTO dto)
     {
+        var lockKey = await Repository.FindByCondition(order => order.Id == id, false)
+            .Select(order => order.PaymentId ?? order.Id).FirstOrDefaultAsync();
+        return await UnitOfWork.ExecuteWithTransactionLockAsync(lockKey,
+            _ => UpdateCoreAsync(id, dto));
+    }
+
+    private async Task<OrderDTO?> UpdateCoreAsync(Guid id, OrderUpdateDTO dto)
+    {
         var entity = await Repository
             .FindByCondition(e => e.Id == id, trackChanges: true)
+            .Include(e => e.Payment)
             .Include(e => e.OrderItems)
                 .ThenInclude(item => item.Product)
+            .Include(e => e.OrderItems)
+                .ThenInclude(item => item.BeinConnectSubscription)
             .FirstOrDefaultAsync();
         if (entity is null) return default;
 
-        if (dto.Status == OrderStatus.Confirmed && entity.PaymentStatus != PaymentStatus.Paid)
+        var cashPending = entity.Payment is { Provider: PaymentProvider.CashOnDelivery, PaymentStatus: PaymentStatus.Pending };
+        if (cashPending && dto.Status == OrderStatus.Confirmed)
+        {
+            if (entity.Status is OrderStatus.Cancelled or OrderStatus.Rejected or OrderStatus.Refunded or OrderStatus.Delivered)
+                throw new InvalidOperationException("This cash order can no longer be dispatched.");
+            CashOnDeliveryPolicy.Validate(entity);
+            if (entity.Payment!.Amount != entity.TotalAmount)
+                throw new InvalidOperationException("Cash payment amount does not match the order total.");
+        }
+        if (dto.Status == OrderStatus.Confirmed && entity.PaymentStatus != PaymentStatus.Paid && !cashPending)
             throw new InvalidOperationException("An order cannot be confirmed until its linked payment is verified as paid.");
 
         dto.Adapt(entity);
@@ -89,7 +110,7 @@ public sealed class OrderService(
         entity.UpdatedAt = DateTime.UtcNow;
 
         var shouldDispatch = entity.Status == OrderStatus.Confirmed &&
-                             entity.PaymentStatus == PaymentStatus.Paid &&
+                             (entity.PaymentStatus == PaymentStatus.Paid || cashPending) &&
                              entity.DeliveryId is null &&
                              deliveryDispatchService.RequiresDispatch(entity);
 

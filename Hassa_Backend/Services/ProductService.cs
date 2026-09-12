@@ -45,6 +45,8 @@ public sealed class ProductService(
             query = query.Where(x => x.OutOfStock == filter.OutOfStock.Value);
         if (filter.IsPublished.HasValue)
             query = query.Where(x => x.IsPublished == filter.IsPublished.Value);
+        if (filter.IsSubscription.HasValue)
+            query = query.Where(x => x.IsSubscription == filter.IsSubscription.Value);
 
         return query;
     }
@@ -104,6 +106,7 @@ public sealed class ProductService(
             PremiumPlanId = dto.PremiumPlanId,
             IsKey = dto.IsKey,
             IsPublished = dto.IsPublished,
+            IsSubscription = dto.IsSubscription,
             OrderIndex = dto.OrderIndex,
             OutOfStock = snapshot.OutOfStock,
             Description = !string.IsNullOrWhiteSpace(dto.Description) ? dto.Description : snapshot.Description ?? string.Empty,
@@ -148,6 +151,39 @@ public sealed class ProductService(
         dto.Adapt(entity);
         entity.Id = id;
         entity.CardsRegionId = cardsRegionId;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        await UnitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            Repository.Update(entity);
+            return Task.CompletedTask;
+        });
+
+        return entity.Adapt<ProductDTO>();
+    }
+
+    public async Task<ProductDTO?> Patch(Guid id, ProductPatchDTO dto)
+    {
+        var entity = await Repository
+            .FindByCondition(product => product.Id == id, trackChanges: true)
+            .FirstOrDefaultAsync();
+        if (entity is null)
+            return null;
+
+        if (dto.IsSubscription == true &&
+            entity.ProductType == ProductType.CardPremium &&
+            string.IsNullOrWhiteSpace(entity.PremiumPlanId))
+        {
+            throw new ValidationException([
+                new ValidationFailure(
+                    nameof(ProductPatchDTO.IsSubscription),
+                    "A BeIN subscription product requires a premium plan ID.")
+            ]);
+        }
+
+        if (dto.IsSubscription.HasValue)
+            entity.IsSubscription = dto.IsSubscription.Value;
+
         entity.UpdatedAt = DateTime.UtcNow;
 
         await UnitOfWork.ExecuteInTransactionAsync(_ =>

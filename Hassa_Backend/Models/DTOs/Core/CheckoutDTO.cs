@@ -34,6 +34,7 @@ namespace Hassa_Backend.Models.DTOs.Core
 
     public class CheckoutResponse
     {
+        public PaymentProvider Provider { get; set; }
         public OrderDTO Order { get; set; } = default!;
         public Guid PaymentId { get; set; }
         public Guid? TokenizationId { get; set; }

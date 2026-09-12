@@ -16,6 +16,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.Currency).HasMaxLength(3);
         builder.Property(p => p.ImagePath).HasMaxLength(512);
         builder.Property(p => p.PremiumPlanId).HasMaxLength(128);
+        builder.Property(p => p.IsSubscription).HasDefaultValue(false);
 
         builder.Property(p => p.Price).HasPrecision(18, 2);
         builder.Property(p => p.DiscountAmount).HasPrecision(18, 2);

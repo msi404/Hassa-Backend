@@ -10,18 +10,22 @@ using Hassa_Backend.Repositories;
 using Hassa_Backend.Services;
 using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.DTOs.UserManagment;
 using Hassa_Backend.Models.Cards;
 using Hassa_Backend.Models.LikeCard;
 using Hassa_Backend.Services.Fulfillment;
 using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
+using Hassa_Backend.Services.BeinConnect;
+using Hassa_Backend.Models.BeinConnect;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Payments.QiCard;
 using Hassa_Backend.Models.Payments.ZainCash;
 using Hassa_Backend.Models.Catalog;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Validators.Payments;
+using Hassa_Backend.Validators.Store;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
@@ -29,11 +33,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using System.Security.Claims;
 using System.Text.Json;
+using Mapster;
 using Xunit;
 
 namespace Hassa_Backend.Tests.Payments;
 
-public sealed class UserPaymentMethodServiceTests
+public sealed partial class UserPaymentMethodServiceTests
 {
     [Fact]
     public void QiCard_saved_method_charge_is_not_marked_as_recurring()
@@ -607,6 +612,240 @@ public sealed class UserPaymentMethodServiceTests
 
         Assert.True(result.Fulfilled);
         Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
+    }
+
+    [Fact]
+    public async Task Fulfillment_creates_one_pending_bein_record_when_confirmation_is_retried()
+    {
+        await using var fixture = CreateFixture();
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            UserName = "bein-customer",
+            FullName = "BeIN Customer"
+        };
+        ConfigureCurrentUser(user.Id);
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            ApiProductId = 9001,
+            Title = "BeIN Connect",
+            Currency = "IQD",
+            Price = 25_000,
+            Source = ProductSource.Nojoom,
+            ProductType = ProductType.CardPremium,
+            IsSubscription = true,
+            PremiumPlanId = "bein-plan-1",
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            User = user,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Pending,
+            PaymentStatus = PaymentStatus.Pending,
+            CreatedAt = DateTime.UtcNow
+        };
+        var item = order.AddOrIncrementItem(product, 1);
+        item.AddProviderReservations(["bein-hold-1"]);
+        var providerReference = Guid.NewGuid();
+        var payment = new Payment
+        {
+            Id = Guid.NewGuid(),
+            OrderId = order.Id,
+            Provider = PaymentProvider.QiCard,
+            ProviderReference = providerReference.ToString(),
+            PaymentId = providerReference.ToString(),
+            PaymentStatus = PaymentStatus.Pending,
+            Amount = order.TotalAmount,
+            Currency = "IQD",
+            Gateway = "QiCard"
+        };
+        order.PaymentId = payment.Id;
+        fixture.Context.Users.Add(user);
+        fixture.Context.Products.Add(product);
+        fixture.Context.Orders.Add(order);
+        fixture.Context.Payments.Add(payment);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        var service = new FulfillmentService(
+            fixture.UnitOfWork,
+            new PaidPaymentGatewayService(payment.Id),
+            new UnusedLikeCardService(),
+            new SuccessfulCardsService(),
+            new NoCartReservationService(),
+            new NoDeliveryDispatchService(),
+            new EphemeralDataProtectionProvider(),
+            NullLogger<FulfillmentService>.Instance);
+
+        var first = await service.ConfirmAndFulfillAsync(providerReference);
+        var second = await service.ConfirmAndFulfillAsync(providerReference);
+
+        Assert.True(first.Fulfilled);
+        Assert.True(second.Fulfilled);
+        var subscription = await fixture.Context.BeinConnectSubscriptions.SingleAsync();
+        Assert.Equal(item.Id, subscription.OrderItemId);
+        Assert.Equal(user.Id, subscription.UserId);
+        Assert.False(subscription.IsClaimed);
+        Assert.Single(second.Order.OrderItems);
+        Assert.NotNull(second.Order.OrderItems.Single().BeinConnectSubscription);
+    }
+
+    [Fact]
+    public async Task Product_patch_updates_subscription_flag_and_filter_uses_it()
+    {
+        await using var fixture = CreateFixture();
+        var subscription = new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Subscription",
+            Currency = "IQD",
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        var standard = new Product
+        {
+            Id = Guid.NewGuid(),
+            Title = "Standard",
+            Currency = "IQD",
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        fixture.Context.Products.AddRange(subscription, standard);
+        await fixture.Context.SaveChangesAsync();
+        var service = new ProductService(
+            fixture.UnitOfWork,
+            new ProductCreateDTOValidator(),
+            new ProductUpdateDTOValidator(),
+            null!,
+            NullLogger<ProductService>.Instance);
+
+        var patched = await service.Patch(subscription.Id, new ProductPatchDTO
+        {
+            IsSubscription = true
+        });
+        var filtered = await service.GetAll(new ProductFilterDTO
+        {
+            IsSubscription = true,
+            PageSize = 10
+        });
+
+        Assert.NotNull(patched);
+        Assert.True(patched.IsSubscription);
+        Assert.Equal(1, filtered.TotalCount);
+        Assert.True(await fixture.Context.Products
+            .Where(product => product.Id == subscription.Id)
+            .Select(product => product.IsSubscription)
+            .SingleAsync());
+        Assert.False(standard.IsSubscription);
+    }
+
+    [Fact]
+    public async Task Bein_put_claims_the_record_and_exposes_it_in_the_order_item_audit()
+    {
+        await using var fixture = CreateFixture();
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            UserName = "bein-owner",
+            FullName = "Account Owner"
+        };
+        ConfigureCurrentUser(user.Id);
+        var product = new Product
+        {
+            Id = Guid.NewGuid(),
+            ApiProductId = 9002,
+            Title = "BeIN Connect",
+            Currency = "IQD",
+            Price = 25_000,
+            Source = ProductSource.Nojoom,
+            ProductType = ProductType.CardPremium,
+            IsSubscription = true,
+            PremiumPlanId = "bein-plan-2",
+            BrandId = Guid.NewGuid(),
+            PlatformId = Guid.NewGuid()
+        };
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            User = user,
+            OrderNumber = Order.GenerateNumber(),
+            Currency = "IQD",
+            Status = OrderStatus.Delivered,
+            PaymentStatus = PaymentStatus.Paid,
+            CreatedAt = DateTime.UtcNow
+        };
+        var item = order.AddOrIncrementItem(product, 1);
+        var record = new BeinConnectSubscription
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            User = user,
+            OrderItemId = item.Id,
+            OrderItem = item,
+            CreatedAt = DateTime.UtcNow
+        };
+        item.BeinConnectSubscription = record;
+        var issuance = new CardIssuance
+        {
+            Id = Guid.NewGuid(),
+            OrderId = order.Id,
+            OrderItemId = item.Id,
+            OrderItem = item,
+            ProductId = product.Id,
+            ApiProductId = product.ApiProductId,
+            Source = ProductSource.Nojoom,
+            Status = CardIssuanceStatus.Issued,
+            CreatedAt = DateTime.UtcNow
+        };
+        fixture.Context.Users.Add(user);
+        fixture.Context.Products.Add(product);
+        fixture.Context.Orders.Add(order);
+        fixture.Context.BeinConnectSubscriptions.Add(record);
+        fixture.Context.Set<CardIssuance>().Add(issuance);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        var provider = new SuccessfulBeinConnectClient();
+        var service = new BeinConnectService(
+            provider,
+            fixture.UnitOfWork,
+            NullLogger<BeinConnectService>.Instance);
+
+        var result = await service.UpdateSubscriptionAsync(item.Id, new BeinSubscriptionUpdateRequest
+        {
+            FirstName = "Ahmed",
+            LastName = "Ali",
+            Phone = "0770 123 4567",
+            ProvinceId = 7
+        });
+
+        Assert.True(result.IsClaimed);
+        Assert.Equal("Account Owner", result.ClientName);
+        Assert.Equal("9647701234567", result.PhoneNumber);
+        Assert.Equal("bein-plan-2", provider.PlanId);
+        Assert.Equal("Account Owner", provider.ClientName);
+        Assert.Equal("+9647701234567", provider.Phone);
+
+        fixture.Context.ChangeTracker.Clear();
+        TypeAdapterConfig<BeinConnectSubscription, BeinConnectSubscriptionDTO>
+            .NewConfig()
+            .Map(destination => destination.ClientName, source => source.User.FullName);
+        var audited = await fixture.Context.Orders
+            .ProjectToType<OrderDTO>()
+            .SingleAsync(candidate => candidate.Id == order.Id);
+        var auditedSubscription = Assert.Single(audited.OrderItems).BeinConnectSubscription;
+        Assert.NotNull(auditedSubscription);
+        Assert.True(auditedSubscription.IsClaimed);
+        Assert.Equal("Ahmed", auditedSubscription.FirstName);
+        Assert.Equal("Ali", auditedSubscription.LastName);
+        Assert.Equal("Account Owner", auditedSubscription.ClientName);
+        Assert.Equal(7, auditedSubscription.ProvinceId);
+        Assert.Equal("9647701234567", auditedSubscription.PhoneNumber);
     }
 
     [Fact]
@@ -1500,6 +1739,54 @@ public sealed class UserPaymentMethodServiceTests
         public Task<CardPurchaseResult> PurchaseCardAsync(string holdId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
+    private sealed class SuccessfulCardsService : ICardsService
+    {
+        public Task<CardPurchaseResult> PurchaseCardAsync(
+            string holdId,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new CardPurchaseResult
+            {
+                IsSuccess = true,
+                IsProviderConfirmed = true,
+                CardCode = "issued-card-code",
+                HoldId = holdId,
+                CardStatus = "sold"
+            });
+
+        public Task<JsonElement> GetCardsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<JsonElement> GetWalletBalanceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<JsonElement> GetTransactionsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CardHoldResult> HoldCardAsync(string companyCardTypeId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class SuccessfulBeinConnectClient : IBeinConnectClient
+    {
+        public string? PlanId { get; private set; }
+        public string? ClientName { get; private set; }
+        public string? Phone { get; private set; }
+
+        public Task<JsonElement> CreateSubscriptionAsync(
+            string planId,
+            string clientName,
+            string firstName,
+            string lastName,
+            string phone,
+            int provinceId,
+            CancellationToken cancellationToken = default)
+        {
+            PlanId = planId;
+            ClientName = clientName;
+            Phone = phone;
+            using var document = JsonDocument.Parse(
+                $$"""{"id":"provider-subscription","province_id":{{provinceId}}}""");
+            return Task.FromResult(document.RootElement.Clone());
+        }
+
+        public Task<IReadOnlyList<BeinProvince>> GetProvincesAsync(
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+    }
+
     private sealed class TestUnitOfWork(AppData context) : IUnitOfWork
     {
         private bool transactionActive;
@@ -1521,6 +1808,7 @@ public sealed class UserPaymentMethodServiceTests
         public IPromotionRepository Promotion => null!;
         public IProductRepository Product { get; } = new ProductRepository(context);
         public ICardIssuanceRepository CardIssuance { get; } = new CardIssuanceRepository(context);
+        public IBeinConnectSubscriptionRepository BeinConnectSubscription { get; } = new BeinConnectSubscriptionRepository(context);
         public IOfferRepository Offer => null!;
         public IOfferItemRepository OfferItem => null!;
         public IBeinConnectSubscriptionRepository BeinConnectSubscription { get; } = new BeinConnectSubscriptionRepository(context);
@@ -1528,6 +1816,8 @@ public sealed class UserPaymentMethodServiceTests
         public IRepositoryBase<T> Repository<T>() where T : class =>
             typeof(T) == typeof(UserPaymentMethod)
                 ? (IRepositoryBase<T>)(object)UserPaymentMethod
+                : typeof(T) == typeof(Product)
+                    ? (IRepositoryBase<T>)(object)Product
                 : throw new InvalidOperationException();
 
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>

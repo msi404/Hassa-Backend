@@ -62,6 +62,8 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
             var result = await checkoutAction();
             var message = result.PaymentStatus switch
             {
+                PaymentStatus.Pending when result.Provider == PaymentProvider.CashOnDelivery =>
+                    "Cash order created. Confirm checkout to arrange delivery; pay the courier on arrival.",
                 PaymentStatus.Paid => "Payment completed. Confirm the checkout to fulfill the order.",
                 PaymentStatus.Pending when !string.IsNullOrWhiteSpace(result.RedirectUrl) =>
                     "Checkout initiated. Complete the payment using the redirect URL.",
@@ -107,7 +109,10 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
 
             if (result.Fulfilled)
             {
-                response = BaseResponse<FulfillmentResponse>.Success(result, "Payment confirmed.");
+                response = BaseResponse<FulfillmentResponse>.Success(result,
+                    result.PaymentStatus == PaymentStatus.Pending
+                        ? "Delivery arranged. Cash payment is due on delivery."
+                        : "Payment confirmed.");
             }
             else if (result.ErrorCode == FulfillmentResponse.LikeCardInsufficientBalanceErrorCode)
             {

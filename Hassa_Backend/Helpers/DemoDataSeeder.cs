@@ -295,7 +295,7 @@ public class DemoDataSeeder
                 Description = "اشتراك نتفلكس لمدة شهر", DescriptionEn = "One month Netflix subscription",
                 Instructions = "سيتم إرسال بيانات الحساب", InstructionsEn = "Account details will be sent to you",
                 ApiProductId = 3001, IsPublished = false, OutOfStock = true, OrderIndex = 8,
-                Source = ProductSource.Nojoom, ProductType = ProductType.Subscription, IsKey = false,
+                Source = ProductSource.Nojoom, ProductType = ProductType.Subscription, IsSubscription = true, IsKey = false,
                 Currency = "IQD", Price = 18000m, DiscountAmount = 0m, TaxAmount = 1000m, CartLimit = 2m,
                 ImagePath = "/images/products/netflix-1m.png",
                 BrandId = Brand("Netflix"), PlatformId = Platform("Netflix"),

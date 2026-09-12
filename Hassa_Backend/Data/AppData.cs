@@ -77,6 +77,7 @@ namespace Hassa_Backend.Data
         public DbSet<Promotion> Promotions { get; set; } = default!;
         public DbSet<PromotionContext> PromotionContexts { get; set; } = default!;
         public DbSet<Product> Products { get; set; } = default!;
+        public DbSet<BeinConnectSubscription> BeinConnectSubscriptions { get; set; } = default!;
         public DbSet<Delivery> Deliveries { get; set; } = default!;
 
         public DbSet<Offer> Offers { get; set; } = default!;

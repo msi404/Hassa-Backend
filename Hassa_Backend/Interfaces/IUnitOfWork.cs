@@ -21,6 +21,7 @@ public interface IUnitOfWork
     IPromotionRepository Promotion { get; }
     IProductRepository Product { get; }
     ICardIssuanceRepository CardIssuance { get; }
+    IBeinConnectSubscriptionRepository BeinConnectSubscription { get; }
 
     IOfferRepository Offer { get; }
     IOfferItemRepository OfferItem { get; }

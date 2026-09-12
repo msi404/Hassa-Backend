@@ -10,6 +10,7 @@ namespace Hassa_Backend.Models.DTOs.Core
         public Guid UserId { get; set; }
         public OrderStatus Status { get; set; } = OrderStatus.Pending;
         public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Pending;
+        public PaymentProvider? PaymentProvider { get; set; }
         public string Currency { get; set; } = string.Empty;
         public decimal Subtotal { get; set; }
         public decimal DiscountAmount { get; set; }

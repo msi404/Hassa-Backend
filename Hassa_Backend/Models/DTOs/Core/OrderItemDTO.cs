@@ -21,6 +21,7 @@ namespace Hassa_Backend.Models.DTOs.Core
         public CartItemCatalogSummaryDTO? PlatformType { get; set; }
         public CartItemCatalogSummaryDTO? Platform { get; set; }
         public CartItemCatalogSummaryDTO? PlatformLeaf { get; set; }
+        public BeinConnectSubscriptionDTO? BeinConnectSubscription { get; set; }
     }
 
     public sealed class CartItemCatalogSummaryDTO
