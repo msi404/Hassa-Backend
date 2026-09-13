@@ -29,6 +29,12 @@ public class OrderItem : BaseEntity
     public List<string> ProviderReservationIds { get; private set; } = [];
     public DateTime? ReservedAt { get; private set; }
 
+    // Full upstream subscription object, retained as JSON because the provider may add fields.
+    // It is only exposed through the authenticated beIN activation flow.
+    public string? BeinSubscriptionJson { get; set; }
+
+    public BeinConnectSubscription? BeinConnectSubscription { get; set; }
+
     private OrderItem() { }
 
     public static OrderItem FromProduct(Product product, int quantity)

@@ -26,8 +26,6 @@ public interface IUnitOfWork
     IOfferRepository Offer { get; }
     IOfferItemRepository OfferItem { get; }
 
-    IBeinConnectSubscriptionRepository BeinConnectSubscription { get; }
-
     IRepositoryBase<T> Repository<T>() where T : class;
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

@@ -4,6 +4,7 @@ using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Services.BeinConnect;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +19,8 @@ public sealed class CashCollectionService(IUnitOfWork unitOfWork)
                 ?? throw new InvalidOperationException("Unable to resolve the staff user.");
             var payment = await unitOfWork.Payment.FindByCondition(p => p.Id == paymentId, true)
                 .Include(p => p.Order).ThenInclude(o => o.Delivery)
+                .Include(p => p.Order).ThenInclude(o => o.OrderItems).ThenInclude(i => i.Product)
+                .Include(p => p.Order).ThenInclude(o => o.OrderItems).ThenInclude(i => i.BeinConnectSubscription)
                 .SingleOrDefaultAsync(ct)
                 ?? throw new InvalidOperationException("Payment was not found.");
             if (payment.Provider != PaymentProvider.CashOnDelivery || payment.PaymentType != PaymentType.Cash)
@@ -40,6 +43,11 @@ public sealed class CashCollectionService(IUnitOfWork unitOfWork)
             payment.Order.UpdatedAt = now;
             unitOfWork.Payment.Update(payment);
             unitOfWork.Order.Update(payment.Order);
+
+            // This is the "order is actually paid" moment for cash-on-delivery - the parallel to
+            // PaymentGatewayService.ApplyResultAsync's shouldDispatch branch for gateway payments.
+            foreach (var subscription in BeinConnectSubscriptionFactory.BuildMissingForDevicePremium(payment.Order))
+                unitOfWork.BeinConnectSubscription.Create(subscription);
             unitOfWork.PaymentTransaction.Create(new PaymentTransaction
             {
                 Id = Guid.NewGuid(), CreatedAt = now, OrderId = payment.OrderId,

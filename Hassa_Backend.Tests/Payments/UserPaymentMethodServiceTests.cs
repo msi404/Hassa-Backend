@@ -1811,7 +1811,6 @@ public sealed partial class UserPaymentMethodServiceTests
         public IBeinConnectSubscriptionRepository BeinConnectSubscription { get; } = new BeinConnectSubscriptionRepository(context);
         public IOfferRepository Offer => null!;
         public IOfferItemRepository OfferItem => null!;
-        public IBeinConnectSubscriptionRepository BeinConnectSubscription { get; } = new BeinConnectSubscriptionRepository(context);
 
         public IRepositoryBase<T> Repository<T>() where T : class =>
             typeof(T) == typeof(UserPaymentMethod)

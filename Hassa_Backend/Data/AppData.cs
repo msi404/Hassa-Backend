@@ -84,7 +84,5 @@ namespace Hassa_Backend.Data
         public DbSet<OfferItem> OfferItems { get; set; } = default!;
 
         public DbSet<PlatformType> PlatformTypes { get; set; } = default!;
-
-        public DbSet<BeinConnectSubscription> BeinConnectSubscriptions { get; set; } = default!;
     }
 }

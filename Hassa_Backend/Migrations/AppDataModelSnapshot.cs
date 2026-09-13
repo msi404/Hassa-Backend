@@ -199,6 +199,9 @@ namespace Hassa_Backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BeinSubscriptionJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -484,11 +487,6 @@ namespace Hassa_Backend.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("ClientName")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -497,36 +495,30 @@ namespace Hassa_Backend.Migrations
 
                     b.Property<string>("FirstName")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("IsClaimed")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
                     b.Property<string>("LastName")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<Guid>("OrderItemId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("PhoneNumber")
                         .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<string>("PlanId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<int>("ProvinceId")
                         .HasColumnType("integer");
-
-                    b.Property<string>("SubscriptionResponseJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -537,8 +529,7 @@ namespace Hassa_Backend.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OrderItemId")
-                        .IsUnique()
-                        .HasFilter("NOT \"IsDeleted\"");
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
@@ -971,6 +962,11 @@ namespace Hassa_Backend.Migrations
 
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSubscription")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<int>("OrderIndex")
                         .HasColumnType("integer");
@@ -1768,9 +1764,9 @@ namespace Hassa_Backend.Migrations
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.BeinConnectSubscription", b =>
                 {
                     b.HasOne("Hassa_Backend.Models.Entities.Core.OrderItem", "OrderItem")
-                        .WithMany()
-                        .HasForeignKey("OrderItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .WithOne("BeinConnectSubscription")
+                        .HasForeignKey("Hassa_Backend.Models.Entities.Store.BeinConnectSubscription", "OrderItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("Hassa_Backend.Models.Entities.UserManagment.User", "User")
@@ -1995,6 +1991,11 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("OrderItems");
 
                     b.Navigation("PaymentTransactions");
+                });
+
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.OrderItem", b =>
+                {
+                    b.Navigation("BeinConnectSubscription");
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Brand", b =>

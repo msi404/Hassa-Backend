@@ -5,6 +5,7 @@ using Hassa_Backend.Models.Entities.Store;
 namespace Hassa_Backend.Repositories;
 
 public sealed class BeinConnectSubscriptionRepository(AppData repositoryContext)
-    : RepositoryBase<BeinConnectSubscription>(repositoryContext), IBeinConnectSubscriptionRepository
+    : RepositoryBase<BeinConnectSubscription>(repositoryContext),
+        IBeinConnectSubscriptionRepository
 {
 }
