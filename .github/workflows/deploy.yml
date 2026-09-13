@@ -43,22 +43,22 @@ jobs:
       - name: Configure SSH
         uses: webfactory/ssh-agent@v0.9.0
         with:
-          ssh-private-key: ${{ secrets.EC2_SSH_KEY }}
+          ssh-private-key: ${{ secrets.PROD_SSH_PASS }}
 
       - name: Configure known hosts
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.EC2_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
+          echo "${{ secrets.PROD_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
       - name: Upload release
         run: |
           scp hassa-backend.tar.gz \
-            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/tmp/hassa-backend.tar.gz
+            ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }}:/tmp/hassa-backend.tar.gz
 
       - name: Deploy release
         run: |
-          ssh ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+          ssh ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
             set -e
 
             TARGET="/home/ubuntu/hassa_store_backend_v2/Hassa_Backend/publish"
