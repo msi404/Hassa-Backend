@@ -5,6 +5,8 @@ on:
     branches:
       - master
 
+  workflow_dispatch:
+
 permissions:
   contents: read
 
@@ -14,10 +16,10 @@ jobs:
 
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -40,10 +42,10 @@ jobs:
       - name: Create archive
         run: tar -czf hassa-backend.tar.gz -C publish .
 
-      - name: Configure SSH
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.PROD_SSH_PASS }}
+      - name: Install sshpass
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sshpass
 
       - name: Configure known hosts
         run: |
@@ -52,13 +54,26 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
 
       - name: Upload release
+        env:
+          SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |
-          scp hassa-backend.tar.gz \
+          sshpass -e scp \
+            -o StrictHostKeyChecking=yes \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            hassa-backend.tar.gz \
             ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }}:/tmp/hassa-backend.tar.gz
 
       - name: Deploy release
+        env:
+          SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |
-          ssh ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+          sshpass -e ssh \
+            -o StrictHostKeyChecking=yes \
+            -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no \
+            ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+
             set -e
 
             TARGET="/home/ubuntu/hassa_store_backend_v2/Hassa_Backend/publish"
