@@ -236,6 +236,14 @@ public static class AppServicesExtensions
                     Version = "v1",
                     Description = "Endpoints for the Hassa mobile app."
                 };
+
+                document.Servers = new List<OpenApiServer>
+                {
+                    new OpenApiServer
+                    {
+                        Url = "https://store-api-prod.hassa.net"
+                    }
+                };
                 return Task.CompletedTask;
             });
 
@@ -253,6 +261,13 @@ public static class AppServicesExtensions
                     Title = "Hassa Dashboard API",
                     Version = "v1",
                     Description = "Endpoints used by the admin dashboard."
+                };
+                document.Servers = new List<OpenApiServer>
+                {
+                    new OpenApiServer
+                    {
+                        Url = "https://store-api-prod.hassa.net"
+                    }
                 };
                 return Task.CompletedTask;
             });
