@@ -6,6 +6,7 @@ using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.LikeCard;
+using Hassa_Backend.Services.BeinConnect;
 using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Services.Deliveries;
@@ -93,6 +94,10 @@ public sealed class FulfillmentService(
             CashOnDeliveryPolicy.Validate(order);
             if (payment.Amount != order.TotalAmount)
                 throw new InvalidOperationException("Cash payment amount does not match the order total.");
+
+            // The BeIN placeholder for a device is created once the order is actually paid, not
+            // once it's merely dispatched - for cash-on-delivery that's when the courier's cash is
+            // recorded (see CashCollectionService.RecordAsync), which is still pending here.
             if (order.DeliveryId is null)
             {
                 var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
@@ -102,11 +107,23 @@ public sealed class FulfillmentService(
                 order.UpdatedAt = DateTime.UtcNow;
                 unitOfWork.Order.Update(order);
             }
+
+            var codPlatformTypeNames = await ResolvePlatformTypeNamesAsync(
+                order.OrderItems.Select(item => item.Product.PlatformId),
+                cancellationToken);
+
             return new FulfillmentResponse
             {
                 Order = order.Adapt<OrderDTO>(),
                 PaymentStatus = payment.PaymentStatus,
-                Fulfilled = true
+                Fulfilled = true,
+                // Devices never produce a CardIssuance row, so this is the only place a
+                // cash-on-delivery device's BeIN eligibility is surfaced - once cash is collected
+                // (CashCollectionService.RecordAsync), a repeat confirm call reaches here and the
+                // placeholder now exists, flipping this entry's Status to Issued.
+                Cards = DevicePremiumBeinItems(order)
+                    .Select(item => BuildDevicePremiumCardEntry(item, codPlatformTypeNames))
+                    .ToList()
             };
         }
 
@@ -166,7 +183,13 @@ public sealed class FulfillmentService(
         var fulfilled = providerCardUnits == 0
             || issuances.Count(c => c.Status == CardIssuanceStatus.Issued) >= providerCardUnits;
 
+        // Belt-and-suspenders: for a gateway payment this placeholder is normally already created
+        // by PaymentGatewayService.ApplyResultAsync at the moment the order is confirmed paid and
+        // dispatched (which VerifyPaymentAsync above may have just triggered). Building it again
+        // here is a no-op once it exists (BeinConnectSubscriptionFactory skips items that already
+        // have one) and only matters if some future path marks an order paid without dispatching.
         var newBeinSubscriptions = BuildMissingBeinSubscriptions(order, issuances);
+        newBeinSubscriptions.AddRange(BeinConnectSubscriptionFactory.BuildMissingForDevicePremium(order));
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
@@ -207,6 +230,9 @@ public sealed class FulfillmentService(
             Error = error,
             ErrorCode = issuanceErrorCode,
             CanRetry = issuanceErrorCode == FulfillmentResponse.LikeCardInsufficientBalanceErrorCode,
+            // A DevicePremium item never produces a CardIssuance row (see IsProviderCardItem), so
+            // it's never in `issuances` - append its own entry so RequiresBeinActivation/
+            // BeinSubscription still reach the client for it.
             Cards = issuances.Select(c => new IssuedCardDTO
             {
                 CardId = c.Id,
@@ -223,7 +249,9 @@ public sealed class FulfillmentService(
                 PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
                 RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId)),
                 BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId))
-            }).ToList()
+            })
+            .Concat(DevicePremiumBeinItems(order).Select(item => BuildDevicePremiumCardEntry(item, platformTypeNames)))
+            .ToList()
         };
     }
 
@@ -261,7 +289,9 @@ public sealed class FulfillmentService(
             PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
             RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId)),
             BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId))
-        }).ToList();
+        })
+        .Concat(DevicePremiumBeinItems(order).Select(item => BuildDevicePremiumCardSummaryEntry(item, platformTypeNames)))
+        .ToList();
     }
 
     public async Task<IssuedCardDTO> RevealCardAsync(
@@ -420,12 +450,65 @@ public sealed class FulfillmentService(
         }
     }
 
+    
     private static bool RequiresBeinActivation(OrderItem? item)
-        => item?.Product.ProductType == ProductType.CardPremium &&
-           item.Product.IsSubscription &&
-           !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) &&
-           item.BeinConnectSubscription?.IsClaimed != true &&
-           string.IsNullOrWhiteSpace(item.BeinSubscriptionJson);
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.Product.PremiumPlanId))
+            return false;
+
+        var isBeinEligibleProduct =
+            (item.Product.ProductType == ProductType.CardPremium && item.Product.IsSubscription) ||
+            item.Product.ProductType == ProductType.DevicePremium;
+
+        return isBeinEligibleProduct &&
+               item.BeinConnectSubscription?.IsClaimed != true &&
+               string.IsNullOrWhiteSpace(item.BeinSubscriptionJson);
+    }
+
+    // Nojoom-device fulfillment never creates a CardIssuance row for these items (see
+    // IsProviderCardItem), so they're invisible to every card-shaped response unless added back in
+    // explicitly here.
+    private static IEnumerable<OrderItem> DevicePremiumBeinItems(Order order)
+        => order.OrderItems.Where(item =>
+            item.Product.ProductType == ProductType.DevicePremium &&
+            !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId));
+
+    private static IssuedCardDTO BuildDevicePremiumCardEntry(
+        OrderItem item,
+        IReadOnlyDictionary<Guid, string?> platformTypeNames)
+        => new()
+        {
+            // There is no CardIssuance row to key off of - the BeIN placeholder's id is the closest
+            // stable identifier once it exists, falling back to the order item id before that.
+            CardId = item.BeinConnectSubscription?.Id ?? item.Id,
+            OrderItemId = item.Id,
+            ApiProductId = item.Product.ApiProductId,
+            ProductName = item.Name,
+            AccountType = GetAccountType(item),
+            ProductType = GetPlatformType(item, platformTypeNames),
+            SerialCode = string.Empty,
+            Status = item.BeinConnectSubscription is not null ? CardIssuanceStatus.Issued : CardIssuanceStatus.Pending,
+            PremiumPlanId = item.Product.PremiumPlanId,
+            RequiresBeinActivation = RequiresBeinActivation(item),
+            BeinSubscription = ReadBeinSubscription(item)
+        };
+
+    private static IssuedCardSummaryDTO BuildDevicePremiumCardSummaryEntry(
+        OrderItem item,
+        IReadOnlyDictionary<Guid, string?> platformTypeNames)
+        => new()
+        {
+            CardId = item.BeinConnectSubscription?.Id ?? item.Id,
+            OrderItemId = item.Id,
+            ApiProductId = item.Product.ApiProductId,
+            ProductName = item.Name,
+            AccountType = GetAccountType(item),
+            ProductType = GetPlatformType(item, platformTypeNames),
+            Status = item.BeinConnectSubscription is not null ? CardIssuanceStatus.Issued : CardIssuanceStatus.Pending,
+            PremiumPlanId = item.Product.PremiumPlanId,
+            RequiresBeinActivation = RequiresBeinActivation(item),
+            BeinSubscription = ReadBeinSubscription(item)
+        };
 
     private static System.Text.Json.JsonElement? ReadBeinSubscription(OrderItem? item)
     {
@@ -448,23 +531,29 @@ public sealed class FulfillmentService(
         Order order,
         IReadOnlyCollection<CardIssuance> issuances)
     {
-        var now = DateTime.UtcNow;
         var issuedCounts = issuances
             .Where(issuance => issuance.Status == CardIssuanceStatus.Issued)
             .GroupBy(issuance => issuance.OrderItemId)
             .ToDictionary(group => group.Key, group => group.Count());
 
+        return CreateMissingBeinSubscriptions(order, item =>
+            item.Product.ProductType == ProductType.CardPremium &&
+            item.Product.IsSubscription &&
+            !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) &&
+            issuedCounts.GetValueOrDefault(item.Id) >= item.Quantity);
+    }
+
+    private static List<BeinConnectSubscription> CreateMissingBeinSubscriptions(
+        Order order,
+        Func<OrderItem, bool> isEligible)
+    {
+        var now = DateTime.UtcNow;
         var subscriptions = new List<BeinConnectSubscription>();
+
         foreach (var item in order.OrderItems)
         {
-            if (item.Product.ProductType != ProductType.CardPremium ||
-                !item.Product.IsSubscription ||
-                string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) ||
-                item.BeinConnectSubscription is not null ||
-                issuedCounts.GetValueOrDefault(item.Id) < item.Quantity)
-            {
+            if (item.BeinConnectSubscription is not null || !isEligible(item))
                 continue;
-            }
 
             var subscription = new BeinConnectSubscription
             {

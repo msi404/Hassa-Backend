@@ -84,8 +84,10 @@ public sealed class BeinConnectService(
         if (item is null || item.Order.UserId != userId)
             throw new ResourceNotFoundException("Order item was not found.");
 
-        if (item.Product.ProductType != ProductType.CardPremium ||
-            !item.Product.IsSubscription)
+        var isBeinEligibleProduct =
+            (item.Product.ProductType == ProductType.CardPremium && item.Product.IsSubscription) ||
+            item.Product.ProductType == ProductType.DevicePremium;
+        if (!isBeinEligibleProduct)
             throw new InvalidOperationException(
                 "This order item is not configured as a BeIN Connect subscription product.");
 
@@ -133,16 +135,28 @@ public sealed class BeinConnectService(
             }
         }
 
-        var issuedUnits = await unitOfWork.CardIssuance
-            .FindByCondition(
-                issuance => issuance.OrderItemId == item.Id &&
-                            issuance.Status == CardIssuanceStatus.Issued,
-                trackChanges: false)
-            .CountAsync(cancellationToken);
+        if (item.Product.ProductType == ProductType.DevicePremium)
+        {
+            // Devices never get a CardIssuance row (see FulfillmentService.IsProviderCardItem) -
+            // dispatch to the courier is the fulfillment signal, and FulfillmentService only
+            // creates this placeholder once that dispatch has happened.
+            if (record is null)
+                throw new InvalidOperationException(
+                    "BeIN activation is only available after the item is fulfilled.");
+        }
+        else
+        {
+            var issuedUnits = await unitOfWork.CardIssuance
+                .FindByCondition(
+                    issuance => issuance.OrderItemId == item.Id &&
+                                issuance.Status == CardIssuanceStatus.Issued,
+                    trackChanges: false)
+                .CountAsync(cancellationToken);
 
-        if (issuedUnits < item.Quantity)
-            throw new InvalidOperationException(
-                "BeIN activation is only available after the item is fulfilled.");
+            if (issuedUnits < item.Quantity)
+                throw new InvalidOperationException(
+                    "BeIN activation is only available after the item is fulfilled.");
+        }
 
         var planId = ResolvePlanId(item.Product.PremiumPlanId, request.PlanId);
 

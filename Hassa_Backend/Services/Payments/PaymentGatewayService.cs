@@ -6,6 +6,7 @@ using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.UserManagment;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.Payments;
+using Hassa_Backend.Services.BeinConnect;
 using Hassa_Backend.Services.Deliveries;
 using Microsoft.EntityFrameworkCore;
 
@@ -508,6 +509,8 @@ public sealed class PaymentGatewayService(
             .FindByCondition(o => o.Id == payment.OrderId, trackChanges: true)
             .Include(o => o.OrderItems)
                 .ThenInclude(item => item.Product)
+            .Include(o => o.OrderItems)
+                .ThenInclude(item => item.BeinConnectSubscription)
             .FirstOrDefaultAsync(cancellationToken);
 
         var paymentStatusChanged = payment.PaymentStatus != result.Status;
@@ -607,6 +610,15 @@ public sealed class PaymentGatewayService(
                         ? OrderStatus.Processing
                         : OrderStatus.Sent;
                     unitOfWork.Order.Update(order);
+
+                    // This is the single chokepoint every gateway-paid dispatch funnels through
+                    // (manual verify, webhook callback, background reconciliation, and a
+                    // synchronous token charge all call ApplyResultAsync) - so it's where a
+                    // DevicePremium item's BeIN placeholder must be created, not
+                    // FulfillmentService, which the customer may never end up calling before this
+                    // already ran.
+                    foreach (var subscription in BeinConnectSubscriptionFactory.BuildMissingForDevicePremium(order))
+                        unitOfWork.BeinConnectSubscription.Create(subscription);
                 }
 
                 if (shouldCapturePaymentMethod)
