@@ -84,7 +84,7 @@ jobs:
 
             tar -xzf /tmp/hassa-backend.tar.gz -C "$TARGET"
 
-            sudo chown -R ubuntu:ubuntu "$TARGET"
+            sudo chown -R root:root "$TARGET"
 
             sudo systemctl start hassa-backend
             sudo systemctl is-active --quiet hassa-backend
