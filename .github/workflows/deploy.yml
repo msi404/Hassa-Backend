@@ -76,7 +76,7 @@ jobs:
 
             set -e
 
-            TARGET="/home/ubuntu/hassa_store_backend_v2/Hassa_Backend/publish"
+            TARGET="/root/hassa_store_backend_v2/Hassa_Backend/publish"
 
             sudo systemctl stop hassa-backend
 
