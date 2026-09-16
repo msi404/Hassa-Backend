@@ -472,6 +472,7 @@ public static class AppServicesExtensions
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IFulfillmentService, FulfillmentService>();
         services.AddScoped<IBeinConnectService, BeinConnectService>();
+        services.AddSingleton<IBeinUnclaimedSubscriptionsCache, BeinUnclaimedSubscriptionsCache>();
         services.AddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<BeinPhoneVerificationService>();
         services.AddScoped<IOfferService, OfferService>();

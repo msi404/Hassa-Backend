@@ -5,6 +5,7 @@ namespace Hassa_Backend.Models.DTOs.Core;
 public class BeinConnectSubscriptionDTO : BaseDTO
 {
     public Guid OrderItemId { get; set; }
+    public string OrderItemName { get; set; } = string.Empty;
     public Guid UserId { get; set; }
     public int ProvinceId { get; set; }
     public bool IsClaimed { get; set; }

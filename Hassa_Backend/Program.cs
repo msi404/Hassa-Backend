@@ -90,6 +90,7 @@ if (app.Environment.IsEnvironment("Testing"))
 app.UseCustomScalar();
 
 app.MapControllers();
+app.MapSSE();
 
 app.MapFallbackToFile("index.html").AllowAnonymous();
 

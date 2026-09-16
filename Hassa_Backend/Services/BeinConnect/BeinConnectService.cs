@@ -44,6 +44,7 @@ public sealed class BeinConnectService(
                 CreatedAt = subscription.CreatedAt,
                 UpdatedAt = subscription.UpdatedAt,
                 OrderItemId = subscription.OrderItemId,
+                OrderItemName = subscription.OrderItem.Name,
                 UserId = subscription.UserId,
                 ProvinceId = subscription.ProvinceId,
                 IsClaimed = subscription.IsClaimed,
@@ -108,7 +109,7 @@ public sealed class BeinConnectService(
         var record = item.BeinConnectSubscription!;
 
         if (record.IsClaimed)
-            return ToDto(record);
+            return ToDto(record, item.Name);
 
         // Honor historical activations without issuing a second subscription at the provider.
         if (!string.IsNullOrWhiteSpace(item.BeinSubscriptionJson))
@@ -119,7 +120,7 @@ public sealed class BeinConnectService(
                 record.IsClaimed = true;
                 record.UpdatedAt = DateTime.UtcNow;
                 unitOfWork.BeinConnectSubscription.Update(record);
-                return ToDto(record);
+                return ToDto(record, item.Name);
             }
             catch (JsonException ex)
             {
@@ -158,7 +159,7 @@ public sealed class BeinConnectService(
                     throw new BeinOtpException(sent.Message ?? "Unable to send verification code.", sent.StateCode);
 
                 // No submitted customer fields are persisted until phone verification succeeds.
-                return ToDto(record, requiresOtp: true);
+                return ToDto(record, item.Name, requiresOtp: true);
             }
             else
             {
@@ -203,7 +204,7 @@ public sealed class BeinConnectService(
             item.Id,
             userId);
 
-        return ToDto(record);
+        return ToDto(record, item.Name);
     }
 
     private async Task VerifyPhoneOtpAsync(string phone, string code)
@@ -265,7 +266,8 @@ public sealed class BeinConnectService(
             $"The stored BeIN activation data for order item '{orderItemId}' is invalid. " +
             "Contact support.");
 
-    private static BeinSubscriptionUpdateResult ToDto(BeinConnectSubscription record, bool requiresOtp = false)
+    private static BeinSubscriptionUpdateResult ToDto(
+        BeinConnectSubscription record, string orderItemName, bool requiresOtp = false)
         => new()
         {
             RequiresOtp = requiresOtp,
@@ -273,6 +275,7 @@ public sealed class BeinConnectService(
             CreatedAt = record.CreatedAt,
             UpdatedAt = record.UpdatedAt,
             OrderItemId = record.OrderItemId,
+            OrderItemName = orderItemName,
             UserId = record.UserId,
             ProvinceId = record.ProvinceId,
             IsClaimed = record.IsClaimed,
