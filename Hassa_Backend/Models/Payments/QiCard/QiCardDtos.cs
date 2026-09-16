@@ -52,8 +52,8 @@ public sealed class QiCardChargeTokenRequest
     [JsonPropertyName("recurrent")]
     public bool Recurrent { get; set; }
 
-    /// The customer authenticated the card while creating the NON_RECUR token. This backend
-    /// charge has no browser/card data with which to start another 3DS challenge.
+    /// Controls whether this charge requests payer authentication; independent of token type.
+    /// Populated from QiCardOptions.AllowUnauthenticatedTokenCharges.
     [JsonPropertyName("withoutAuthenticate")]
     public bool WithoutAuthenticate { get; set; }
 

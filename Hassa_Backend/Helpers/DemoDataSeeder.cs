@@ -31,10 +31,9 @@ public class DemoDataSeeder
     {
         var platformTypes = await SeedPlatformTypesAsync();
         await SeedBannersAsync();
-        var cardsRegions = await SeedCardsRegionsAsync();
         var brands = await SeedBrandsAsync();
         var platforms = await SeedPlatformsAsync(platformTypes);
-        var products = await SeedProductsAsync(brands, platforms, cardsRegions);
+        var products = await SeedProductsAsync(brands, platforms);
 
         await SeedPromotionsAsync();
         await SeedOffersAsync(products);
@@ -97,24 +96,6 @@ public class DemoDataSeeder
         _context.PlatformTypes.AddRange(platformTypes);
         await _context.SaveChangesAsync();
         return platformTypes;
-    }
-
-    private async Task<List<CardsRegion>> SeedCardsRegionsAsync()
-    {
-        var existing = await _context.Set<CardsRegion>().ToListAsync();
-        if (existing.Count > 0)
-            return existing;
-
-        var regions = new List<CardsRegion>
-        {
-            new() { Name = "عالمي", NameEn = "Global", ImagePath = "/images/regions/global.png" },
-            new() { Name = "الشرق الأوسط", NameEn = "Middle East", ImagePath = "/images/regions/mena.png" },
-            new() { Name = "الولايات المتحدة", NameEn = "United States", ImagePath = "/images/regions/us.png" }
-        };
-
-        _context.AddRange(regions);
-        await _context.SaveChangesAsync();
-        return regions;
     }
 
     private async Task<List<Brand>> SeedBrandsAsync()
@@ -189,8 +170,7 @@ public class DemoDataSeeder
 
     private async Task<List<Product>> SeedProductsAsync(
         List<Brand> brands,
-        List<Platform> platforms,
-        List<CardsRegion> cardsRegions)
+        List<Platform> platforms)
     {
         var existing = await _context.Set<Product>().ToListAsync();
         if (existing.Count > 0)
@@ -201,7 +181,6 @@ public class DemoDataSeeder
 
         Guid Brand(string titleEn) => brands.First(b => b.TitleEn == titleEn).Id;
         Guid Platform(string nameEn) => platforms.First(p => p.NameEn == nameEn).Id;
-        Guid Region(string nameEn) => cardsRegions.First(r => r.NameEn == nameEn).Id;
 
         var products = new List<Product>
         {
@@ -215,7 +194,7 @@ public class DemoDataSeeder
                 Currency = "IQD", Price = 1500m, DiscountAmount = 0m, TaxAmount = 0m, CartLimit = 10m,
                 ImagePath = "/images/products/pubg-60.png",
                 BrandId = Brand("Tencent"), PlatformId = Platform("PUBG Mobile"),
-                CardsRegionId = Region("Global"), CardActualPrice = 0.99m, CardCurrency = "USD"
+                CardActualPrice = 0.99m, CardCurrency = "USD"
             },
             new()
             {
@@ -227,7 +206,7 @@ public class DemoDataSeeder
                 Currency = "IQD", Price = 7000m, DiscountAmount = 500m, TaxAmount = 0m, CartLimit = 10m,
                 ImagePath = "/images/products/pubg-325.png",
                 BrandId = Brand("Tencent"), PlatformId = Platform("PUBG Mobile"),
-                CardsRegionId = Region("Global"), CardActualPrice = 4.99m, CardCurrency = "USD"
+                CardActualPrice = 4.99m, CardCurrency = "USD"
             },
             new()
             {
@@ -239,7 +218,7 @@ public class DemoDataSeeder
                 Currency = "IQD", Price = 2000m, DiscountAmount = 0m, TaxAmount = 0m, CartLimit = 15m,
                 ImagePath = "/images/products/ff-100.png",
                 BrandId = Brand("Garena"), PlatformId = Platform("Free Fire"),
-                CardsRegionId = Region("Middle East"), CardActualPrice = 1.20m, CardCurrency = "USD"
+                CardActualPrice = 1.20m, CardCurrency = "USD"
             },
             new()
             {
@@ -251,7 +230,6 @@ public class DemoDataSeeder
                 Currency = "IQD", Price = 4500m, DiscountAmount = 0m, TaxAmount = 0m, CartLimit = 20m,
                 ImagePath = "/images/products/jawaker-10k.png",
                 BrandId = Brand("Garena"), PlatformId = Platform("Jawaker"),
-                CardsRegionId = Region("Middle East")
             },
             new()
             {
@@ -263,7 +241,7 @@ public class DemoDataSeeder
                 Currency = "IQD", Price = 15000m, DiscountAmount = 1000m, TaxAmount = 0m, CartLimit = 5m,
                 ImagePath = "/images/products/steam-10.png",
                 BrandId = Brand("Valve"), PlatformId = Platform("Steam"),
-                CardsRegionId = Region("United States"), CardActualPrice = 10m, CardCurrency = "USD"
+                CardActualPrice = 10m, CardCurrency = "USD"
             },
             new()
             {
@@ -275,7 +253,7 @@ public class DemoDataSeeder
                 Currency = "IQD", Price = 37000m, DiscountAmount = 0m, TaxAmount = 0m, CartLimit = 5m,
                 ImagePath = "/images/products/gplay-25.png",
                 BrandId = Brand("Google"), PlatformId = Platform("Google Play"),
-                CardsRegionId = Region("United States"), CardActualPrice = 25m, CardCurrency = "USD"
+                CardActualPrice = 25m, CardCurrency = "USD"
             },
             new()
             {
@@ -287,7 +265,7 @@ public class DemoDataSeeder
                 Currency = "IQD", Price = 73000m, DiscountAmount = 0m, TaxAmount = 0m, CartLimit = 3m,
                 ImagePath = "/images/products/itunes-50.png",
                 BrandId = Brand("Apple"), PlatformId = Platform("iTunes"),
-                CardsRegionId = Region("United States"), CardActualPrice = 50m, CardCurrency = "USD"
+                CardActualPrice = 50m, CardCurrency = "USD"
             },
             new()
             {
@@ -299,7 +277,6 @@ public class DemoDataSeeder
                 Currency = "IQD", Price = 18000m, DiscountAmount = 0m, TaxAmount = 1000m, CartLimit = 2m,
                 ImagePath = "/images/products/netflix-1m.png",
                 BrandId = Brand("Netflix"), PlatformId = Platform("Netflix"),
-                CardsRegionId = Region("Middle East")
             }
         };
 

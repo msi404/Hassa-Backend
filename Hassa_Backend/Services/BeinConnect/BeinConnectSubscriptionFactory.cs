@@ -5,26 +5,23 @@ using Hassa_Backend.Models.Enums;
 namespace Hassa_Backend.Services.BeinConnect;
 
 /// <summary>
-/// Creates the placeholder BeinConnectSubscription row for a DevicePremium order item the moment
-/// its order is actually paid - whether that happens through a payment gateway
-/// (PaymentGatewayService.ApplyResultAsync) or through cash-on-delivery collection
-/// (CashCollectionService.RecordAsync). The row only carries Id/UserId/OrderItemId - its existence
-/// is what FulfillmentService and BeinConnectService use to know the item is eligible for
-/// activation. Activation itself only ever edits this row (BeinConnectService.ActivateCoreAsync) -
-/// it never creates a second one.
+/// Creates one pending subscription per eligible order item after confirmed payment.
+/// Repeated gateway callbacks, confirmations and cash collections reuse the existing row.
 /// </summary>
 public static class BeinConnectSubscriptionFactory
 {
-    public static List<BeinConnectSubscription> BuildMissingForDevicePremium(Order order)
+    public static List<BeinConnectSubscription> BuildMissingForPaidOrder(Order order)
     {
         var now = DateTime.UtcNow;
         var subscriptions = new List<BeinConnectSubscription>();
 
+        if (order.PaymentStatus != PaymentStatus.Paid)
+            return subscriptions;
+
         foreach (var item in order.OrderItems)
         {
             if (item.BeinConnectSubscription is not null ||
-                item.Product.ProductType != ProductType.DevicePremium ||
-                string.IsNullOrWhiteSpace(item.Product.PremiumPlanId))
+                !IsEligible(item))
             {
                 continue;
             }
@@ -42,4 +39,9 @@ public static class BeinConnectSubscriptionFactory
 
         return subscriptions;
     }
+
+    public static bool IsEligible(OrderItem item)
+        => item.Product is not null && !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) &&
+           (item.Product.ProductType == ProductType.DevicePremium ||
+            (item.Product.ProductType == ProductType.CardPremium && item.Product.IsSubscription));
 }

@@ -544,6 +544,12 @@ public sealed class PaymentGatewayService(
                                       order is not null &&
                                       order.Status is OrderStatus.Draft or OrderStatus.Pending;
 
+        var shouldCreateBeinSubscriptions = result.Status == PaymentStatus.Paid &&
+            order is not null && order.OrderItems.Any(item =>
+                item.BeinConnectSubscription is null && BeinConnectSubscriptionFactory.IsEligible(item));
+        var shouldQueuePaidWebhook = result.Status == PaymentStatus.Paid && order is not null &&
+            !await PaymentPaidWebhookOutbox.ExistsAsync(unitOfWork, payment.Id, cancellationToken);
+
         // Gateway callbacks and customer retries can deliver the same state more than once.
         // A paid physical order without a delivery is the exception: retry its interrupted dispatch
         // without adding another payment transaction to the ledger.
@@ -551,7 +557,9 @@ public sealed class PaymentGatewayService(
             && !shouldDispatch
             && !shouldCapturePaymentMethod
             && !shouldUpdatePendingPaymentMethod
-            && !shouldFinalizePaidOrder)
+            && !shouldFinalizePaidOrder
+            && !shouldCreateBeinSubscriptions
+            && !shouldQueuePaidWebhook)
             return;
 
         var transaction = paymentStatusChanged ? new PaymentTransaction
@@ -593,7 +601,7 @@ public sealed class PaymentGatewayService(
                 order.PaymentStatus = result.Status;
                 order.Status = result.Status switch
                 {
-                    PaymentStatus.Paid => OrderStatus.Confirmed,
+                    PaymentStatus.Paid when paymentStatusChanged || order.Status is OrderStatus.Draft or OrderStatus.Pending => OrderStatus.Confirmed,
                     PaymentStatus.Failed => OrderStatus.Rejected,
                     PaymentStatus.Refunded => OrderStatus.Refunded,
                     _ => order.Status
@@ -610,16 +618,18 @@ public sealed class PaymentGatewayService(
                         ? OrderStatus.Processing
                         : OrderStatus.Sent;
                     unitOfWork.Order.Update(order);
+                }
 
-                    // This is the single chokepoint every gateway-paid dispatch funnels through
-                    // (manual verify, webhook callback, background reconciliation, and a
-                    // synchronous token charge all call ApplyResultAsync) - so it's where a
-                    // DevicePremium item's BeIN placeholder must be created, not
-                    // FulfillmentService, which the customer may never end up calling before this
-                    // already ran.
-                    foreach (var subscription in BeinConnectSubscriptionFactory.BuildMissingForDevicePremium(order))
+                // All payment-success paths create pending records, even for digital products
+                // without a courier dispatch. Repeated callbacks also repair missing records.
+                if (result.Status == PaymentStatus.Paid)
+                {
+                    foreach (var subscription in BeinConnectSubscriptionFactory.BuildMissingForPaidOrder(order))
                         unitOfWork.BeinConnectSubscription.Create(subscription);
                 }
+
+                if (shouldQueuePaidWebhook)
+                    PaymentPaidWebhookOutbox.Enqueue(unitOfWork, payment, order);
 
                 if (shouldCapturePaymentMethod)
                 {

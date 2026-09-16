@@ -1,4 +1,4 @@
-﻿using Hassa_Backend.Models.Enums;
+using Hassa_Backend.Models.Enums;
 namespace Hassa_Backend.Models.Entities.Store;
 
 public class Product : BaseEntity
@@ -29,10 +29,6 @@ public class Product : BaseEntity
     public Brand Brand { get; set; } = default!;
     public Guid PlatformId { get; set; }
     public Platform Platform { get; set; } = default!;
-    // CardsRegion is disabled for now (not removed) - keep this optional so products no longer
-    // depend on it.
-    public Guid? CardsRegionId { get; set; }
-    public CardsRegion? CardsRegion { get; set; }
     public decimal? CardActualPrice { get; set; }
     public string? CardCurrency { get; set; }
 }

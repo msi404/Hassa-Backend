@@ -28,7 +28,6 @@ public sealed class ProductCreateDTOValidator : AbstractValidator<ProductCreateD
             .Equal(1)
             .When(x => !string.IsNullOrWhiteSpace(x.PremiumPlanId))
             .WithMessage("BeIN Connect products must have a cart limit of 1.");
-        // CardsRegion is disabled for now - no longer required.
     }
 }
 
@@ -55,6 +54,5 @@ public sealed class ProductUpdateDTOValidator : AbstractValidator<ProductUpdateD
             .Equal(1)
             .When(x => !string.IsNullOrWhiteSpace(x.PremiumPlanId))
             .WithMessage("BeIN Connect products must have a cart limit of 1.");
-        // CardsRegion is disabled for now - no longer required.
     }
 }

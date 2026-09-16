@@ -92,8 +92,10 @@ public sealed partial class UserPaymentMethodServiceTests
         Assert.False(document.RootElement.GetProperty("recurrent").GetBoolean());
     }
 
-    [Fact]
-    public async Task QiCard_pay_and_save_requests_a_non_recurring_token()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QiCard_save_card_flows_request_auth_tokens_by_default(bool tokenizeOnly)
     {
         var handler = new CapturingHandler(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
@@ -111,22 +113,32 @@ public sealed partial class UserPaymentMethodServiceTests
                 Username = "user",
                 Password = "password",
                 FinishPaymentUrl = "https://frontend/result",
-                NotificationUrl = "https://backend/callback",
-                DefaultTokenType = "NON_RECUR"
+                NotificationUrl = "https://backend/callback"
             }),
             NullLogger<QiCardGateway>.Instance);
 
-        var result = await gateway.InitiateAsync(new InitiatePaymentRequest
-        {
-            OrderId = Guid.NewGuid(),
-            Amount = 1_000,
-            SavePaymentMethod = true
-        });
+        var result = tokenizeOnly
+            ? await gateway.InitiateTokenizationAsync(new TokenizationRequest())
+            : await gateway.InitiateAsync(new InitiatePaymentRequest
+            {
+                OrderId = Guid.NewGuid(),
+                Amount = 1_000,
+                SavePaymentMethod = true
+            });
 
         Assert.Equal(PaymentStatus.Pending, result.Status);
         using var document = JsonDocument.Parse(handler.RequestBody!);
         Assert.True(document.RootElement.GetProperty("needPaymentToken").GetBoolean());
-        Assert.Equal("NON_RECUR", document.RootElement.GetProperty("tokenType").GetString());
+        Assert.Equal("AUTH", document.RootElement.GetProperty("tokenType").GetString());
+        if (tokenizeOnly)
+        {
+            Assert.True(document.RootElement.GetProperty("nonPaymentOperation").GetBoolean());
+            Assert.False(document.RootElement.TryGetProperty("amount", out _));
+        }
+        else
+        {
+            Assert.Equal(1_000, document.RootElement.GetProperty("amount").GetDecimal());
+        }
     }
 
     [Fact]
@@ -752,6 +764,7 @@ public sealed partial class UserPaymentMethodServiceTests
         {
             Id = Guid.NewGuid(),
             UserName = "bein-owner",
+            PhoneNumber = "9647701234567",
             FullName = "Account Owner"
         };
         ConfigureCurrentUser(user.Id);
@@ -814,6 +827,8 @@ public sealed partial class UserPaymentMethodServiceTests
         var service = new BeinConnectService(
             provider,
             fixture.UnitOfWork,
+            null!, // Same account phone does not use OTP.
+            new BeinPhoneVerificationService(new EphemeralDataProtectionProvider(), TimeProvider.System),
             NullLogger<BeinConnectService>.Instance);
 
         var result = await service.UpdateSubscriptionAsync(item.Id, new BeinSubscriptionUpdateRequest
@@ -939,12 +954,6 @@ public sealed partial class UserPaymentMethodServiceTests
         await using var fixture = CreateFixture();
         var userId = Guid.NewGuid();
         ConfigureCurrentUser(userId);
-        var cardsRegion = new CardsRegion
-        {
-            Id = Guid.NewGuid(),
-            Name = "الولايات المتحدة",
-            NameEn = "US"
-        };
         var platformType = new PlatformType
         {
             Id = Guid.NewGuid(),
@@ -976,7 +985,6 @@ public sealed partial class UserPaymentMethodServiceTests
             ProductType = ProductType.Card,
             BrandId = Guid.NewGuid(),
             PlatformId = productPlatform.Id,
-            CardsRegionId = cardsRegion.Id
         };
         var order = new Order
         {
@@ -1003,7 +1011,7 @@ public sealed partial class UserPaymentMethodServiceTests
             Gateway = "QiCard"
         };
         order.PaymentId = payment.Id;
-        fixture.Context.AddRange(cardsRegion, platformType, rootPlatform, productPlatform);
+        fixture.Context.AddRange(platformType, rootPlatform, productPlatform);
         fixture.Context.Products.Add(product);
         fixture.Context.Orders.Add(order);
         fixture.Context.Payments.Add(payment);
@@ -1029,12 +1037,12 @@ public sealed partial class UserPaymentMethodServiceTests
         Assert.Equal(2, second.Cards.Count);
         Assert.All(first.Cards, card =>
         {
-            Assert.Equal("US", card.AccountType);
+            Assert.Null(card.AccountType);
             Assert.Equal("Digital Cards", card.ProductType);
         });
         Assert.All(second.Cards, card =>
         {
-            Assert.Equal("US", card.AccountType);
+            Assert.Null(card.AccountType);
             Assert.Equal("Digital Cards", card.ProductType);
         });
         Assert.Equal(1, likeCard.CreateBulkOrderCalls);
@@ -1761,6 +1769,7 @@ public sealed partial class UserPaymentMethodServiceTests
 
     private sealed class SuccessfulBeinConnectClient : IBeinConnectClient
     {
+        public int Calls { get; private set; }
         public string? PlanId { get; private set; }
         public string? ClientName { get; private set; }
         public string? Phone { get; private set; }
@@ -1774,6 +1783,7 @@ public sealed partial class UserPaymentMethodServiceTests
             int provinceId,
             CancellationToken cancellationToken = default)
         {
+            Calls++;
             PlanId = planId;
             ClientName = clientName;
             Phone = phone;
@@ -1804,7 +1814,6 @@ public sealed partial class UserPaymentMethodServiceTests
         public IBannerRepository Banner => null!;
         public IPlatformRepository Platform { get; } = new PlatformRepository(context);
         public IPlatformTypeRepository PlatformType => null!;
-        public ICardsRegionRepository CardsRegion => null!;
         public IPromotionRepository Promotion => null!;
         public IProductRepository Product { get; } = new ProductRepository(context);
         public ICardIssuanceRepository CardIssuance { get; } = new CardIssuanceRepository(context);
@@ -1813,7 +1822,9 @@ public sealed partial class UserPaymentMethodServiceTests
         public IOfferItemRepository OfferItem => null!;
 
         public IRepositoryBase<T> Repository<T>() where T : class =>
-            typeof(T) == typeof(UserPaymentMethod)
+            typeof(T) == typeof(PaymentPaidWebhookEvent)
+                ? (IRepositoryBase<T>)(object)new PaymentPaidWebhookEventRepository(context)
+                : typeof(T) == typeof(UserPaymentMethod)
                 ? (IRepositoryBase<T>)(object)UserPaymentMethod
                 : typeof(T) == typeof(Product)
                     ? (IRepositoryBase<T>)(object)Product

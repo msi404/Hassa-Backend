@@ -19,7 +19,6 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string SerialCode { get; set; } = string.Empty;
         public string? ValidTo { get; set; }
         public CardIssuanceStatus Status { get; set; }
-        public string? PremiumPlanId { get; set; }
         public bool RequiresBeinActivation { get; set; }
         public JsonElement? BeinSubscription { get; set; }
     }
@@ -38,7 +37,6 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string? ProductType { get; set; }
         public string? ValidTo { get; set; }
         public CardIssuanceStatus Status { get; set; }
-        public string? PremiumPlanId { get; set; }
         public bool RequiresBeinActivation { get; set; }
         public JsonElement? BeinSubscription { get; set; }
     }

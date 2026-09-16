@@ -2,7 +2,7 @@ using Hassa_Backend.Models.DTOs;
 
 namespace Hassa_Backend.Models.DTOs.Core;
 
-public sealed class BeinConnectSubscriptionDTO : BaseDTO
+public class BeinConnectSubscriptionDTO : BaseDTO
 {
     public Guid OrderItemId { get; set; }
     public Guid UserId { get; set; }
@@ -12,4 +12,10 @@ public sealed class BeinConnectSubscriptionDTO : BaseDTO
     public string PhoneNumber { get; set; } = string.Empty;
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
+}
+
+public sealed class BeinSubscriptionUpdateResult : BeinConnectSubscriptionDTO
+{
+    // True only when this PUT sent an OTP and activation is waiting for verification.
+    public bool RequiresOtp { get; set; }
 }

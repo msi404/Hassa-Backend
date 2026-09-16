@@ -14,10 +14,11 @@ public class QiCardOptions
     /// (with a warning logged) while this is blank.
     public string PublicKey { get; set; } = "";
 
-    /// Token kind requested when tokenizing a card: AUTH / NON_RECUR / UNAUTH. Customer-selected
-    /// saved-card checkout is non-recurring, so NON_RECUR provides the required payment capability
-    /// without granting recurring/off-session capability.
-    public string DefaultTokenType { get; set; } = "NON_RECUR";
+    /// Requested token capability: AUTH supports all operations, NON_RECUR excludes recurring
+    /// payments, and UNAUTH supports authentication only. The gateway may return a lower
+    /// capability depending on the completed operation. This does not enable recurring charges.
+    /// https://developers-gate.qi.iq/docs/mobile-sdk/api-reference
+    public string DefaultTokenType { get; set; } = "AUTH";
 
     /// Enables a server-side saved-token charge without starting a new 3DS challenge. The REST
     /// checkout flow cannot complete a challenge because it has no browser/SDK interaction.
