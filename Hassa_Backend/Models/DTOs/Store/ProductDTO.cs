@@ -19,7 +19,6 @@ namespace Hassa_Backend.Models.DTOs.Store
         public ProductSource Source { get; set; }
         public bool IsKey { get; set; }
         public ProductType ProductType { get; set; }
-        public string? PremiumPlanId { get; set; }
 
         public string Currency { get; set; } = string.Empty;
         public decimal Price { get; set; }
@@ -41,9 +40,6 @@ namespace Hassa_Backend.Models.DTOs.Store
         public Guid PlatformId { get; set; }
         public PlatformSimplifiedDTO Platform { get; set; } = default!;
 
-        // CardsRegion is disabled for now (not removed).
-        public Guid? CardsRegionId { get; set; }
-        public CardsRegionSimplifiedDTO? CardsRegion { get; set; }
     }
 
     public class ProductSimplifiedDTO
@@ -92,8 +88,6 @@ namespace Hassa_Backend.Models.DTOs.Store
 
         public Guid BrandId { get; set; }
         public Guid PlatformId { get; set; }
-        // CardsRegion is disabled for now (not removed).
-        public Guid? CardsRegionId { get; set; }
     }
 
     public class ProductUpdateDTO
@@ -121,8 +115,6 @@ namespace Hassa_Backend.Models.DTOs.Store
 
         public Guid BrandId { get; set; }
         public Guid PlatformId { get; set; }
-        // CardsRegion is disabled for now (not removed).
-        public Guid? CardsRegionId { get; set; }
     }
 
     public sealed class ProductPatchDTO
@@ -138,7 +130,6 @@ namespace Hassa_Backend.Models.DTOs.Store
         public Guid? BrandId { get; set; }
 
         public Guid? PlatformId { get; set; }
-        public Guid? CardsRegionId { get; set; }
         public ProductSource[]? Source { get; set; }
         public bool? IsKey { get; set; }
         public ProductType[]? ProductType { get; set; }

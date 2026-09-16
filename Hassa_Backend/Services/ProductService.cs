@@ -33,8 +33,6 @@ public sealed class ProductService(
             query = query.Where(x => x.BrandId == filter.BrandId.Value);
         if (filter.PlatformId.HasValue)
             query = query.Where(x => x.PlatformId == filter.PlatformId.Value);
-        if (filter.CardsRegionId.HasValue)
-            query = query.Where(x => x.CardsRegionId == filter.CardsRegionId.Value);
         if (filter.Source is { Length: > 0 })
             query = query.Where(x => filter.Source.Contains(x.Source));
         if (filter.IsKey.HasValue)
@@ -87,7 +85,6 @@ public sealed class ProductService(
             ]);
         }
 
-        var cardsRegionId = await ResolveCardsRegionIdAsync(dto.CardsRegionId);
         var cardActualPrice = dto.CardActualPrice
             ?? (dto.Source == ProductSource.LikeCard ? snapshot.ReferencePrice : null);
         var cardCurrency = !string.IsNullOrWhiteSpace(dto.CardCurrency)
@@ -123,7 +120,6 @@ public sealed class ProductService(
             CartLimit = dto.CartLimit,
             BrandId = dto.BrandId,
             PlatformId = dto.PlatformId,
-            CardsRegionId = cardsRegionId
         };
 
         await UnitOfWork.ExecuteInTransactionAsync(_ =>
@@ -146,11 +142,9 @@ public sealed class ProductService(
             return null;
 
         await ValidateRequiredReferencesAsync(dto.BrandId, dto.PlatformId);
-        var cardsRegionId = await ResolveCardsRegionIdAsync(dto.CardsRegionId);
 
         dto.Adapt(entity);
         entity.Id = id;
-        entity.CardsRegionId = cardsRegionId;
         entity.UpdatedAt = DateTime.UtcNow;
 
         await UnitOfWork.ExecuteInTransactionAsync(_ =>
@@ -296,15 +290,4 @@ public sealed class ProductService(
             throw new ValidationException(errors);
     }
 
-    private async Task<Guid?> ResolveCardsRegionIdAsync(Guid? cardsRegionId)
-    {
-        if (cardsRegionId is not { } regionId || regionId == Guid.Empty)
-            return null;
-
-        var regionExists = await UnitOfWork.CardsRegion
-            .FindByCondition(region => region.Id == regionId, trackChanges: false)
-            .AnyAsync();
-
-        return regionExists ? regionId : null;
-    }
 }

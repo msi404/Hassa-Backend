@@ -32,7 +32,11 @@ public sealed class CashCollectionService(IUnitOfWork unitOfWork)
                 request.ReceiptReference.Length > 200)
                 throw new InvalidOperationException("Provide a receipt reference and the exact outstanding payment amount.");
             if (payment.PaymentStatus == PaymentStatus.Paid)
+            {
+                if (!await PaymentPaidWebhookOutbox.ExistsAsync(unitOfWork, payment.Id, ct))
+                    PaymentPaidWebhookOutbox.Enqueue(unitOfWork, payment, payment.Order);
                 return payment.Adapt<PaymentDTO>();
+            }
             if (payment.PaymentStatus != PaymentStatus.Pending || payment.Order.Delivery?.Status != DeliveryStatus.Delivered)
                 throw new InvalidOperationException("Cash collection can be recorded only for a delivered order with a pending payment.");
 
@@ -45,9 +49,10 @@ public sealed class CashCollectionService(IUnitOfWork unitOfWork)
             unitOfWork.Order.Update(payment.Order);
 
             // This is the "order is actually paid" moment for cash-on-delivery - the parallel to
-            // PaymentGatewayService.ApplyResultAsync's shouldDispatch branch for gateway payments.
-            foreach (var subscription in BeinConnectSubscriptionFactory.BuildMissingForDevicePremium(payment.Order))
+            // PaymentGatewayService.ApplyResultAsync's paid-result handling for gateway payments.
+            foreach (var subscription in BeinConnectSubscriptionFactory.BuildMissingForPaidOrder(payment.Order))
                 unitOfWork.BeinConnectSubscription.Create(subscription);
+            PaymentPaidWebhookOutbox.Enqueue(unitOfWork, payment, payment.Order);
             unitOfWork.PaymentTransaction.Create(new PaymentTransaction
             {
                 Id = Guid.NewGuid(), CreatedAt = now, OrderId = payment.OrderId,

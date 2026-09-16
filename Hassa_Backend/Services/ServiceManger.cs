@@ -14,7 +14,6 @@ internal sealed class ServiceManger(
     Lazy<IBannerService> bannerService,
     Lazy<IPlatformService> platformService,
     Lazy<IPlatformTypeService> platformTypeService,
-    Lazy<ICardsRegionService> cardsRegionService,
     Lazy<IPromotionService> promotionService,
     Lazy<IProductService> productService) : IServiceManger
 {
@@ -31,7 +30,6 @@ internal sealed class ServiceManger(
     public IBannerService BannerService => bannerService.Value;
     public IPlatformService PlatformService => platformService.Value;
     public IPlatformTypeService PlatformTypeService => platformTypeService.Value;
-    public ICardsRegionService CardsRegionService => cardsRegionService.Value;
     public IPromotionService PromotionService => promotionService.Value;
     public IProductService ProductService => productService.Value;
 }

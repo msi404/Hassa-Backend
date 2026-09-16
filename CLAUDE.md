@@ -60,7 +60,7 @@ is no CI gate (build/test) before this — pushing to `main` deploys directly.
 ## Architecture
 
 ### Generic CRUD stack
-Most simple entities (Brands, Banners, Platforms, PlatformTypes, CardsRegions, Promotions,
+Most simple entities (Brands, Banners, Platforms, PlatformTypes, Promotions,
 Provinces, Regions, Products, Offers, ...) follow one generic stack instead of hand-written
 per-entity boilerplate:
 

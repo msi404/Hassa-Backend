@@ -17,7 +17,6 @@ public interface IUnitOfWork
     IBannerRepository Banner { get; }
     IPlatformRepository Platform { get; }
     IPlatformTypeRepository PlatformType { get; }
-    ICardsRegionRepository CardsRegion { get; }
     IPromotionRepository Promotion { get; }
     IProductRepository Product { get; }
     ICardIssuanceRepository CardIssuance { get; }

@@ -61,6 +61,7 @@ namespace Hassa_Backend.Data
         public DbSet<OrderItem> OrderItems { get; set; } = default!;
         public DbSet<Payment> Payments { get; set; } = default!;
         public DbSet<PaymentTransaction> PaymentTransactions { get; set; } = default!;
+        public DbSet<PaymentPaidWebhookEvent> PaymentPaidWebhookEvents { get; set; } = default!;
         public DbSet<Permission> Permissions { get; set; } = default!;
         public DbSet<RolePermission> RolePermissions { get; set; } = default!;
         public DbSet<Province> Provinces { get; set; } = default!;
@@ -73,7 +74,6 @@ namespace Hassa_Backend.Data
         public DbSet<Brand> Brands { get; set; } = default!;
         public DbSet<Banner> Banners { get; set; } = default!;
         public DbSet<Platform> Platforms { get; set; } = default!;
-        public DbSet<CardsRegion> CardsRegions { get; set; } = default!;
         public DbSet<Promotion> Promotions { get; set; } = default!;
         public DbSet<PromotionContext> PromotionContexts { get; set; } = default!;
         public DbSet<Product> Products { get; set; } = default!;

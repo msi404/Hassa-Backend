@@ -241,7 +241,8 @@ public static class AppServicesExtensions
                 {
                     new OpenApiServer
                     {
-                        Url = "https://store-api-prod.hassa.net"
+                        // Keep Scalar requests on the current origin, including tunnel hosts.
+                        Url = "/"
                     }
                 };
                 return Task.CompletedTask;
@@ -266,7 +267,8 @@ public static class AppServicesExtensions
                 {
                     new OpenApiServer
                     {
-                        Url = "https://store-api-prod.hassa.net"
+                        // Keep Scalar requests on the current origin, including tunnel hosts.
+                        Url = "/"
                     }
                 };
                 return Task.CompletedTask;
@@ -401,7 +403,6 @@ public static class AppServicesExtensions
         services.AddScoped<IBannerRepository, BannerRepository>();
         services.AddScoped<IPlatformRepository, PlatformRepository>();
         services.AddScoped<IPlatformTypeRepository, PlatformTypeRepository>();
-        services.AddScoped<ICardsRegionRepository, CardsRegionRepository>();
         services.AddScoped<IPromotionRepository, PromotionRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<ICardIssuanceRepository, CardIssuanceRepository>();
@@ -423,7 +424,6 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IBannerRepository>(provider.GetRequiredService<IBannerRepository>));
         services.AddScoped(provider => new Lazy<IPlatformRepository>(provider.GetRequiredService<IPlatformRepository>));
         services.AddScoped(provider => new Lazy<IPlatformTypeRepository>(provider.GetRequiredService<IPlatformTypeRepository>));
-        services.AddScoped(provider => new Lazy<ICardsRegionRepository>(provider.GetRequiredService<ICardsRegionRepository>));
         services.AddScoped(provider => new Lazy<IPromotionRepository>(provider.GetRequiredService<IPromotionRepository>));
         services.AddScoped(provider => new Lazy<IProductRepository>(provider.GetRequiredService<IProductRepository>));
         services.AddScoped(provider => new Lazy<ICardIssuanceRepository>(provider.GetRequiredService<ICardIssuanceRepository>));
@@ -445,7 +445,6 @@ public static class AppServicesExtensions
         services.AddScoped<IBannerService, BannerService>();
         services.AddScoped<IPlatformService, PlatformService>();
         services.AddScoped<IPlatformTypeService, PlatformTypeService>();
-        services.AddScoped<ICardsRegionService, CardsRegionService>();
         services.AddScoped<IPromotionService, PromotionService>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ISearchService, SearchService>();
@@ -461,7 +460,6 @@ public static class AppServicesExtensions
         services.AddScoped(provider => new Lazy<IBannerService>(provider.GetRequiredService<IBannerService>));
         services.AddScoped(provider => new Lazy<IPlatformService>(provider.GetRequiredService<IPlatformService>));
         services.AddScoped(provider => new Lazy<IPlatformTypeService>(provider.GetRequiredService<IPlatformTypeService>));
-        services.AddScoped(provider => new Lazy<ICardsRegionService>(provider.GetRequiredService<ICardsRegionService>));
         services.AddScoped(provider => new Lazy<IPromotionService>(provider.GetRequiredService<IPromotionService>));
         services.AddScoped(provider => new Lazy<IProductService>(provider.GetRequiredService<IProductService>));
 
@@ -474,6 +472,8 @@ public static class AppServicesExtensions
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IFulfillmentService, FulfillmentService>();
         services.AddScoped<IBeinConnectService, BeinConnectService>();
+        services.AddSingleton<TimeProvider>(TimeProvider.System);
+        services.AddScoped<BeinPhoneVerificationService>();
         services.AddScoped<IOfferService, OfferService>();
 
         services.AddScoped<IDeliveryDispatchService, BoxyDeliveryDispatchService>();
@@ -594,6 +594,24 @@ public static class AppServicesExtensions
             ConfigProvider.config.GetValue<bool?>("BackgroundJobs:Enabled") ?? true;
         var backgroundJobsDisabledForTesting =
             ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs");
+        services.AddOptions<PaymentPaidWebhookOptions>()
+            .Bind(ConfigProvider.config.GetSection(PaymentPaidWebhookOptions.SectionName))
+            .Validate(o => !o.Enabled || (Uri.TryCreate(o.Url, UriKind.Absolute, out var uri) &&
+                uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo)),
+                "PaymentPaidWebhook:Url must be an absolute HTTPS URL when enabled.")
+            .Validate(o => !o.Enabled || o.SigningSecret.Length >= 32,
+                "PaymentPaidWebhook:SigningSecret must contain at least 32 characters when enabled.")
+            .Validate(o => o.PollIntervalSeconds is >= 1 and <= 300 &&
+                o.TimeoutSeconds is >= 1 and <= 60 && o.BatchSize is >= 1 and <= 100,
+                "PaymentPaidWebhook polling, timeout or batch size is outside the supported range.")
+            .ValidateOnStart();
+        services.AddHttpClient<PaymentPaidWebhookDispatcher>((sp, client) =>
+            client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PaymentPaidWebhookOptions>>()
+                .Value.TimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        if (ConfigProvider.config.GetValue<bool>("PaymentPaidWebhook:Enabled") && !backgroundJobsDisabledForTesting)
+            services.AddHostedService<PaymentPaidWebhookPublisher>();
+
         var boxyDeliverySyncEnabled =
             ConfigProvider.config.GetValue<bool?>("BoxyDeliverySync:Enabled") ?? backgroundJobsEnabled;
 

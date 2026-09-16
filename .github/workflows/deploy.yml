@@ -3,6 +3,7 @@ name: Deploy Hassa Backend
 on:
   push:
     branches:
+      - main
       - master
 
   workflow_dispatch:
@@ -10,9 +11,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-hassa-backend-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout source
@@ -42,18 +49,75 @@ jobs:
       - name: Create archive
         run: tar -czf hassa-backend.tar.gz -C publish .
 
-      - name: Install sshpass
+      # ==========================================================
+      # MAIN BRANCH DEPLOYMENT
+      # ==========================================================
+
+      - name: Configure SSH for main
+        if: github.ref == 'refs/heads/main'
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.EC2_SSH_KEY }}
+
+      - name: Configure known hosts for main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.EC2_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload release to main server
+        if: github.ref == 'refs/heads/main'
+        run: |
+          scp \
+            -o StrictHostKeyChecking=yes \
+            hassa-backend.tar.gz \
+            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/tmp/hassa-backend.tar.gz
+
+      - name: Deploy release to main server
+        if: github.ref == 'refs/heads/main'
+        run: |
+          ssh \
+            -o StrictHostKeyChecking=yes \
+            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+
+            set -e
+
+            TARGET="/home/ubuntu/hassa_store_backend_v2/Hassa_Backend/publish"
+
+            sudo systemctl stop hassa-backend
+
+            find "$TARGET" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
+            tar -xzf /tmp/hassa-backend.tar.gz -C "$TARGET"
+
+            sudo chown -R ubuntu:ubuntu "$TARGET"
+
+            sudo systemctl start hassa-backend
+            sudo systemctl is-active --quiet hassa-backend
+
+            rm -f /tmp/hassa-backend.tar.gz
+          EOF
+
+      # ==========================================================
+      # MASTER BRANCH DEPLOYMENT
+      # ==========================================================
+
+      - name: Install sshpass for master
+        if: github.ref == 'refs/heads/master'
         run: |
           sudo apt-get update
           sudo apt-get install -y sshpass
 
-      - name: Configure known hosts
+      - name: Configure known hosts for master
+        if: github.ref == 'refs/heads/master'
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.PROD_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
+          printf '%s\n' "${{ secrets.PROD_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Upload release
+      - name: Upload release to master server
+        if: github.ref == 'refs/heads/master'
         env:
           SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |
@@ -64,7 +128,8 @@ jobs:
             hassa-backend.tar.gz \
             ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }}:/tmp/hassa-backend.tar.gz
 
-      - name: Deploy release
+      - name: Deploy release to master server
+        if: github.ref == 'refs/heads/master'
         env:
           SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |

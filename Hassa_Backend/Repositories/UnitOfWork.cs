@@ -23,7 +23,6 @@ public sealed class UnitOfWork(
     Lazy<IBannerRepository> bannerRepository,
     Lazy<IPlatformRepository> platformRepository,
     Lazy<IPlatformTypeRepository> platformTypeRepository,
-    Lazy<ICardsRegionRepository> cardsRegionRepository,
     Lazy<IPromotionRepository> promotionRepository,
     Lazy<IProductRepository> productRepository,
     Lazy<ICardIssuanceRepository> cardIssuanceRepository,
@@ -49,7 +48,6 @@ public sealed class UnitOfWork(
     public IBannerRepository Banner => bannerRepository.Value;
     public IPlatformRepository Platform => platformRepository.Value;
     public IPlatformTypeRepository PlatformType => platformTypeRepository.Value;
-    public ICardsRegionRepository CardsRegion => cardsRegionRepository.Value;
     public IPromotionRepository Promotion => promotionRepository.Value;
     public IProductRepository Product => productRepository.Value;
     public ICardIssuanceRepository CardIssuance => cardIssuanceRepository.Value;
@@ -66,6 +64,7 @@ public sealed class UnitOfWork(
             _ when typeof(T) == typeof(OrderItem) => OrderItem,
             _ when typeof(T) == typeof(Payment) => Payment,
             _ when typeof(T) == typeof(PaymentTransaction) => PaymentTransaction,
+            _ when typeof(T) == typeof(PaymentPaidWebhookEvent) => new PaymentPaidWebhookEventRepository(context),
             _ when typeof(T) == typeof(Delivery) => Delivery,
             _ when typeof(T) == typeof(Province) => Province,
             _ when typeof(T) == typeof(Region) => Region,
@@ -75,7 +74,6 @@ public sealed class UnitOfWork(
             _ when typeof(T) == typeof(Banner) => Banner,
             _ when typeof(T) == typeof(Platform) => Platform,
             _ when typeof(T) == typeof(PlatformType) => PlatformType,
-            _ when typeof(T) == typeof(CardsRegion) => CardsRegion,
             _ when typeof(T) == typeof(Promotion) => Promotion,
             _ when typeof(T) == typeof(Product) => Product,
             _ when typeof(T) == typeof(CardIssuance) => CardIssuance,

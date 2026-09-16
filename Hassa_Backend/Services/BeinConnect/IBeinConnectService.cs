@@ -5,14 +5,18 @@ namespace Hassa_Backend.Services.BeinConnect;
 
 public interface IBeinConnectService
 {
+    Task<IReadOnlyList<BeinConnectSubscriptionDTO>> GetUnclaimedSubscriptionsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<BeinOtpVerificationResult> VerifySubscriptionOtpAsync(
+        Guid orderItemId,
+        BeinOtpVerificationRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<BeinProvince>> GetProvincesAsync(
         CancellationToken cancellationToken = default);
 
-    Task<BeinActivationResult> ActivateAsync(
-        BeinActivationRequest request,
-        CancellationToken cancellationToken = default);
-
-    Task<BeinConnectSubscriptionDTO> UpdateSubscriptionAsync(
+    Task<BeinSubscriptionUpdateResult> UpdateSubscriptionAsync(
         Guid orderItemId,
         BeinSubscriptionUpdateRequest request,
         CancellationToken cancellationToken = default);

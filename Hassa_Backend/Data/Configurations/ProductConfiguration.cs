@@ -36,11 +36,6 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasForeignKey(p => p.PlatformId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasOne(p => p.CardsRegion)
-            .WithMany(c => c.Products)
-            .HasForeignKey(p => p.CardsRegionId)
-            .OnDelete(DeleteBehavior.Restrict);
-
         builder.HasIndex(p => p.ApiProductId);
         builder.HasIndex(p => new { p.Source, p.ApiProductId });
     }

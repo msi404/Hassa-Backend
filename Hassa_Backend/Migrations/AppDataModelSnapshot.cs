@@ -359,6 +359,46 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("Payments", (string)null);
                 });
 
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.PaymentPaidWebhookEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("LastStatusCode")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeliveredAt", "NextAttemptAt");
+
+                    b.ToTable("PaymentPaidWebhookEvents", (string)null);
+                });
+
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.PaymentTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -654,44 +694,6 @@ namespace Hassa_Backend.Migrations
                     b.ToTable("CardIssuances", (string)null);
                 });
 
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.CardsRegion", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ImagePath")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("NameEn")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("CardsRegions", (string)null);
-                });
-
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Offer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -908,9 +910,6 @@ namespace Hassa_Backend.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
-                    b.Property<Guid?>("CardsRegionId")
-                        .HasColumnType("uuid");
-
                     b.Property<decimal>("CartLimit")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -1013,8 +1012,6 @@ namespace Hassa_Backend.Migrations
                     b.HasIndex("ApiProductId");
 
                     b.HasIndex("BrandId");
-
-                    b.HasIndex("CardsRegionId");
 
                     b.HasIndex("PlatformId");
 
@@ -1750,6 +1747,15 @@ namespace Hassa_Backend.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.PaymentPaidWebhookEvent", b =>
+                {
+                    b.HasOne("Hassa_Backend.Models.Entities.Core.Payment", null)
+                        .WithOne()
+                        .HasForeignKey("Hassa_Backend.Models.Entities.Core.PaymentPaidWebhookEvent", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Core.PaymentTransaction", b =>
                 {
                     b.HasOne("Hassa_Backend.Models.Entities.Core.Order", "Order")
@@ -1835,11 +1841,6 @@ namespace Hassa_Backend.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Hassa_Backend.Models.Entities.Store.CardsRegion", "CardsRegion")
-                        .WithMany("Products")
-                        .HasForeignKey("CardsRegionId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Hassa_Backend.Models.Entities.Store.Platform", "Platform")
                         .WithMany("Products")
                         .HasForeignKey("PlatformId")
@@ -1847,8 +1848,6 @@ namespace Hassa_Backend.Migrations
                         .IsRequired();
 
                     b.Navigation("Brand");
-
-                    b.Navigation("CardsRegion");
 
                     b.Navigation("Platform");
                 });
@@ -1999,11 +1998,6 @@ namespace Hassa_Backend.Migrations
                 });
 
             modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.Brand", b =>
-                {
-                    b.Navigation("Products");
-                });
-
-            modelBuilder.Entity("Hassa_Backend.Models.Entities.Store.CardsRegion", b =>
                 {
                     b.Navigation("Products");
                 });

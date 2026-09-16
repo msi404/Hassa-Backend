@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
+using Hassa_Backend.Models.Enums;
 using System.Text.Json.Serialization;
 
 namespace Hassa_Backend.Models.BeinConnect;
@@ -22,43 +22,13 @@ public sealed class BeinProvince
     public string Prefix { get; set; } = string.Empty;
 }
 
-public sealed class BeinActivationRequest
-{
-    [JsonPropertyName("order_item_id")]
-    public Guid OrderItemId { get; set; }
-
-    // Normally configured on Product.PremiumPlanId. Kept as a fallback for compatibility
-    // with the existing beIN activation form.
-    [JsonPropertyName("plan_id")]
-    public string? PlanId { get; set; }
-
-    [JsonPropertyName("client_name")]
-    public string? ClientName { get; set; }
-
-    [Required]
-    [JsonPropertyName("first_name")]
-    public string FirstName { get; set; } = string.Empty;
-
-    [Required]
-    [JsonPropertyName("last_name")]
-    public string LastName { get; set; } = string.Empty;
-
-    [Required]
-    [JsonPropertyName("phone")]
-    public string Phone { get; set; } = string.Empty;
-
-    [Range(1, int.MaxValue)]
-    [JsonPropertyName("province_id")]
-    public int ProvinceId { get; set; }
-}
-
 public sealed class BeinSubscriptionUpdateRequest
 {
-    [Required]
+    [Required, StringLength(100)]
     [JsonPropertyName("first_name")]
     public string FirstName { get; set; } = string.Empty;
 
-    [Required]
+    [Required, StringLength(100)]
     [JsonPropertyName("last_name")]
     public string LastName { get; set; } = string.Empty;
 
@@ -69,15 +39,36 @@ public sealed class BeinSubscriptionUpdateRequest
     [Range(1, int.MaxValue)]
     [JsonPropertyName("province_id")]
     public int ProvinceId { get; set; }
+
+    [RegularExpression(@"^\d{6}$")]
+    [JsonPropertyName("otp_code")]
+    public string? OtpCode { get; set; }
+
+    [StringLength(4096)]
+    [JsonPropertyName("verification_token")]
+    public string? VerificationToken { get; set; }
+
+    [EnumDataType(typeof(OtpDeliveryChannel))]
+    [JsonPropertyName("otp_channel")]
+    public OtpDeliveryChannel OtpChannel { get; set; } = OtpDeliveryChannel.SMS;
 }
 
-public sealed class BeinActivationResult
+public sealed class BeinOtpVerificationRequest
 {
-    [JsonPropertyName("already_activated")]
-    public bool AlreadyActivated { get; set; }
+    [Required]
+    [JsonPropertyName("phone")]
+    public string Phone { get; set; } = string.Empty;
 
-    [JsonPropertyName("subscription")]
-    public JsonElement Subscription { get; set; }
+    [Required, RegularExpression(@"^[0-9]{6}$")]
+    [JsonPropertyName("otp_code")]
+    public string OtpCode { get; set; } = string.Empty;
+}
+
+public sealed class BeinOtpVerificationResult
+{
+    public bool Verified { get; init; }
+    public string VerificationToken { get; init; } = string.Empty;
+    public DateTimeOffset ExpiresAt { get; init; }
 }
 
 internal sealed class BeinCreateSubscriptionRequest

@@ -72,7 +72,6 @@ public sealed class FulfillmentService(
             .FindByCondition(o => o.Id == payment.OrderId, trackChanges: true)
             .Include(o => o.OrderItems)
                 .ThenInclude(i => i.Product)
-                    .ThenInclude(product => product.CardsRegion)
             .Include(o => o.OrderItems)
                 .ThenInclude(i => i.BeinConnectSubscription)
             .Include(o => o.Delivery)
@@ -183,13 +182,9 @@ public sealed class FulfillmentService(
         var fulfilled = providerCardUnits == 0
             || issuances.Count(c => c.Status == CardIssuanceStatus.Issued) >= providerCardUnits;
 
-        // Belt-and-suspenders: for a gateway payment this placeholder is normally already created
-        // by PaymentGatewayService.ApplyResultAsync at the moment the order is confirmed paid and
-        // dispatched (which VerifyPaymentAsync above may have just triggered). Building it again
-        // here is a no-op once it exists (BeinConnectSubscriptionFactory skips items that already
-        // have one) and only matters if some future path marks an order paid without dispatching.
-        var newBeinSubscriptions = BuildMissingBeinSubscriptions(order, issuances);
-        newBeinSubscriptions.AddRange(BeinConnectSubscriptionFactory.BuildMissingForDevicePremium(order));
+        // Payment normally creates these rows. Keep confirmation able to repair historical
+        // paid orders that predate creation at payment time, independently of card issuance.
+        var newBeinSubscriptions = BeinConnectSubscriptionFactory.BuildMissingForPaidOrder(order);
 
         await unitOfWork.ExecuteInTransactionAsync(_ =>
         {
@@ -239,14 +234,12 @@ public sealed class FulfillmentService(
                 OrderItemId = c.OrderItemId,
                 ApiProductId = c.ApiProductId,
                 ProductName = items.GetValueOrDefault(c.OrderItemId)?.Name ?? string.Empty,
-                AccountType = GetAccountType(items.GetValueOrDefault(c.OrderItemId)),
                 ProductType = GetPlatformType(
                     items.GetValueOrDefault(c.OrderItemId),
                     platformTypeNames),
                 SerialCode = DecryptForDisplay(c),
                 ValidTo = c.ValidTo,
                 Status = c.Status,
-                PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
                 RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId)),
                 BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId))
             })
@@ -280,13 +273,11 @@ public sealed class FulfillmentService(
             OrderItemId = c.OrderItemId,
             ApiProductId = c.ApiProductId,
             ProductName = items.GetValueOrDefault(c.OrderItemId)?.Name ?? string.Empty,
-            AccountType = GetAccountType(items.GetValueOrDefault(c.OrderItemId)),
             ProductType = GetPlatformType(
                 items.GetValueOrDefault(c.OrderItemId),
                 platformTypeNames),
             ValidTo = c.ValidTo,
             Status = c.Status,
-            PremiumPlanId = items.GetValueOrDefault(c.OrderItemId)?.Product.PremiumPlanId,
             RequiresBeinActivation = RequiresBeinActivation(items.GetValueOrDefault(c.OrderItemId)),
             BeinSubscription = ReadBeinSubscription(items.GetValueOrDefault(c.OrderItemId))
         })
@@ -320,12 +311,10 @@ public sealed class FulfillmentService(
             OrderItemId = issuance.OrderItemId,
             ApiProductId = issuance.ApiProductId,
             ProductName = item?.Name ?? string.Empty,
-            AccountType = GetAccountType(item),
             ProductType = GetPlatformType(item, platformTypeNames),
             SerialCode = DecryptForDisplay(issuance),
             ValidTo = issuance.ValidTo,
             Status = issuance.Status,
-            PremiumPlanId = item?.Product.PremiumPlanId,
             RequiresBeinActivation = RequiresBeinActivation(item),
             BeinSubscription = ReadBeinSubscription(item)
         };
@@ -342,7 +331,6 @@ public sealed class FulfillmentService(
             .FindByCondition(o => o.Id == orderId && o.UserId == userId, trackChanges: false)
             .Include(o => o.OrderItems)
                 .ThenInclude(item => item.Product)
-                    .ThenInclude(product => product.CardsRegion)
             .Include(o => o.OrderItems)
                 .ThenInclude(item => item.BeinConnectSubscription)
             .FirstOrDefaultAsync(cancellationToken)
@@ -406,11 +394,6 @@ public sealed class FulfillmentService(
         return result;
     }
 
-    private static string? GetAccountType(OrderItem? item)
-        => string.IsNullOrWhiteSpace(item?.Product.CardsRegion?.NameEn)
-            ? null
-            : item.Product.CardsRegion.NameEn;
-
     private static string? GetPlatformType(
         OrderItem? item,
         IReadOnlyDictionary<Guid, string?> platformTypeNames)
@@ -461,7 +444,9 @@ public sealed class FulfillmentService(
             item.Product.ProductType == ProductType.DevicePremium;
 
         return isBeinEligibleProduct &&
-               item.BeinConnectSubscription?.IsClaimed != true &&
+               item.Order?.PaymentStatus == PaymentStatus.Paid &&
+               item.Order.Status is not (OrderStatus.Cancelled or OrderStatus.Rejected or OrderStatus.Refunded) &&
+               item.BeinConnectSubscription is { IsClaimed: false } &&
                string.IsNullOrWhiteSpace(item.BeinSubscriptionJson);
     }
 
@@ -484,11 +469,9 @@ public sealed class FulfillmentService(
             OrderItemId = item.Id,
             ApiProductId = item.Product.ApiProductId,
             ProductName = item.Name,
-            AccountType = GetAccountType(item),
             ProductType = GetPlatformType(item, platformTypeNames),
             SerialCode = string.Empty,
             Status = item.BeinConnectSubscription is not null ? CardIssuanceStatus.Issued : CardIssuanceStatus.Pending,
-            PremiumPlanId = item.Product.PremiumPlanId,
             RequiresBeinActivation = RequiresBeinActivation(item),
             BeinSubscription = ReadBeinSubscription(item)
         };
@@ -502,10 +485,8 @@ public sealed class FulfillmentService(
             OrderItemId = item.Id,
             ApiProductId = item.Product.ApiProductId,
             ProductName = item.Name,
-            AccountType = GetAccountType(item),
             ProductType = GetPlatformType(item, platformTypeNames),
             Status = item.BeinConnectSubscription is not null ? CardIssuanceStatus.Issued : CardIssuanceStatus.Pending,
-            PremiumPlanId = item.Product.PremiumPlanId,
             RequiresBeinActivation = RequiresBeinActivation(item),
             BeinSubscription = ReadBeinSubscription(item)
         };
@@ -519,54 +500,12 @@ public sealed class FulfillmentService(
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(subscriptionJson);
-            return document.RootElement.Clone();
+            return BeinSubscriptionPayload.ForClient(document.RootElement);
         }
         catch (System.Text.Json.JsonException)
         {
             return null;
         }
-    }
-
-    private static List<BeinConnectSubscription> BuildMissingBeinSubscriptions(
-        Order order,
-        IReadOnlyCollection<CardIssuance> issuances)
-    {
-        var issuedCounts = issuances
-            .Where(issuance => issuance.Status == CardIssuanceStatus.Issued)
-            .GroupBy(issuance => issuance.OrderItemId)
-            .ToDictionary(group => group.Key, group => group.Count());
-
-        return CreateMissingBeinSubscriptions(order, item =>
-            item.Product.ProductType == ProductType.CardPremium &&
-            item.Product.IsSubscription &&
-            !string.IsNullOrWhiteSpace(item.Product.PremiumPlanId) &&
-            issuedCounts.GetValueOrDefault(item.Id) >= item.Quantity);
-    }
-
-    private static List<BeinConnectSubscription> CreateMissingBeinSubscriptions(
-        Order order,
-        Func<OrderItem, bool> isEligible)
-    {
-        var now = DateTime.UtcNow;
-        var subscriptions = new List<BeinConnectSubscription>();
-
-        foreach (var item in order.OrderItems)
-        {
-            if (item.BeinConnectSubscription is not null || !isEligible(item))
-                continue;
-
-            var subscription = new BeinConnectSubscription
-            {
-                Id = Guid.NewGuid(),
-                CreatedAt = now,
-                UserId = order.UserId,
-                OrderItemId = item.Id
-            };
-            item.BeinConnectSubscription = subscription;
-            subscriptions.Add(subscription);
-        }
-
-        return subscriptions;
     }
 
     private async Task<(List<CardIssuance> Rows, string? Error, string? ErrorCode)> IssueAllCardsAsync(
