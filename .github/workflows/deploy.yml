@@ -3,9 +3,7 @@ name: Deploy Hassa Backend
 on:
   push:
     branches:
-      - master
-
-  workflow_dispatch:
+      - main
 
 permissions:
   contents: read
@@ -16,10 +14,10 @@ jobs:
 
     steps:
       - name: Checkout source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
@@ -42,41 +40,28 @@ jobs:
       - name: Create archive
         run: tar -czf hassa-backend.tar.gz -C publish .
 
-      - name: Install sshpass
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y sshpass
+      - name: Configure SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.EC2_SSH_KEY }}
 
       - name: Configure known hosts
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.PROD_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
+          echo "${{ secrets.EC2_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
       - name: Upload release
-        env:
-          SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |
-          sshpass -e scp \
-            -o StrictHostKeyChecking=yes \
-            -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no \
-            hassa-backend.tar.gz \
-            ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }}:/tmp/hassa-backend.tar.gz
+          scp hassa-backend.tar.gz \
+            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/tmp/hassa-backend.tar.gz
 
       - name: Deploy release
-        env:
-          SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |
-          sshpass -e ssh \
-            -o StrictHostKeyChecking=yes \
-            -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no \
-            ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
-
+          ssh ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
             set -e
 
-            TARGET="/root/hassa_store_backend_v2/Hassa_Backend/publish"
+            TARGET="/home/ubuntu/hassa_store_backend_v2/Hassa_Backend/publish"
 
             sudo systemctl stop hassa-backend
 
@@ -84,7 +69,7 @@ jobs:
 
             tar -xzf /tmp/hassa-backend.tar.gz -C "$TARGET"
 
-            sudo chown -R root:root "$TARGET"
+            sudo chown -R ubuntu:ubuntu "$TARGET"
 
             sudo systemctl start hassa-backend
             sudo systemctl is-active --quiet hassa-backend
