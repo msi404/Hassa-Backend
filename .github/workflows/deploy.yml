@@ -1,3 +1,121 @@
+name: Deploy Hassa Backend
+
+on:
+  push:
+    branches:
+      - main
+      - master
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-hassa-backend-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore Hassa_Backend/Hassa_Backend.csproj
+
+      - name: Build
+        run: |
+          dotnet build Hassa_Backend/Hassa_Backend.csproj \
+            --configuration Release \
+            --no-restore
+
+      - name: Publish
+        run: |
+          dotnet publish Hassa_Backend/Hassa_Backend.csproj \
+            --configuration Release \
+            --output ./publish \
+            --no-restore
+
+      - name: Create archive
+        run: tar -czf hassa-backend.tar.gz -C publish .
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hassa-backend
+          path: hassa-backend.tar.gz
+          retention-days: 1
+
+  # ==========================================================
+  # MAIN BRANCH DEPLOYMENT (unchanged — no Environment secrets yet)
+  # ==========================================================
+  deploy-main:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: hassa-backend
+
+      - name: Configure SSH for main
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.EC2_SSH_KEY }}
+
+      - name: Configure known hosts for main
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.EC2_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload release to main server
+        run: |
+          scp \
+            -o StrictHostKeyChecking=yes \
+            hassa-backend.tar.gz \
+            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/tmp/hassa-backend.tar.gz
+
+      - name: Deploy release to main server
+        run: |
+          ssh \
+            -o StrictHostKeyChecking=yes \
+            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+
+            set -e
+
+            TARGET="/home/ubuntu/hassa_store_backend_v2/Hassa_Backend/publish"
+
+            sudo systemctl stop hassa-backend
+
+            find "$TARGET" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
+            tar -xzf /tmp/hassa-backend.tar.gz -C "$TARGET"
+
+            sudo chown -R ubuntu:ubuntu "$TARGET"
+
+            sudo systemctl start hassa-backend
+            sudo systemctl is-active --quiet hassa-backend
+
+            rm -f /tmp/hassa-backend.tar.gz
+          EOF
+
+  # ==========================================================
+  # MASTER BRANCH DEPLOYMENT — uses the `prod` Environment
+  # ==========================================================
   deploy-master:
     needs: build
     if: github.ref == 'refs/heads/master'
@@ -33,7 +151,7 @@
             hassa-backend.tar.gz \
             ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }}:/tmp/hassa-backend.tar.gz
 
-      # NEW — regenerates Hassa_Backend/.env (sibling of publish/, so the deploy's
+      # Regenerates Hassa_Backend/.env (sibling of publish/, so the deploy's
       # rm -rf below never touches it) from the prod Environment every deploy.
       # This is what fixes the Data Protection key ring being wiped on every deploy.
       - name: Write persisted .env for master
