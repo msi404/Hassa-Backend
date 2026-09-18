@@ -56,13 +56,27 @@ public sealed partial class UserPaymentMethodServiceTests
         Assert.True(document.RootElement.GetProperty("withoutAuthenticate").GetBoolean());
     }
 
-    [Fact]
-    public async Task QiCard_saved_method_charge_uses_configured_authentication_mode()
+    [Theory]
+    [InlineData(true, "SUCCESS", PaymentStatus.Paid, false)]
+    [InlineData(true, "CREATED", PaymentStatus.Pending, false)]
+    [InlineData(true, "FAILED", PaymentStatus.Failed, false)]
+    [InlineData(true, "AUTHENTICATION_FAILED", PaymentStatus.Failed, false)]
+    [InlineData(false, "SUCCESS", PaymentStatus.Paid, false)]
+    [InlineData(false, "CREATED", PaymentStatus.Pending, true)]
+    [InlineData(false, "FAILED", PaymentStatus.Failed, false)]
+    public async Task QiCard_saved_method_charge_only_redirects_for_pending_authenticated_payments(
+        bool withoutAuthenticate, string providerStatus, PaymentStatus expectedStatus, bool expectRedirect)
     {
         var handler = new CapturingHandler(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
             Content = new StringContent(
-                """{"paymentId":"provider-payment","status":"SUCCESS","canceled":false}""",
+                JsonSerializer.Serialize(new
+                {
+                    paymentId = "provider-payment",
+                    status = providerStatus,
+                    canceled = false,
+                    formUrl = "https://provider/form"
+                }),
                 System.Text.Encoding.UTF8,
                 "application/json")
         });
@@ -76,7 +90,7 @@ public sealed partial class UserPaymentMethodServiceTests
                 Password = "password",
                 FinishPaymentUrl = "https://frontend/result",
                 NotificationUrl = "https://backend/callback",
-                AllowUnauthenticatedTokenCharges = true
+                AllowUnauthenticatedTokenCharges = withoutAuthenticate
             }),
             NullLogger<QiCardGateway>.Instance);
 
@@ -86,10 +100,14 @@ public sealed partial class UserPaymentMethodServiceTests
             Token = "saved-token"
         });
 
-        Assert.Equal(PaymentStatus.Paid, result.Status);
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(expectRedirect ? "https://provider/form" : string.Empty, result.RedirectUrl);
         using var document = JsonDocument.Parse(handler.RequestBody!);
-        Assert.True(document.RootElement.GetProperty("withoutAuthenticate").GetBoolean());
+        Assert.Equal(withoutAuthenticate, document.RootElement.GetProperty("withoutAuthenticate").GetBoolean());
         Assert.False(document.RootElement.GetProperty("recurrent").GetBoolean());
+        var paymentData = document.RootElement.GetProperty("paymentData");
+        Assert.Equal("PAYMENT_TOKEN", paymentData.GetProperty("paymentType").GetString());
+        Assert.Equal("saved-token", paymentData.GetProperty("paymentToken").GetString());
     }
 
     [Theory]
