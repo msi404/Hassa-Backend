@@ -6,6 +6,7 @@ using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.LikeCard;
+using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Services.BeinConnect;
 using Hassa_Backend.Services.LikeCard;
 using Hassa_Backend.Services.Payments;
@@ -40,7 +41,7 @@ public sealed class FulfillmentService(
         // local payment and order ids to serialize fulfillment with callbacks and cart retries.
         var paymentIdentity = await unitOfWork.Payment
             .FindByCondition(
-                payment => payment.ProviderReference == paymentId.ToString() || payment.Id == paymentId, 
+                payment => payment.ProviderReference == paymentId.ToString() || payment.Id == paymentId,
                 trackChanges: false)
             .Select(payment => new { payment.Id, payment.OrderId })
             .FirstOrDefaultAsync(cancellationToken);
@@ -48,15 +49,36 @@ public sealed class FulfillmentService(
         if (paymentIdentity is null)
             throw new InvalidOperationException("Payment was not found.");
 
-        return await unitOfWork.ExecuteWithTransactionLockAsync(
+        // Validated eligibility and, for cash orders, the courier dispatch itself commit here as
+        // one short transaction. A courier dispatch must never share a transaction with the
+        // longer card-issuance phase below - if that later phase failed and rolled back, a
+        // dispatch that already happened for real at the courier would be silently repeated on
+        // the next confirm retry.
+        var (localPaymentId, orderId, cashResponse) = await unitOfWork.ExecuteWithTransactionLockAsync(
             new[] { paymentIdentity.Id, paymentIdentity.OrderId },
-            transactionCancellationToken => ConfirmAndFulfillCoreAsync(
-                paymentIdentity.Id,
-                transactionCancellationToken),
+            ct => ValidateAndDispatchCashAsync(paymentIdentity.Id, ct),
+            cancellationToken);
+
+        if (cashResponse is not null)
+            return cashResponse;
+
+        // Payment verification and, if paid, the order-paid transition plus online dispatch are
+        // all handled inside paymentGatewayService's own short, self-committing transaction.
+        // Calling it unwrapped (instead of nesting it in a lock of our own) lets that commit
+        // durably before card issuance - a separate phase with several more provider calls -
+        // even begins, for the same reason as the cash dispatch above.
+        var verification = await paymentGatewayService.VerifyPaymentAsync(localPaymentId, cancellationToken);
+
+        if (verification.Status != PaymentStatus.Paid)
+            return await BuildNotCompletedResponseAsync(localPaymentId, verification, cancellationToken);
+
+        return await unitOfWork.ExecuteWithTransactionLockAsync(
+            orderId,
+            ct => FulfillPaidOrderAsync(localPaymentId, ct),
             cancellationToken);
     }
 
-    private async Task<FulfillmentResponse> ConfirmAndFulfillCoreAsync(
+    private async Task<(Guid PaymentId, Guid OrderId, FulfillmentResponse? CashResponse)> ValidateAndDispatchCashAsync(
         Guid localPaymentId,
         CancellationToken cancellationToken)
     {
@@ -85,70 +107,97 @@ public sealed class FulfillmentService(
         if (order.PaymentId != payment.Id)
             throw new InvalidOperationException("This payment is no longer the current order payment.");
 
-        if (payment.Provider == PaymentProvider.CashOnDelivery)
+        if (payment.Provider != PaymentProvider.CashOnDelivery)
+            return (payment.Id, order.Id, null);
+
+        if (order.Status is OrderStatus.Cancelled or OrderStatus.Rejected or OrderStatus.Refunded ||
+            order.Delivery?.Status == DeliveryStatus.Failed ||
+            payment.PaymentStatus is PaymentStatus.Failed or PaymentStatus.Refunded)
+            throw new InvalidOperationException("This cash order is no longer eligible for dispatch.");
+        CashOnDeliveryPolicy.Validate(order);
+        if (payment.Amount != order.TotalAmount)
+            throw new InvalidOperationException("Cash payment amount does not match the order total.");
+
+        // The BeIN placeholder for a device is created once the order is actually paid, not
+        // once it's merely dispatched - for cash-on-delivery that's when the courier's cash is
+        // recorded (see CashCollectionService.RecordAsync), which is still pending here.
+        if (order.DeliveryId is null)
         {
-            if (order.Status is OrderStatus.Cancelled or OrderStatus.Rejected or OrderStatus.Refunded ||
-                order.Delivery?.Status == DeliveryStatus.Failed ||
-                payment.PaymentStatus is PaymentStatus.Failed or PaymentStatus.Refunded)
-                throw new InvalidOperationException("This cash order is no longer eligible for dispatch.");
-            CashOnDeliveryPolicy.Validate(order);
-            if (payment.Amount != order.TotalAmount)
-                throw new InvalidOperationException("Cash payment amount does not match the order total.");
-
-            // The BeIN placeholder for a device is created once the order is actually paid, not
-            // once it's merely dispatched - for cash-on-delivery that's when the courier's cash is
-            // recorded (see CashCollectionService.RecordAsync), which is still pending here.
-            if (order.DeliveryId is null)
-            {
-                var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
-                order.DeliveryId = delivery.Id;
-                order.Delivery = delivery;
-                order.Status = delivery.Status == DeliveryStatus.Pending ? OrderStatus.Processing : OrderStatus.Sent;
-                order.UpdatedAt = DateTime.UtcNow;
-                unitOfWork.Order.Update(order);
-            }
-
-            var codPlatformTypeNames = await ResolvePlatformTypeNamesAsync(
-                order.OrderItems.Select(item => item.Product.PlatformId),
-                cancellationToken);
-
-            return new FulfillmentResponse
-            {
-                Order = order.Adapt<OrderDTO>(),
-                PaymentStatus = payment.PaymentStatus,
-                Fulfilled = true,
-                // Devices never produce a CardIssuance row, so this is the only place a
-                // cash-on-delivery device's BeIN eligibility is surfaced - once cash is collected
-                // (CashCollectionService.RecordAsync), a repeat confirm call reaches here and the
-                // placeholder now exists, flipping this entry's Status to Issued.
-                Cards = DevicePremiumBeinItems(order)
-                    .Select(item => BuildDevicePremiumCardEntry(item, codPlatformTypeNames))
-                    .ToList()
-            };
+            var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
+            order.DeliveryId = delivery.Id;
+            order.Delivery = delivery;
+            order.Status = delivery.Status == DeliveryStatus.Pending ? OrderStatus.Processing : OrderStatus.Sent;
+            order.UpdatedAt = DateTime.UtcNow;
+            unitOfWork.Order.Update(order);
         }
 
-        // Use the central result handler so status transitions, transactions, delivery retries,
-        // and an explicitly requested saved payment method are all completed idempotently.
-        var verification = await paymentGatewayService.VerifyPaymentAsync(payment.Id, cancellationToken);
+        var codPlatformTypeNames = await ResolvePlatformTypeNamesAsync(
+            order.OrderItems.Select(item => item.Product.PlatformId),
+            cancellationToken);
 
-        if (verification.Status != PaymentStatus.Paid)
+        var response = new FulfillmentResponse
         {
-            await unitOfWork.ExecuteInTransactionAsync(_ =>
-            {
-                payment.PaymentStatus = verification.Status;
-                payment.UpdatedAt = DateTime.UtcNow;
-                unitOfWork.Payment.Update(payment);
-                return Task.CompletedTask;
-            }, cancellationToken);
+            Order = order.Adapt<OrderDTO>(),
+            PaymentStatus = payment.PaymentStatus,
+            Fulfilled = true,
+            // Devices never produce a CardIssuance row, so this is the only place a
+            // cash-on-delivery device's BeIN eligibility is surfaced - once cash is collected
+            // (CashCollectionService.RecordAsync), a repeat confirm call reaches here and the
+            // placeholder now exists, flipping this entry's Status to Issued.
+            Cards = DevicePremiumBeinItems(order)
+                .Select(item => BuildDevicePremiumCardEntry(item, codPlatformTypeNames))
+                .ToList()
+        };
 
-            return new FulfillmentResponse
-            {
-                Order = order.Adapt<OrderDTO>(),
-                PaymentStatus = verification.Status,
-                Fulfilled = false,
-                Error = "Payment is not completed."
-            };
-        }
+        return (payment.Id, order.Id, response);
+    }
+
+    private async Task<FulfillmentResponse> BuildNotCompletedResponseAsync(
+        Guid localPaymentId,
+        PaymentVerificationResult verification,
+        CancellationToken cancellationToken)
+    {
+        // paymentGatewayService.VerifyPaymentAsync already persisted this status (and, for a
+        // failure, restored the cart) in its own transaction - just reload the current state to
+        // report it; nothing here needs to write anything.
+        var orderId = await unitOfWork.Payment
+            .FindByCondition(p => p.Id == localPaymentId, trackChanges: false)
+            .Select(p => p.OrderId)
+            .SingleAsync(cancellationToken);
+
+        var order = await unitOfWork.Order
+            .FindByCondition(o => o.Id == orderId, trackChanges: false)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("The order for this payment was not found.");
+
+        return new FulfillmentResponse
+        {
+            Order = order.Adapt<OrderDTO>(),
+            PaymentStatus = verification.Status,
+            Fulfilled = false,
+            Error = "Payment is not completed."
+        };
+    }
+
+    private async Task<FulfillmentResponse> FulfillPaidOrderAsync(
+        Guid localPaymentId,
+        CancellationToken cancellationToken)
+    {
+        var payment = await unitOfWork.Payment
+            .FindByCondition(p => p.Id == localPaymentId, trackChanges: true)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Payment was not found.");
+
+        var order = await unitOfWork.Order
+            .FindByCondition(o => o.Id == payment.OrderId, trackChanges: true)
+            .Include(o => o.OrderItems)
+                .ThenInclude(i => i.Product)
+            .Include(o => o.OrderItems)
+                .ThenInclude(i => i.BeinConnectSubscription)
+            .Include(o => o.Delivery)
+            .Include(o => o.Payment)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("The order for this payment was not found.");
 
         var requiresDelivery = deliveryDispatchService.RequiresDispatch(order);
 
@@ -162,6 +211,9 @@ public sealed class FulfillmentService(
             if (order.Status is OrderStatus.Draft or OrderStatus.Pending)
                 order.Status = OrderStatus.Processing;
 
+            // Normally already durably dispatched by paymentGatewayService.VerifyPaymentAsync
+            // above (same shouldDispatch condition, same order). Kept as a defensive fallback for
+            // an order reaching here without having gone through that path.
             if (requiresDelivery && order.DeliveryId is null)
             {
                 var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
@@ -192,10 +244,15 @@ public sealed class FulfillmentService(
             foreach (var subscription in newBeinSubscriptions)
                 unitOfWork.BeinConnectSubscription.Create(subscription);
 
+            // A device needing delivery only reflects the courier's progress here when every
+            // digital item in the same order has also finished issuing - otherwise a bundled card
+            // that failed or is still pending would be silently hidden behind "Sent".
             order.Status = requiresDelivery
-                ? order.Delivery?.Status == DeliveryStatus.Pending
+                ? !fulfilled
                     ? OrderStatus.Processing
-                    : OrderStatus.Sent
+                    : order.Delivery?.Status == DeliveryStatus.Pending
+                        ? OrderStatus.Processing
+                        : OrderStatus.Sent
                 : fulfilled ? OrderStatus.Delivered : OrderStatus.Processing;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);

@@ -77,11 +77,27 @@ public sealed class OrderService(
     {
         var lockKey = await Repository.FindByCondition(order => order.Id == id, false)
             .Select(order => order.PaymentId ?? order.Id).FirstOrDefaultAsync();
-        return await UnitOfWork.ExecuteWithTransactionLockAsync(lockKey,
-            _ => UpdateCoreAsync(id, dto));
+
+        // The field update commits as its own transaction before dispatch is even attempted, and
+        // dispatch (a real, non-reversible courier call) commits as a second, separate one. That
+        // way a failure saving the dispatch result can never roll back the fact that the order
+        // was approved, and - just as important - a later, unrelated save error can never roll
+        // back a courier dispatch that already happened for real, which would otherwise get
+        // silently repeated the next time this endpoint is retried.
+        var updated = await UnitOfWork.ExecuteWithTransactionLockAsync(lockKey,
+            _ => ApplyFieldUpdateAsync(id, dto));
+        if (updated is null)
+            return null;
+
+        var (entity, shouldDispatch) = updated.Value;
+        if (shouldDispatch)
+            entity = await UnitOfWork.ExecuteWithTransactionLockAsync(lockKey,
+                ct => DispatchOrderAsync(id, ct));
+
+        return entity.Adapt<OrderDTO>();
     }
 
-    private async Task<OrderDTO?> UpdateCoreAsync(Guid id, OrderUpdateDTO dto)
+    private async Task<(Order Entity, bool ShouldDispatch)?> ApplyFieldUpdateAsync(Guid id, OrderUpdateDTO dto)
     {
         var entity = await Repository
             .FindByCondition(e => e.Id == id, trackChanges: true)
@@ -91,7 +107,7 @@ public sealed class OrderService(
             .Include(e => e.OrderItems)
                 .ThenInclude(item => item.BeinConnectSubscription)
             .FirstOrDefaultAsync();
-        if (entity is null) return default;
+        if (entity is null) return null;
 
         var cashPending = entity.Payment is { Provider: PaymentProvider.CashOnDelivery, PaymentStatus: PaymentStatus.Pending };
         if (cashPending && dto.Status == OrderStatus.Confirmed)
@@ -114,21 +130,32 @@ public sealed class OrderService(
                              entity.DeliveryId is null &&
                              deliveryDispatchService.RequiresDispatch(entity);
 
-        await UnitOfWork.ExecuteInTransactionAsync(async ct =>
-        {
-            if (shouldDispatch)
-            {
-                var delivery = await deliveryDispatchService.DispatchAsync(entity, ct);
-                entity.DeliveryId = delivery.Id;
-                entity.Delivery = delivery;
-                entity.Status = delivery.Status == DeliveryStatus.Pending
-                    ? OrderStatus.Processing
-                    : OrderStatus.Sent;
-            }
+        Repository.Update(entity);
 
-            Repository.Update(entity);
-        });
+        return (entity, shouldDispatch);
+    }
 
-        return entity.Adapt<OrderDTO>();
+    private async Task<Order> DispatchOrderAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var entity = await Repository
+            .FindByCondition(e => e.Id == id, trackChanges: true)
+            .Include(e => e.OrderItems)
+                .ThenInclude(item => item.Product)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException($"Order '{id}' was not found for dispatch.");
+
+        if (entity.DeliveryId is not null)
+            return entity;
+
+        var delivery = await deliveryDispatchService.DispatchAsync(entity, cancellationToken);
+        entity.DeliveryId = delivery.Id;
+        entity.Delivery = delivery;
+        entity.Status = delivery.Status == DeliveryStatus.Pending
+            ? OrderStatus.Processing
+            : OrderStatus.Sent;
+        entity.UpdatedAt = DateTime.UtcNow;
+        Repository.Update(entity);
+
+        return entity;
     }
 }
