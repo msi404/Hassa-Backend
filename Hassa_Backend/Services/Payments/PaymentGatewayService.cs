@@ -503,8 +503,35 @@ public sealed class PaymentGatewayService(
         return updated;
     }
 
-    private async Task ApplyResultAsync(Payment payment, PaymentVerificationResult result, CancellationToken cancellationToken)
+    private Task ApplyResultAsync(Payment payment, PaymentVerificationResult result, CancellationToken cancellationToken)
+        => unitOfWork.ExecuteWithTransactionLockAsync(payment.OrderId, async ct =>
+        {
+            await ApplyResultCoreAsync(payment, result, ct);
+            return true;
+        }, cancellationToken);
+
+    private async Task ApplyResultCoreAsync(Payment payment, PaymentVerificationResult result, CancellationToken cancellationToken)
     {
+        // The provider request ran before the order lock was acquired; another callback may
+        // have committed in the meantime. Read scalar state without the tracked entity cache.
+        payment.PaymentStatus = await unitOfWork.Payment
+            .FindByCondition(p => p.Id == payment.Id, trackChanges: false)
+            .Select(p => p.PaymentStatus)
+            .SingleAsync(cancellationToken);
+        // A delayed failure must never reopen an order whose payment already succeeded.
+        if (payment.PaymentStatus == PaymentStatus.Paid &&
+            result.Status is PaymentStatus.Pending or PaymentStatus.Failed)
+        {
+            result.Status = PaymentStatus.Paid;
+            result.Error = null;
+            return;
+        }
+
+        var currentOrder = await unitOfWork.Order
+            .FindByCondition(o => o.Id == payment.OrderId, trackChanges: false)
+            .Select(o => new { o.PaymentId, o.Status, o.PaymentStatus })
+            .FirstOrDefaultAsync(cancellationToken);
+
         var order = await unitOfWork.Order
             .FindByCondition(o => o.Id == payment.OrderId, trackChanges: true)
             .Include(o => o.OrderItems)
@@ -512,6 +539,16 @@ public sealed class PaymentGatewayService(
             .Include(o => o.OrderItems)
                 .ThenInclude(item => item.BeinConnectSubscription)
             .FirstOrDefaultAsync(cancellationToken);
+
+        // Failed attempts remain in the ledger after the cart is made retryable. Their later
+        // callbacks must not change or fulfill the cart, or replace a newer payment attempt.
+        if (currentOrder?.PaymentId != payment.Id)
+            order = null;
+        else if (order is not null)
+        {
+            order.Status = currentOrder.Status;
+            order.PaymentStatus = currentOrder.PaymentStatus;
+        }
 
         var paymentStatusChanged = payment.PaymentStatus != result.Status;
         UserPaymentMethod? pendingPaymentMethod = null;
@@ -598,6 +635,9 @@ public sealed class PaymentGatewayService(
 
             if (order is not null)
             {
+                var restoreCart = result.Status == PaymentStatus.Failed &&
+                                  order.Status is OrderStatus.Draft or OrderStatus.Pending &&
+                                  order.DeliveryId is null;
                 order.PaymentStatus = result.Status;
                 order.Status = result.Status switch
                 {
@@ -606,6 +646,13 @@ public sealed class PaymentGatewayService(
                     PaymentStatus.Refunded => OrderStatus.Refunded,
                     _ => order.Status
                 };
+                if (restoreCart)
+                {
+                    order.Status = OrderStatus.Draft;
+                    order.PaymentStatus = PaymentStatus.Pending;
+                    order.PaymentId = null;
+                    order.Payment = null;
+                }
                 order.UpdatedAt = DateTime.UtcNow;
                 unitOfWork.Order.Update(order);
 

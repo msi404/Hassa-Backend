@@ -322,21 +322,9 @@ public sealed class CheckoutService(
                 payment.ProviderErrorCode);
         }
 
-        // Cash initiation already commits the pending order under its lock. A later write
-        // here could overwrite a delivery confirmation that completed in the meantime.
-        if (payment.Provider != PaymentProvider.CashOnDelivery)
-        {
-            await unitOfWork.ExecuteInTransactionAsync(_ =>
-            {
-                // Token charges may complete synchronously and PaymentGatewayService may already have
-                // confirmed/dispatched the order. Do not regress it back to Pending.
-                if (payment.Status == PaymentStatus.Pending)
-                    order.Status = OrderStatus.Pending;
-                order.UpdatedAt = DateTime.UtcNow;
-                unitOfWork.Order.Update(order);
-                return Task.CompletedTask;
-            }, cancellationToken);
-        }
+        // The gateway service already persisted the payment and order state. Writing the
+        // initiation snapshot again could overwrite a callback that restored a failed cart
+        // or completed the order while the provider request was returning.
 
         return new CheckoutResponse
         {

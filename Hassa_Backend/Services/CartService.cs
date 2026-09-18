@@ -38,6 +38,7 @@ public sealed class CartService(
         await LoadProductPlatformsAsync([product], trackChanges: false, cancellationToken);
 
         var cart = await LoadCartAsync(userId, trackChanges: true, cancellationToken);
+        EnsureCartIsEditable(cart);
         var existingItem = cart?.OrderItems.FirstOrDefault(i => i.ProductId == product.Id);
         var requestedQuantity = (existingItem?.Quantity ?? 0) + dto.Quantity;
         EnsureProductCanBeReserved(product, requestedQuantity, cart);
@@ -118,6 +119,7 @@ public sealed class CartService(
             throw new CartException("All products in an offer must use the same currency.");
 
         var cart = await LoadCartAsync(userId, trackChanges: true, cancellationToken);
+        EnsureCartIsEditable(cart);
         if (cart?.OfferId is not null)
             throw new CartException("The cart already contains an offer.", StatusCodes.Status409Conflict);
 
@@ -271,11 +273,16 @@ public sealed class CartService(
     private async Task<Order?> LoadCartAsync(Guid userId, bool trackChanges, CancellationToken cancellationToken)
     {
         var cart = await unitOfWork.Order
-            .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges)
+            .FindByCondition(o => o.UserId == userId &&
+                (o.Status == OrderStatus.Draft ||
+                 (o.Status == OrderStatus.Pending && o.PaymentStatus == PaymentStatus.Pending &&
+                  (o.Payment == null || o.Payment.Provider != PaymentProvider.CashOnDelivery))), trackChanges)
             .IgnoreQueryFilters()
             .Where(o => !o.IsDeleted)
             .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
                 .ThenInclude(i => i.Product)
+            .OrderBy(o => o.Status == OrderStatus.Draft ? 0 : 1)
+            .ThenByDescending(o => o.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (cart is not null)
@@ -327,6 +334,7 @@ public sealed class CartService(
                 && !(fallbackProductsById?.TryGetValue(item.ProductId, out product) ?? false))
                 continue;
 
+            itemDto.CartLimit = product.CartLimit;
             itemDto.ActualPrice = product.CardActualPrice;
             itemDto.ActualCurrency = product.CardCurrency;
 
@@ -437,8 +445,18 @@ public sealed class CartService(
     }
 
     private async Task<Order> RequireCartAsync(CancellationToken cancellationToken)
-        => await LoadCartAsync(RequireUserId(), trackChanges: true, cancellationToken)
+    {
+        var cart = await LoadCartAsync(RequireUserId(), trackChanges: true, cancellationToken)
             ?? throw new CartException("The cart is empty.", StatusCodes.Status404NotFound);
+        EnsureCartIsEditable(cart);
+        return cart;
+    }
+
+    private static void EnsureCartIsEditable(Order? cart)
+    {
+        if (cart is not null && cart.Status != OrderStatus.Draft)
+            throw new CartException("This cart is already being checked out.", StatusCodes.Status409Conflict);
+    }
 
     private static void EnsureProductCanBeReserved(Product product, int quantity, Order? cart)
     {
