@@ -37,21 +37,21 @@ public sealed class FulfillmentService(
         CancellationToken cancellationToken = default)
     {
         // The confirm request carries the gateway reference. Resolve it once, then use the
-        // local payment id as the shared lock key and for all internal payment operations.
-        var localPaymentId = await unitOfWork.Payment
+        // local payment and order ids to serialize fulfillment with callbacks and cart retries.
+        var paymentIdentity = await unitOfWork.Payment
             .FindByCondition(
                 payment => payment.ProviderReference == paymentId.ToString() || payment.Id == paymentId, 
                 trackChanges: false)
-            .Select(payment => payment.Id)
+            .Select(payment => new { payment.Id, payment.OrderId })
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (localPaymentId == Guid.Empty)
+        if (paymentIdentity is null)
             throw new InvalidOperationException("Payment was not found.");
 
         return await unitOfWork.ExecuteWithTransactionLockAsync(
-            localPaymentId,
+            new[] { paymentIdentity.Id, paymentIdentity.OrderId },
             transactionCancellationToken => ConfirmAndFulfillCoreAsync(
-                localPaymentId,
+                paymentIdentity.Id,
                 transactionCancellationToken),
             cancellationToken);
     }
@@ -82,10 +82,11 @@ public sealed class FulfillmentService(
         if (order.UserId != userId)
             throw new InvalidOperationException("This payment does not belong to the current user.");
 
+        if (order.PaymentId != payment.Id)
+            throw new InvalidOperationException("This payment is no longer the current order payment.");
+
         if (payment.Provider == PaymentProvider.CashOnDelivery)
         {
-            if (order.PaymentId != payment.Id)
-                throw new InvalidOperationException("This payment is no longer the current order payment.");
             if (order.Status is OrderStatus.Cancelled or OrderStatus.Rejected or OrderStatus.Refunded ||
                 order.Delivery?.Status == DeliveryStatus.Failed ||
                 payment.PaymentStatus is PaymentStatus.Failed or PaymentStatus.Refunded)

@@ -51,6 +51,8 @@ namespace Hassa_Backend.Models.DTOs.Store
         public bool OutOfStock { get; set; }
         public string Currency { get; set; } = string.Empty;
         public decimal Price { get; set; }
+        /// <summary>Maximum quantity per cart. Values at or below zero mean unlimited.</summary>
+        public decimal CartLimit { get; set; }
         public decimal? CardActualPrice { get; set; }
         public string? CardCurrency { get; set; }
     }

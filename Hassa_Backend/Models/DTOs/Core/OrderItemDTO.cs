@@ -9,6 +9,11 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string Name { get; set; } = string.Empty;
         public string? ProductImagePath { get; set; }
         public int Quantity { get; set; }
+        /// <summary>
+        /// Current product quantity limit, populated in cart responses. Values at or below zero
+        /// mean unlimited; null means the limit was not loaded for this response.
+        /// </summary>
+        public decimal? CartLimit { get; set; }
         public string Currency { get; set; } = string.Empty;
         public decimal UnitPrice { get; set; }
         public decimal Subtotal { get; set; }
