@@ -236,6 +236,8 @@ public sealed class PaymentGatewayService(
             order.PaymentStatus = result.Status == PaymentStatus.Failed
                 ? PaymentStatus.Pending
                 : result.Status;
+            if (result.Status == PaymentStatus.Failed)
+                FailedPaymentCartRecovery.Restore(order);
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
             return Task.CompletedTask;
@@ -580,6 +582,8 @@ public sealed class PaymentGatewayService(
         var shouldFinalizePaidOrder = result.Status == PaymentStatus.Paid &&
                                       order is not null &&
                                       order.Status is OrderStatus.Draft or OrderStatus.Pending;
+        var shouldRestoreCart = result.Status == PaymentStatus.Failed &&
+                                order is not null && FailedPaymentCartRecovery.CanRestore(order);
 
         var shouldCreateBeinSubscriptions = result.Status == PaymentStatus.Paid &&
             order is not null && order.OrderItems.Any(item =>
@@ -595,6 +599,7 @@ public sealed class PaymentGatewayService(
             && !shouldCapturePaymentMethod
             && !shouldUpdatePendingPaymentMethod
             && !shouldFinalizePaidOrder
+            && !shouldRestoreCart
             && !shouldCreateBeinSubscriptions
             && !shouldQueuePaidWebhook)
             return;
@@ -635,9 +640,6 @@ public sealed class PaymentGatewayService(
 
             if (order is not null)
             {
-                var restoreCart = result.Status == PaymentStatus.Failed &&
-                                  order.Status is OrderStatus.Draft or OrderStatus.Pending &&
-                                  order.DeliveryId is null;
                 order.PaymentStatus = result.Status;
                 order.Status = result.Status switch
                 {
@@ -646,13 +648,8 @@ public sealed class PaymentGatewayService(
                     PaymentStatus.Refunded => OrderStatus.Refunded,
                     _ => order.Status
                 };
-                if (restoreCart)
-                {
-                    order.Status = OrderStatus.Draft;
-                    order.PaymentStatus = PaymentStatus.Pending;
-                    order.PaymentId = null;
-                    order.Payment = null;
-                }
+                if (shouldRestoreCart)
+                    FailedPaymentCartRecovery.Restore(order);
                 order.UpdatedAt = DateTime.UtcNow;
                 unitOfWork.Order.Update(order);
 

@@ -7,8 +7,10 @@ using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Interfaces;
+using Hassa_Backend.Services.Payments;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace Hassa_Backend.Services;
 
@@ -16,7 +18,8 @@ public sealed class CartService(
     IUnitOfWork unitOfWork,
     ICartReservationService reservationService,
     ICatalogProviderFactory? catalogProviderFactory = null,
-    ILogger<CartService>? logger = null) : ICartService
+    ILogger<CartService>? logger = null,
+    IPaymentGatewayService? paymentGatewayService = null) : ICartService
 {
     public async Task<OrderDTO?> GetCartAsync(CancellationToken cancellationToken = default)
     {
@@ -213,7 +216,7 @@ public sealed class CartService(
             {
                 cart.ClearDeliveryInformation();
                 unitOfWork.OrderItem.Delete(item);
-                unitOfWork.Order.Delete(cart);
+                DeleteCart(cart);
             }
             else
             {
@@ -240,7 +243,7 @@ public sealed class CartService(
             if (cart.OrderItems.Count == 0)
             {
                 cart.ClearDeliveryInformation();
-                unitOfWork.Order.Delete(cart);
+                DeleteCart(cart);
             }
             else
             {
@@ -263,19 +266,23 @@ public sealed class CartService(
             await EnsureCartStillDraftAsync(cart.Id, ct);
             foreach (var item in cart.OrderItems.ToList())
                 unitOfWork.OrderItem.Delete(item);
-            unitOfWork.Order.Delete(cart);
+            DeleteCart(cart);
             return true;
         }, cancellationToken);
 
         return null;
     }
 
-    private async Task<Order?> LoadCartAsync(Guid userId, bool trackChanges, CancellationToken cancellationToken)
+    private async Task<Order?> LoadCartAsync(
+        Guid userId, bool trackChanges, CancellationToken cancellationToken, bool refreshPayment = true)
     {
         var cart = await unitOfWork.Order
             .FindByCondition(o => o.UserId == userId &&
                 (o.Status == OrderStatus.Draft ||
-                 (o.Status == OrderStatus.Pending && o.PaymentStatus == PaymentStatus.Pending &&
+                 ((o.Status == OrderStatus.Pending ||
+                   (o.Status == OrderStatus.Rejected && o.Payment != null && o.Payment.PaymentStatus == PaymentStatus.Failed)) &&
+                  o.PaymentStatus != PaymentStatus.Paid && o.PaymentStatus != PaymentStatus.Refunded &&
+                  o.DeliveryId == null &&
                   (o.Payment == null || o.Payment.Provider != PaymentProvider.CashOnDelivery))), trackChanges)
             .IgnoreQueryFilters()
             .Where(o => !o.IsDeleted)
@@ -284,6 +291,29 @@ public sealed class CartService(
             .OrderBy(o => o.Status == OrderStatus.Draft ? 0 : 1)
             .ThenByDescending(o => o.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
+
+        if (refreshPayment && cart?.PaymentId is { } paymentId)
+        {
+            var restored = await FailedPaymentCartRecovery.TryRestoreAsync(unitOfWork, cart.Id, cancellationToken);
+            if (!restored && paymentGatewayService is not null && cart.Status == OrderStatus.Pending)
+            {
+                try
+                {
+                    // A missed/delayed webhook must not leave a declined payment locking cart
+                    // edits until the next background reconciliation run.
+                    await paymentGatewayService.VerifyPaymentAsync(paymentId, cancellationToken);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or JsonException)
+                {
+                    logger?.LogWarning(ex, "Could not refresh payment {PaymentId} for cart {CartId}.", paymentId, cart.Id);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    logger?.LogWarning("Payment refresh timed out for cart {CartId}.", cart.Id);
+                }
+            }
+            return await LoadCartAsync(userId, trackChanges, cancellationToken, refreshPayment: false);
+        }
 
         if (cart is not null)
             await LoadProductPlatformsAsync(
@@ -456,6 +486,15 @@ public sealed class CartService(
     {
         if (cart is not null && cart.Status != OrderStatus.Draft)
             throw new CartException("This cart is already being checked out.", StatusCodes.Status409Conflict);
+    }
+
+    private void DeleteCart(Order cart)
+    {
+        // Setting the soft-delete fields directly avoids EF cascading a tracked order deletion
+        // into the failed payment attempts that must remain available for audit/callbacks.
+        cart.IsDeleted = true;
+        cart.DeletedAt = DateTime.UtcNow;
+        unitOfWork.Order.Update(cart);
     }
 
     private static void EnsureProductCanBeReserved(Product product, int quantity, Order? cart)
