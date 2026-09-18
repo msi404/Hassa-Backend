@@ -127,7 +127,12 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
         return new InitiatePaymentResult
         {
             ProviderReference = payment.PaymentId,
-            RedirectUrl = payment.FormUrl ?? string.Empty,
+            // A form URL can also accompany a server-side token charge. In that mode,
+            // pending payments are confirmed through status checks/webhooks, not a browser.
+            // Completed or rejected charges never require the customer to open the form.
+            RedirectUrl = status == PaymentStatus.Pending && !body.WithoutAuthenticate
+                ? payment.FormUrl ?? string.Empty
+                : string.Empty,
             Status = status,
             RawResponse = content,
             Error = failureReason,

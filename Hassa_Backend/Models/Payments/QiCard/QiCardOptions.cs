@@ -20,8 +20,8 @@ public class QiCardOptions
     /// https://developers-gate.qi.iq/docs/mobile-sdk/api-reference
     public string DefaultTokenType { get; set; } = "AUTH";
 
-    /// Enables a server-side saved-token charge without starting a new 3DS challenge. The REST
-    /// checkout flow cannot complete a challenge because it has no browser/SDK interaction.
+    /// Enables a server-side saved-token charge without starting a new 3DS challenge.
+    /// Pending charges in this mode use status checks/webhooks instead of a browser redirect.
     /// Enable only for terminals where QiCard has approved this token-charge capability.
     public bool AllowUnauthenticatedTokenCharges { get; set; }
 }
