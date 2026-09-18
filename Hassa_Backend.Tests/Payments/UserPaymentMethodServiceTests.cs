@@ -481,6 +481,7 @@ public sealed partial class UserPaymentMethodServiceTests
 
         Assert.Equal(PaymentStatus.Failed, result.Status);
         var draft = await fixture.Context.Orders.SingleAsync();
+        Assert.Equal(OrderStatus.Draft, draft.Status);
         Assert.Null(draft.PaymentId);
         Assert.Equal(PaymentStatus.Pending, draft.PaymentStatus);
         Assert.Equal(PaymentStatus.Failed, (await fixture.Context.Payments.SingleAsync()).PaymentStatus);
@@ -570,6 +571,10 @@ public sealed partial class UserPaymentMethodServiceTests
             NullLogger<PaymentGatewayService>.Instance);
 
         await service.InitiatePaymentAsync(order.Id, PaymentProvider.ZainCash);
+        Assert.Equal(OrderStatus.Draft, order.Status);
+        // Checkout validates and freezes the restored draft again before each new attempt.
+        order.Status = OrderStatus.Pending;
+        await fixture.Context.SaveChangesAsync();
         await service.InitiatePaymentAsync(order.Id, PaymentProvider.ZainCash);
 
         Assert.Equal(2, gateway.PaymentAttemptIds.Count);

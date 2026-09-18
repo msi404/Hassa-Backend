@@ -210,7 +210,7 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
         {
             return new PaymentVerificationResult
             {
-                Status = PaymentStatus.Failed,
+                Status = PaymentStatus.Pending,
                 ProviderReference = providerReference,
                 RawResponse = content,
                 Error = "QiCard returned an unreadable payment status."
@@ -220,7 +220,7 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
         {
             return new PaymentVerificationResult
             {
-                Status = PaymentStatus.Failed,
+                Status = PaymentStatus.Pending,
                 ProviderReference = providerReference,
                 RawResponse = content,
                 Error = "QiCard returned an unreadable payment status."

@@ -143,7 +143,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
             _logger.LogError("Tabadul getOrderStatus.do returned HTTP {StatusCode}: {Response}", response.StatusCode, content);
             return new PaymentVerificationResult
             {
-                Status = PaymentStatus.Failed,
+                Status = PaymentStatus.Pending,
                 ProviderReference = providerReference,
                 RawResponse = content,
                 Error = $"Tabadul returned HTTP {response.StatusCode}."
@@ -157,7 +157,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
             _logger.LogError("Tabadul getOrderStatus.do failed: {Response}", content);
             return new PaymentVerificationResult
             {
-                Status = PaymentStatus.Failed,
+                Status = PaymentStatus.Pending,
                 ProviderReference = providerReference,
                 RawResponse = content,
                 Error = status?.ErrorMessage ?? "Tabadul returned an unreadable order status."

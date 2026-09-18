@@ -8,6 +8,9 @@ using Hassa_Backend.Services.Payments;
 using Hassa_Backend.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Hassa_Backend.Models.Payments.QiCard;
+using Hassa_Backend.Models.Payments.Tabadul;
 using Xunit;
 
 namespace Hassa_Backend.Tests.Payments;
@@ -101,10 +104,163 @@ public sealed partial class UserPaymentMethodServiceTests
         Assert.Null(await cartService.GetCartAsync());
     }
 
+    [Theory]
+    [InlineData("get", false)]
+    [InlineData("update", false)]
+    [InlineData("remove", false)]
+    [InlineData("clear", false)]
+    [InlineData("add", false)]
+    [InlineData("get", true)]
+    [InlineData("update", true)]
+    [InlineData("remove", true)]
+    [InlineData("clear", true)]
+    [InlineData("add", true)]
+    public async Task Cart_operations_recover_failed_payments_without_waiting_for_a_callback(string action, bool alreadyRecorded)
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var product = new Product
+        {
+            Id = Guid.NewGuid(), Title = "Editable card", Currency = "IQD", Price = 1000,
+            IsPublished = true, CartLimit = 5, BrandId = Guid.NewGuid(), PlatformId = Guid.NewGuid()
+        };
+        fixture.Context.Products.Add(product);
+        await fixture.Context.SaveChangesAsync();
+        var gateway = new RetryCartGateway { ResultStatus = PaymentStatus.Failed };
+        var payments = new PaymentGatewayService(fixture.UnitOfWork, new PaymentGatewayFactory([gateway]),
+            fixture.Service, new NoDeliveryDispatchService(), NullLogger<PaymentGatewayService>.Instance);
+        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService(), paymentGatewayService: payments);
+        var initial = await cart.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 2 });
+        var itemId = Assert.Single(initial.OrderItems).Id!.Value;
+        var order = await fixture.Context.Orders.SingleAsync();
+        order.Status = OrderStatus.Pending;
+        await fixture.Context.SaveChangesAsync();
+        await payments.InitiatePaymentAsync(order.Id, PaymentProvider.QiCard);
+        if (alreadyRecorded)
+        {
+            var payment = await fixture.Context.Payments.SingleAsync();
+            payment.PaymentStatus = PaymentStatus.Failed;
+            await fixture.Context.SaveChangesAsync();
+        }
+        fixture.Context.ChangeTracker.Clear();
+
+        OrderDTO? result = action switch
+        {
+            "update" => await cart.UpdateItemAsync(itemId, 3),
+            "remove" => await cart.RemoveItemAsync(itemId),
+            "clear" => await cart.ClearAsync(),
+            "add" => await cart.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 1 }),
+            _ => await cart.GetCartAsync()
+        };
+
+        var stored = await fixture.Context.Orders.IgnoreQueryFilters().SingleAsync();
+        Assert.Equal(OrderStatus.Draft, stored.Status);
+        Assert.Equal(PaymentStatus.Pending, stored.PaymentStatus);
+        Assert.Null(stored.PaymentId);
+        Assert.Equal(alreadyRecorded ? 0 : 1, gateway.VerificationCount);
+        Assert.Equal(PaymentStatus.Failed, (await fixture.Context.Payments.SingleAsync()).PaymentStatus);
+        if (action is "remove" or "clear")
+        {
+            Assert.Null(result);
+            Assert.True(stored.IsDeleted);
+        }
+        else
+        {
+            Assert.NotNull(result);
+            Assert.Equal(initial.Status, result.Status);
+            Assert.Null(result.PaymentId);
+            Assert.Equal(action == "get" ? 2 : 3, Assert.Single(result.OrderItems).Quantity);
+        }
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Pending)]
+    [InlineData(OrderStatus.Rejected)]
+    public async Task Repeated_recorded_failure_repairs_the_order_even_without_a_payment_status_change(OrderStatus status)
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var order = new Order { Id = Guid.NewGuid(), UserId = userId, Status = status, PaymentStatus = PaymentStatus.Failed };
+        var payment = new Payment
+        {
+            Id = Guid.NewGuid(), OrderId = order.Id, Provider = PaymentProvider.QiCard,
+            ProviderReference = Guid.NewGuid().ToString(), PaymentStatus = PaymentStatus.Failed
+        };
+        order.PaymentId = payment.Id;
+        fixture.Context.Orders.Add(order);
+        fixture.Context.Payments.Add(payment);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+        var gateway = new RetryCartGateway { ResultStatus = PaymentStatus.Failed };
+        var service = new PaymentGatewayService(fixture.UnitOfWork, new PaymentGatewayFactory([gateway]),
+            fixture.Service, new NoDeliveryDispatchService(), NullLogger<PaymentGatewayService>.Instance);
+
+        await service.VerifyPaymentAsync(payment.Id);
+
+        var restored = await fixture.Context.Orders.SingleAsync();
+        Assert.Equal(OrderStatus.Draft, restored.Status);
+        Assert.Null(restored.PaymentId);
+        Assert.Equal(PaymentStatus.Pending, restored.PaymentStatus);
+        Assert.Empty(await fixture.Context.PaymentTransactions.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unresolved_payment_still_prevents_cart_changes(bool providerUnavailable)
+    {
+        await using var fixture = CreateFixture();
+        var userId = Guid.NewGuid();
+        ConfigureCurrentUser(userId);
+        var product = new Product { Id = Guid.NewGuid(), IsPublished = true, Currency = "IQD", Price = 1000 };
+        fixture.Context.Products.Add(product);
+        await fixture.Context.SaveChangesAsync();
+        var gateway = new RetryCartGateway { Unavailable = providerUnavailable };
+        var payments = new PaymentGatewayService(fixture.UnitOfWork, new PaymentGatewayFactory([gateway]),
+            fixture.Service, new NoDeliveryDispatchService(), NullLogger<PaymentGatewayService>.Instance);
+        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService(), paymentGatewayService: payments);
+        var initial = await cart.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 1 });
+        var order = await fixture.Context.Orders.SingleAsync();
+        order.Status = OrderStatus.Pending;
+        await fixture.Context.SaveChangesAsync();
+        var payment = await payments.InitiatePaymentAsync(order.Id, PaymentProvider.QiCard);
+
+        await Assert.ThrowsAsync<CartException>(() => cart.RemoveItemAsync(Assert.Single(initial.OrderItems).Id!.Value));
+        Assert.Equal(OrderStatus.Pending, order.Status);
+        Assert.Equal(payment.PaymentId, order.PaymentId);
+        Assert.Single(await fixture.Context.OrderItems.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("qi", "not-json", 200)]
+    [InlineData("qi", "null", 200)]
+    [InlineData("tabadul", "not-json", 200)]
+    [InlineData("tabadul", "{\"errorCode\":\"6\",\"errorMessage\":\"Unavailable\"}", 200)]
+    [InlineData("tabadul", "unavailable", 503)]
+    public async Task Unreadable_payment_status_is_not_a_decline_that_unlocks_the_cart(string provider, string body, int httpStatus)
+    {
+        var client = new HttpClient(new CapturingHandler(new HttpResponseMessage((System.Net.HttpStatusCode)httpStatus)
+        {
+            Content = new StringContent(body)
+        }));
+        IPaymentGateway gateway = provider == "qi"
+            ? new QiCardGateway(client, Options.Create(new QiCardOptions { BaseUrl = "https://provider/" }), NullLogger<QiCardGateway>.Instance)
+            : new TabadulGateway(client, Options.Create(new TabadulOptions { BaseUrl = "https://provider/" }), NullLogger<TabadulGateway>.Instance);
+
+        var result = await gateway.VerifyAsync("payment-reference");
+
+        Assert.Equal(PaymentStatus.Pending, result.Status);
+        Assert.NotNull(result.Error);
+    }
+
     private sealed class RetryCartGateway : IPaymentGateway
     {
         public PaymentProvider Provider => PaymentProvider.QiCard;
         public PaymentStatus ResultStatus { get; set; } = PaymentStatus.Pending;
+        public int VerificationCount { get; private set; }
+        public bool Unavailable { get; set; }
 
         public Task<InitiatePaymentResult> InitiateAsync(InitiatePaymentRequest request, CancellationToken cancellationToken = default)
             => Task.FromResult(new InitiatePaymentResult
@@ -114,11 +270,16 @@ public sealed partial class UserPaymentMethodServiceTests
             });
 
         public Task<PaymentVerificationResult> VerifyAsync(string providerReference, CancellationToken cancellationToken = default)
-            => Task.FromResult(new PaymentVerificationResult
+        {
+            VerificationCount++;
+            if (Unavailable)
+                throw new HttpRequestException("Provider unavailable.");
+            return Task.FromResult(new PaymentVerificationResult
             {
                 ProviderReference = providerReference, Status = ResultStatus,
                 Error = ResultStatus == PaymentStatus.Failed ? "Payment declined." : null
             });
+        }
 
         public Task<PaymentVerificationResult> HandleCallbackAsync(PaymentCallbackData data, CancellationToken cancellationToken = default)
             => VerifyAsync(data.RawBody, cancellationToken);
