@@ -12,6 +12,9 @@
 
 .dev/*
 
+# Local documentation
+/docs/
+
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
 

@@ -286,7 +286,7 @@ public sealed partial class UserPaymentMethodServiceTests
         fixture.Context.Products.Add(product);
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
-        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService(), new NoDeliveryDispatchService());
 
         var cart = await service.AddItemAsync(new AddCartItemDTO
         {
@@ -372,6 +372,7 @@ public sealed partial class UserPaymentMethodServiceTests
         var service = new CartService(
             fixture.UnitOfWork,
             new NoCartReservationService(),
+            new NoDeliveryDispatchService(),
             new FixedCatalogProvider(123, 10));
 
         var cart = await service.GetCartAsync();
@@ -414,7 +415,7 @@ public sealed partial class UserPaymentMethodServiceTests
         };
         fixture.Context.Products.Add(product);
         await fixture.Context.SaveChangesAsync();
-        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService(), new NoDeliveryDispatchService());
         var cart = await service.AddItemAsync(new AddCartItemDTO
         {
             ProductId = product.Id,
@@ -436,7 +437,7 @@ public sealed partial class UserPaymentMethodServiceTests
     {
         await using var fixture = CreateFixture();
         ConfigureCurrentUser(Guid.NewGuid());
-        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+        var service = new CartService(fixture.UnitOfWork, new NoCartReservationService(), new NoDeliveryDispatchService());
 
         var exception = await Assert.ThrowsAsync<CartException>(
             () => service.UpdateItemAsync(Guid.NewGuid(), 1));
