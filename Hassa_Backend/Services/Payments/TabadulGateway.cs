@@ -36,22 +36,31 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
 
     public Task<InitiatePaymentResult> InitiateAsync(InitiatePaymentRequest request, CancellationToken cancellationToken = default)
     {
+        if (request.SavePaymentMethod)
+            RequireUserId(request.UserId);
+
         var returnUrl = string.IsNullOrWhiteSpace(request.ReturnUrl)
             ? _options.ReturnUrl
             : request.ReturnUrl;
 
-        return RegisterOrderAsync(request.OrderReference, request.Amount, returnUrl, request.UserId, bindingId: null, cancellationToken);
+        return RegisterOrderAsync(request.OrderReference, request.Amount, returnUrl,
+            request.SavePaymentMethod ? request.UserId : null, bindingId: null, cancellationToken);
     }
 
     public Task<InitiatePaymentResult> InitiateTokenizationAsync(TokenizationRequest request, CancellationToken cancellationToken = default)
         => throw new NotSupportedException(
-            "Tabadul does not support saving a card without a real payment - a binding is created " +
-            "(when EPG chooses to) as a side effect of the customer's first paid order.");
+            "Save your Tabadul card during checkout to use it for future purchases.");
 
     public Task<InitiatePaymentResult> ChargeTokenAsync(ChargeTokenRequest request, CancellationToken cancellationToken = default)
+    {
+        RequireUserId(request.UserId);
+        if (string.IsNullOrWhiteSpace(request.Token))
+            throw new InvalidOperationException("A saved Tabadul binding is required.");
+
         // Per the doc, an order with a bindingId is still redirected to a hosted page where only
         // the CVC must be entered - this is not a silent server-side charge like QiCard's.
-        => RegisterOrderAsync(request.OrderReference, request.Amount, _options.ReturnUrl, request.UserId, request.Token, cancellationToken);
+        return RegisterOrderAsync(request.OrderReference, request.Amount, _options.ReturnUrl, request.UserId, request.Token, cancellationToken);
+    }
 
     private async Task<InitiatePaymentResult> RegisterOrderAsync(
         string orderReference,
@@ -73,8 +82,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
             ["returnUrl"] = returnUrl
         };
 
-        // Lets EPG associate any binding it creates with this user. Sent whenever known, on both a
-        // fresh payment and a pay-by-binding one - clientId is what "Managing bindings" keys off of.
+        // Associate a binding with the user only when saving a new card or using a saved one.
         if (userId.HasValue)
             form["clientId"] = userId.Value.ToString();
 
@@ -86,7 +94,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
 
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogError("Tabadul register.do returned HTTP {StatusCode}: {Response}", response.StatusCode, content);
+            _logger.LogError("Tabadul register.do returned HTTP {StatusCode}.", response.StatusCode);
             return new InitiatePaymentResult
             {
                 Status = PaymentStatus.Failed,
@@ -103,7 +111,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
             || string.IsNullOrWhiteSpace(registration.OrderId)
             || string.IsNullOrWhiteSpace(registration.FormUrl))
         {
-            _logger.LogError("Tabadul register.do failed: {Response}", content);
+            _logger.LogError("Tabadul register.do failed with code {ErrorCode}.", registration?.ErrorCode);
             return new InitiatePaymentResult
             {
                 Status = PaymentStatus.Failed,
@@ -140,7 +148,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
 
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogError("Tabadul getOrderStatus.do returned HTTP {StatusCode}: {Response}", response.StatusCode, content);
+            _logger.LogError("Tabadul getOrderStatus.do returned HTTP {StatusCode}.", response.StatusCode);
             return new PaymentVerificationResult
             {
                 Status = PaymentStatus.Pending,
@@ -154,7 +162,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
 
         if (status is null || HasError(status.ErrorCode))
         {
-            _logger.LogError("Tabadul getOrderStatus.do failed: {Response}", content);
+            _logger.LogError("Tabadul getOrderStatus.do failed with code {ErrorCode}.", status?.ErrorCode);
             return new PaymentVerificationResult
             {
                 Status = PaymentStatus.Pending,
@@ -165,24 +173,33 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
         }
 
         var mappedStatus = MapStatus(status.OrderStatus);
-        var bindingId = mappedStatus == PaymentStatus.Paid
-            ? await TryFetchBindingIdAsync(providerReference, cancellationToken)
-            : null;
+        TabadulOrderStatusResponse? bindingStatus = null;
+        if (mappedStatus == PaymentStatus.Paid)
+        {
+            bindingStatus = ReadBindingId(status) is not null
+                ? status
+                : await TryFetchBindingAsync(providerReference, cancellationToken);
+        }
+        var bindingId = bindingStatus is null ? null : ReadBindingId(bindingStatus);
+        var card = bindingStatus?.CardAuthInfo ?? status.CardAuthInfo;
 
         return new PaymentVerificationResult
         {
             Status = mappedStatus,
             ProviderReference = providerReference,
             RawResponse = content,
-            Token = bindingId
+            Token = bindingId,
+            TokenType = bindingId is null ? null : "binding",
+            CardLastFour = mappedStatus == PaymentStatus.Paid
+                ? ReadLastFour(card?.MaskedPan ?? card?.Pan ?? bindingStatus?.Pan ?? status.Pan)
+                : null,
+            CardBrand = mappedStatus == PaymentStatus.Paid ? card?.PaymentSystem : null
         };
     }
 
-    /// Best-effort capture of a binding created for this order. The shared doc doesn't include
-    /// getOrderStatusExtended.do's response schema, so BindingId (TabadulOrderStatusExtendedResponse)
-    /// is a guess at the field name - confirm against a real sandbox response and adjust if this
-    /// comes up empty. Never lets a lookup failure affect the real payment result.
-    private async Task<string?> TryFetchBindingIdAsync(string orderId, CancellationToken cancellationToken)
+    /// Best-effort capture through the existing extended-status fallback. A lookup failure must
+    /// not turn a successful payment into a failure; pending card setup can be verified again.
+    private async Task<TabadulOrderStatusExtendedResponse?> TryFetchBindingAsync(string orderId, CancellationToken cancellationToken)
     {
         try
         {
@@ -201,10 +218,16 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
             }
 
             var extended = Deserialize<TabadulOrderStatusExtendedResponse>(response.Content);
-            if (extended is null || HasError(extended.ErrorCode) || string.IsNullOrWhiteSpace(extended.BindingId))
+            if (extended is null || HasError(extended.ErrorCode)
+                || (extended.OrderStatus.HasValue && MapStatus(extended.OrderStatus) != PaymentStatus.Paid)
+                || ReadBindingId(extended) is null)
                 return null;
 
-            return extended.BindingId;
+            return extended;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -237,7 +260,8 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
         IDictionary<string, string> form,
         CancellationToken cancellationToken)
     {
-        var response = await _httpClient.PostAsync(path, new FormUrlEncodedContent(form), cancellationToken);
+        using var body = new FormUrlEncodedContent(form);
+        using var response = await _httpClient.PostAsync(path, body, cancellationToken);
         var content = await response.Content.ReadAsStringAsync(cancellationToken);
         return new TabadulHttpResponse(content, (int)response.StatusCode, response.IsSuccessStatusCode);
     }
@@ -250,7 +274,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
         }
         catch (JsonException ex)
         {
-            _logger.LogError(ex, "Tabadul returned an unparseable response: {Response}", content);
+            _logger.LogError(ex, "Tabadul returned an unparseable response.");
             return null;
         }
     }
@@ -261,6 +285,20 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
         var value = query.FirstOrDefault(entry => string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
+
+    private static void RequireUserId(Guid? userId)
+    {
+        if (!userId.HasValue || userId.Value == Guid.Empty)
+            throw new InvalidOperationException("A customer ID is required for Tabadul saved cards.");
+    }
+
+    private static string? ReadBindingId(TabadulOrderStatusResponse status)
+        => !string.IsNullOrWhiteSpace(status.BindingInfo?.BindingId)
+            ? status.BindingInfo.BindingId
+            : !string.IsNullOrWhiteSpace(status.BindingId) ? status.BindingId : null;
+
+    private static string? ReadLastFour(string? pan)
+        => pan is { Length: >= 4 } && pan[^4..].All(char.IsAsciiDigit) ? pan[^4..] : null;
 
     /// EPG OrderStatus values: 0 registered but not paid, 1 approved (one-phase) or held
     /// (two-phase), 2 deposited, 3 authorization reversed, 4 refunded, 6 authorization declined.
