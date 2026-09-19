@@ -44,15 +44,12 @@ public sealed partial class UserPaymentMethodServiceTests
             fixture.Service, new NoDeliveryDispatchService(), NullLogger<PaymentGatewayService>.Instance);
         var first = await service.InitiatePaymentAsync(order.Id, PaymentProvider.QiCard);
 
-        // The submitted items remain visible, and edits cannot create a second cart while charging.
-        var pendingCart = await cartService.GetCartAsync();
-        Assert.NotNull(pendingCart);
-        Assert.Equal(OrderStatus.Pending, pendingCart.Status);
-        Assert.Equal(initialItem.Id, Assert.Single(pendingCart.OrderItems).Id);
-        await Assert.ThrowsAsync<CartException>(() => cartService.AddItemAsync(
-            new AddCartItemDTO { ProductId = product.Id, Quantity = 1 }));
+        // While the checkout is unresolved, the order is never surfaced as "the cart" at all —
+        // the user isn't stuck behind it and can shop again immediately.
+        Assert.Null(await cartService.GetCartAsync());
         await Assert.ThrowsAsync<CartException>(() => cartService.UpdateItemAsync(initialItem.Id!.Value, 3));
-        await Assert.ThrowsAsync<CartException>(() => cartService.ClearAsync());
+        await Assert.ThrowsAsync<CartException>(() => cartService.RemoveItemAsync(initialItem.Id!.Value));
+        Assert.Null(await cartService.ClearAsync());
 
         gateway.ResultStatus = PaymentStatus.Failed;
         if (failurePath == "callback")
@@ -105,17 +102,11 @@ public sealed partial class UserPaymentMethodServiceTests
     }
 
     [Theory]
-    [InlineData("get", false)]
-    [InlineData("update", false)]
-    [InlineData("remove", false)]
-    [InlineData("clear", false)]
-    [InlineData("add", false)]
-    [InlineData("get", true)]
-    [InlineData("update", true)]
-    [InlineData("remove", true)]
-    [InlineData("clear", true)]
-    [InlineData("add", true)]
-    public async Task Cart_operations_recover_failed_payments_without_waiting_for_a_callback(string action, bool alreadyRecorded)
+    [InlineData("get")]
+    [InlineData("update")]
+    [InlineData("remove")]
+    [InlineData("clear")]
+    public async Task Cart_operations_treat_an_unresolved_pending_order_as_no_cart(string action)
     {
         await using var fixture = CreateFixture();
         var userId = Guid.NewGuid();
@@ -127,51 +118,35 @@ public sealed partial class UserPaymentMethodServiceTests
         };
         fixture.Context.Products.Add(product);
         await fixture.Context.SaveChangesAsync();
-        var gateway = new RetryCartGateway { ResultStatus = PaymentStatus.Failed };
-        var payments = new PaymentGatewayService(fixture.UnitOfWork, new PaymentGatewayFactory([gateway]),
-            fixture.Service, new NoDeliveryDispatchService(), NullLogger<PaymentGatewayService>.Instance);
-        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService(), paymentGatewayService: payments);
+        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService());
         var initial = await cart.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 2 });
         var itemId = Assert.Single(initial.OrderItems).Id!.Value;
         var order = await fixture.Context.Orders.SingleAsync();
         order.Status = OrderStatus.Pending;
         await fixture.Context.SaveChangesAsync();
-        await payments.InitiatePaymentAsync(order.Id, PaymentProvider.QiCard);
-        if (alreadyRecorded)
-        {
-            var payment = await fixture.Context.Payments.SingleAsync();
-            payment.PaymentStatus = PaymentStatus.Failed;
-            await fixture.Context.SaveChangesAsync();
-        }
         fixture.Context.ChangeTracker.Clear();
 
-        OrderDTO? result = action switch
+        // No Draft exists for this user, so the Pending order (still awaiting its gateway result)
+        // must never be treated as "the cart" — regardless of which operation is called.
+        switch (action)
         {
-            "update" => await cart.UpdateItemAsync(itemId, 3),
-            "remove" => await cart.RemoveItemAsync(itemId),
-            "clear" => await cart.ClearAsync(),
-            "add" => await cart.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 1 }),
-            _ => await cart.GetCartAsync()
-        };
+            case "update":
+                await Assert.ThrowsAsync<CartException>(() => cart.UpdateItemAsync(itemId, 3));
+                break;
+            case "remove":
+                await Assert.ThrowsAsync<CartException>(() => cart.RemoveItemAsync(itemId));
+                break;
+            case "clear":
+                Assert.Null(await cart.ClearAsync());
+                break;
+            default:
+                Assert.Null(await cart.GetCartAsync());
+                break;
+        }
 
-        var stored = await fixture.Context.Orders.IgnoreQueryFilters().SingleAsync();
-        Assert.Equal(OrderStatus.Draft, stored.Status);
-        Assert.Equal(PaymentStatus.Pending, stored.PaymentStatus);
-        Assert.Null(stored.PaymentId);
-        Assert.Equal(alreadyRecorded ? 0 : 1, gateway.VerificationCount);
-        Assert.Equal(PaymentStatus.Failed, (await fixture.Context.Payments.SingleAsync()).PaymentStatus);
-        if (action is "remove" or "clear")
-        {
-            Assert.Null(result);
-            Assert.True(stored.IsDeleted);
-        }
-        else
-        {
-            Assert.NotNull(result);
-            Assert.Equal(initial.Status, result.Status);
-            Assert.Null(result.PaymentId);
-            Assert.Equal(action == "get" ? 2 : 3, Assert.Single(result.OrderItems).Quantity);
-        }
+        var stored = await fixture.Context.Orders.SingleAsync();
+        Assert.Equal(OrderStatus.Pending, stored.Status);
+        Assert.Single(await fixture.Context.OrderItems.ToListAsync());
     }
 
     [Theory]
@@ -206,10 +181,8 @@ public sealed partial class UserPaymentMethodServiceTests
         Assert.Empty(await fixture.Context.PaymentTransactions.ToListAsync());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Unresolved_payment_still_prevents_cart_changes(bool providerUnavailable)
+    [Fact]
+    public async Task Unresolved_payment_still_prevents_cart_changes()
     {
         await using var fixture = CreateFixture();
         var userId = Guid.NewGuid();
@@ -217,10 +190,10 @@ public sealed partial class UserPaymentMethodServiceTests
         var product = new Product { Id = Guid.NewGuid(), IsPublished = true, Currency = "IQD", Price = 1000 };
         fixture.Context.Products.Add(product);
         await fixture.Context.SaveChangesAsync();
-        var gateway = new RetryCartGateway { Unavailable = providerUnavailable };
+        var gateway = new RetryCartGateway();
         var payments = new PaymentGatewayService(fixture.UnitOfWork, new PaymentGatewayFactory([gateway]),
             fixture.Service, new NoDeliveryDispatchService(), NullLogger<PaymentGatewayService>.Instance);
-        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService(), paymentGatewayService: payments);
+        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService());
         var initial = await cart.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 1 });
         var order = await fixture.Context.Orders.SingleAsync();
         order.Status = OrderStatus.Pending;
@@ -259,8 +232,6 @@ public sealed partial class UserPaymentMethodServiceTests
     {
         public PaymentProvider Provider => PaymentProvider.QiCard;
         public PaymentStatus ResultStatus { get; set; } = PaymentStatus.Pending;
-        public int VerificationCount { get; private set; }
-        public bool Unavailable { get; set; }
 
         public Task<InitiatePaymentResult> InitiateAsync(InitiatePaymentRequest request, CancellationToken cancellationToken = default)
             => Task.FromResult(new InitiatePaymentResult
@@ -270,16 +241,11 @@ public sealed partial class UserPaymentMethodServiceTests
             });
 
         public Task<PaymentVerificationResult> VerifyAsync(string providerReference, CancellationToken cancellationToken = default)
-        {
-            VerificationCount++;
-            if (Unavailable)
-                throw new HttpRequestException("Provider unavailable.");
-            return Task.FromResult(new PaymentVerificationResult
+            => Task.FromResult(new PaymentVerificationResult
             {
                 ProviderReference = providerReference, Status = ResultStatus,
                 Error = ResultStatus == PaymentStatus.Failed ? "Payment declined." : null
             });
-        }
 
         public Task<PaymentVerificationResult> HandleCallbackAsync(PaymentCallbackData data, CancellationToken cancellationToken = default)
             => VerifyAsync(data.RawBody, cancellationToken);
