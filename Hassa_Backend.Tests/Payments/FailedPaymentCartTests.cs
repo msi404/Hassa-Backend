@@ -33,7 +33,7 @@ public sealed partial class UserPaymentMethodServiceTests
         };
         fixture.Context.Products.Add(product);
         await fixture.Context.SaveChangesAsync();
-        var cartService = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+        var cartService = new CartService(fixture.UnitOfWork, new NoCartReservationService(), new NoDeliveryDispatchService());
         var initialCart = await cartService.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 2 });
         var initialItem = Assert.Single(initialCart.OrderItems);
         var order = await fixture.Context.Orders.SingleAsync();
@@ -118,7 +118,7 @@ public sealed partial class UserPaymentMethodServiceTests
         };
         fixture.Context.Products.Add(product);
         await fixture.Context.SaveChangesAsync();
-        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService(), new NoDeliveryDispatchService());
         var initial = await cart.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 2 });
         var itemId = Assert.Single(initial.OrderItems).Id!.Value;
         var order = await fixture.Context.Orders.SingleAsync();
@@ -193,7 +193,7 @@ public sealed partial class UserPaymentMethodServiceTests
         var gateway = new RetryCartGateway();
         var payments = new PaymentGatewayService(fixture.UnitOfWork, new PaymentGatewayFactory([gateway]),
             fixture.Service, new NoDeliveryDispatchService(), NullLogger<PaymentGatewayService>.Instance);
-        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService());
+        var cart = new CartService(fixture.UnitOfWork, new NoCartReservationService(), new NoDeliveryDispatchService());
         var initial = await cart.AddItemAsync(new AddCartItemDTO { ProductId = product.Id, Quantity = 1 });
         var order = await fixture.Context.Orders.SingleAsync();
         order.Status = OrderStatus.Pending;

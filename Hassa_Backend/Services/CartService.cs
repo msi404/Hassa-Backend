@@ -6,6 +6,7 @@ using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Catalog;
+using Hassa_Backend.Services.Deliveries;
 using Hassa_Backend.Services.Interfaces;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,7 @@ namespace Hassa_Backend.Services;
 public sealed class CartService(
     IUnitOfWork unitOfWork,
     ICartReservationService reservationService,
+    IDeliveryDispatchService deliveryDispatchService,
     ICatalogProviderFactory? catalogProviderFactory = null,
     ILogger<CartService>? logger = null) : ICartService
 {
@@ -320,11 +322,20 @@ public sealed class CartService(
         }
     }
 
-    private static OrderDTO ToCartDto(Order cart, IEnumerable<Product>? fallbackProducts = null)
+    private OrderDTO ToCartDto(Order cart, IEnumerable<Product>? fallbackProducts = null)
     {
-        var dto = cart.Adapt<OrderDTO>();
-        var itemsById = cart.OrderItems.ToDictionary(item => item.Id);
         var fallbackProductsById = fallbackProducts?.ToDictionary(product => product.Id);
+        foreach (var item in cart.OrderItems)
+        {
+            if (item.Product is null
+                && fallbackProductsById?.TryGetValue(item.ProductId, out var product) == true)
+                item.Product = product;
+        }
+
+        var dto = cart.Adapt<OrderDTO>();
+        dto.DeliveryFee = deliveryDispatchService.GetDeliveryFee(cart);
+        dto.TotalAmount = Math.Max(0, dto.Subtotal - dto.DiscountAmount + dto.TaxAmount + dto.DeliveryFee);
+        var itemsById = cart.OrderItems.ToDictionary(item => item.Id);
 
         foreach (var itemDto in dto.OrderItems)
         {

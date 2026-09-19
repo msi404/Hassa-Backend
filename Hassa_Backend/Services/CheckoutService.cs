@@ -392,6 +392,7 @@ public sealed class CheckoutService(
         var subtotal = order.OrderItems.Sum(i => i.Subtotal);
         var existingDiscount = order.OrderItems.Sum(i => i.DiscountAmount);
         var tax = order.OrderItems.Sum(i => i.TaxAmount);
+        var deliveryFee = deliveryDispatchService.GetDeliveryFee(order);
 
         return new PromotionPreviewResponse
         {
@@ -401,7 +402,8 @@ public sealed class CheckoutService(
             ExistingDiscountAmount = existingDiscount,
             PromotionDiscountAmount = promotion.DiscountAmount,
             TaxAmount = tax,
-            TotalAmount = Math.Max(0, subtotal - existingDiscount - promotion.DiscountAmount + tax)
+            DeliveryFee = deliveryFee,
+            TotalAmount = Math.Max(0, subtotal - existingDiscount - promotion.DiscountAmount + tax + deliveryFee)
         };
     }
 
