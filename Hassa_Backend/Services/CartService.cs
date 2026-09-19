@@ -7,10 +7,8 @@ using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Catalog;
 using Hassa_Backend.Services.Interfaces;
-using Hassa_Backend.Services.Payments;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
 
 namespace Hassa_Backend.Services;
 
@@ -18,8 +16,7 @@ public sealed class CartService(
     IUnitOfWork unitOfWork,
     ICartReservationService reservationService,
     ICatalogProviderFactory? catalogProviderFactory = null,
-    ILogger<CartService>? logger = null,
-    IPaymentGatewayService? paymentGatewayService = null) : ICartService
+    ILogger<CartService>? logger = null) : ICartService
 {
     public async Task<OrderDTO?> GetCartAsync(CancellationToken cancellationToken = default)
     {
@@ -274,46 +271,21 @@ public sealed class CartService(
     }
 
     private async Task<Order?> LoadCartAsync(
-        Guid userId, bool trackChanges, CancellationToken cancellationToken, bool refreshPayment = true)
+        Guid userId, bool trackChanges, CancellationToken cancellationToken)
     {
+        // Only a Draft order is ever surfaced as "the cart". An order mid-checkout (Pending) or
+        // one whose last payment attempt was declined (Rejected) is never handed back here — the
+        // payment pipeline (PaymentGatewayService.ApplyResultAsync) restores it to Draft itself as
+        // soon as that attempt is known to have failed, so the user is free to start a new cart in
+        // the meantime instead of being stuck behind an unresolved checkout.
         var cart = await unitOfWork.Order
-            .FindByCondition(o => o.UserId == userId &&
-                (o.Status == OrderStatus.Draft ||
-                 ((o.Status == OrderStatus.Pending ||
-                   (o.Status == OrderStatus.Rejected && o.Payment != null && o.Payment.PaymentStatus == PaymentStatus.Failed)) &&
-                  o.PaymentStatus != PaymentStatus.Paid && o.PaymentStatus != PaymentStatus.Refunded &&
-                  o.DeliveryId == null &&
-                  (o.Payment == null || o.Payment.Provider != PaymentProvider.CashOnDelivery))), trackChanges)
+            .FindByCondition(o => o.UserId == userId && o.Status == OrderStatus.Draft, trackChanges)
             .IgnoreQueryFilters()
             .Where(o => !o.IsDeleted)
             .Include(o => o.OrderItems.Where(i => !i.IsDeleted))
                 .ThenInclude(i => i.Product)
-            .OrderBy(o => o.Status == OrderStatus.Draft ? 0 : 1)
-            .ThenByDescending(o => o.CreatedAt)
+            .OrderByDescending(o => o.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
-
-        if (refreshPayment && cart?.PaymentId is { } paymentId)
-        {
-            var restored = await FailedPaymentCartRecovery.TryRestoreAsync(unitOfWork, cart.Id, cancellationToken);
-            if (!restored && paymentGatewayService is not null && cart.Status == OrderStatus.Pending)
-            {
-                try
-                {
-                    // A missed/delayed webhook must not leave a declined payment locking cart
-                    // edits until the next background reconciliation run.
-                    await paymentGatewayService.VerifyPaymentAsync(paymentId, cancellationToken);
-                }
-                catch (Exception ex) when (ex is HttpRequestException or JsonException)
-                {
-                    logger?.LogWarning(ex, "Could not refresh payment {PaymentId} for cart {CartId}.", paymentId, cart.Id);
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    logger?.LogWarning("Payment refresh timed out for cart {CartId}.", cart.Id);
-                }
-            }
-            return await LoadCartAsync(userId, trackChanges, cancellationToken, refreshPayment: false);
-        }
 
         if (cart is not null)
             await LoadProductPlatformsAsync(
