@@ -9,6 +9,7 @@ public class BannerDTO : BaseDTO
     public string Description { get; set; } = string.Empty;
     public string DescriptionEn { get; set; } = string.Empty;
     public string ImagePath { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
     public BannerLocation Location { get; set; }
 }
 
@@ -19,6 +20,7 @@ public class BannerCreateDTO
     public string Description { get; set; } = string.Empty;
     public string DescriptionEn { get; set; } = string.Empty;
     public string ImagePath { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
     public BannerLocation Location { get; set; }
 }
 
@@ -29,6 +31,7 @@ public class BannerUpdateDTO
     public string Description { get; set; } = string.Empty;
     public string DescriptionEn { get; set; } = string.Empty;
     public string ImagePath { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
     public BannerLocation Location { get; set; }
 }
 

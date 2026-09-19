@@ -498,6 +498,10 @@ namespace Hassa_Backend.Migrations
                     b.Property<int>("Location")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
