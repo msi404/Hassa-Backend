@@ -65,6 +65,7 @@ public sealed class ControllerSecurityTests
     [InlineData(typeof(PaymentTransactionsController))]
     [InlineData(typeof(RolePermissionController))]
     [InlineData(typeof(UploadController))]
+    [InlineData(typeof(UsersController))]
     public void ProtectedDashboardControllersRequireDynamicPermission(Type controller)
         => AssertDynamicAuth(controller);
 

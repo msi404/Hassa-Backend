@@ -24,7 +24,9 @@ namespace Hassa_Backend.Services.Auth
 
     public class AuthService : IAuthServices
     {
-        private const int AccountNotVerifiedCode = 222;
+        // A correct password is never enough on its own - every login must also clear an OTP
+        // challenge sent to the account's phone number (2FA), regardless of prior activation.
+        private const int OtpVerificationRequiredCode = 222;
 
         private readonly AppData _context;
         private readonly UserManager<User> _userManager;
@@ -51,6 +53,7 @@ namespace Hassa_Backend.Services.Auth
             if (form is null || (string.IsNullOrWhiteSpace(form.Username) && string.IsNullOrWhiteSpace(form.phoneNumber)))
                 return BaseResponse<LoginResDTO>.Fail("Username or phone number is required.", 400);
 
+            var formattedPhoneNumber = "964" + form.phoneNumber;
             var user = await _userManager.Users
                 .FirstOrDefaultAsync(u =>
                     (form.Username != null && u.UserName == form.Username) ||
@@ -68,12 +71,14 @@ namespace Hassa_Backend.Services.Auth
 
             await _userManager.ResetAccessFailedCountAsync(user);
 
-            if (!user.IsOTPActivated)
-                return BaseResponse<LoginResDTO>.Fail(user.PhoneNumber ?? string.Empty, AccountNotVerifiedCode);
+            
+            var otpResult = await _otp.GenerateAndSendOtpAsync(formattedPhoneNumber ?? string.Empty, form.OtpChannel);
+            if (!otpResult.IsSuccess)
+                return BaseResponse<LoginResDTO>.Fail(
+                    otpResult.Message ?? "Failed to send verification code.",
+                    otpResult.StateCode);
 
-            var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? Roles.User;
-
-            return await IssueLoginResponseAsync(user, role, "Login Successful");
+            return BaseResponse<LoginResDTO>.Fail(user.PhoneNumber ?? string.Empty, OtpVerificationRequiredCode);
         }
 
         public async Task<BaseResponse<string>> Register(RegisterDTO form)
@@ -103,7 +108,9 @@ namespace Hassa_Backend.Services.Auth
             // Verify the code before looking up the user - a code can only be valid for a phone
             // number that actually received it, so this can't be used to probe for account
             // existence (M-10). The old "User not found" check ran first and leaked exactly that.
-            var verification = await _otp.VerifyOtpAsync(form.PhoneNumber, form.OTPCode);
+            var formattedPhoneNumber = "964" + form.PhoneNumber;
+
+            var verification = await _otp.VerifyOtpAsync(formattedPhoneNumber, form.OTPCode);
             if (!verification.IsSuccess)
                 return BaseResponse<LoginResDTO>.Fail(verification.Message ?? "Invalid or expired OTP", verification.StateCode);
 
@@ -123,6 +130,8 @@ namespace Hassa_Backend.Services.Auth
             }
 
             var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault() ?? Roles.User;
+            if (role == "Customer")
+                return BaseResponse<LoginResDTO>.Fail("Invalid Creds", 401);
 
             return await IssueLoginResponseAsync(user, role, "Verification complete");
         }

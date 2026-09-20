@@ -4,6 +4,7 @@ using Hassa_Backend.Models.Whatsapp;
 using Hassa_Backend.Services;
 using Hassa_Backend.Services.Auth;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -16,7 +17,12 @@ public sealed class OtpConcurrencyTests
     {
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var sms = new CapturingSmsService();
-        var service = new OTPService(cache, new UnusedWhatsAppService(), sms, NullLogger<OTPService>.Instance);
+        var service = new OTPService(
+            cache,
+            new UnusedWhatsAppService(),
+            sms,
+            new StubEnvironment { EnvironmentName = Environments.Production },
+            NullLogger<OTPService>.Instance);
         const string phone = "9647801234567";
 
         var generated = await service.GenerateAndSendOtpAsync(phone, OtpDeliveryChannel.SMS);
@@ -28,6 +34,26 @@ public sealed class OtpConcurrencyTests
 
         var afterLimit = await service.VerifyOtpAsync(phone, sms.Code!);
         Assert.False(afterLimit.IsSuccess);
+    }
+
+    [Fact]
+    public async Task TestingEnvironmentIssuesADeterministicCodeWithoutCallingTheProvider()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var sms = new CapturingSmsService();
+        var service = new OTPService(
+            cache,
+            new UnusedWhatsAppService(),
+            sms,
+            new StubEnvironment { EnvironmentName = "Testing" },
+            NullLogger<OTPService>.Instance);
+        const string phone = "9647801234568";
+
+        var generated = await service.GenerateAndSendOtpAsync(phone, OtpDeliveryChannel.SMS);
+
+        Assert.True(generated.IsSuccess);
+        Assert.Null(sms.Code); // the provider is never called under Testing
+        Assert.True((await service.VerifyOtpAsync(phone, "000000")).IsSuccess);
     }
 
     private sealed class CapturingSmsService : ISmsService
@@ -53,5 +79,13 @@ public sealed class OtpConcurrencyTests
             string language,
             string code,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class StubEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Production;
+        public string ApplicationName { get; set; } = "Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
     }
 }
