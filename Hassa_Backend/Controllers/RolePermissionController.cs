@@ -82,6 +82,13 @@ namespace Hassa_Backend.Controllers
             return Ok(roles);
         }
 
+        [HttpGet("role-names")]
+        public async Task<IActionResult> GetRoleNames()
+        {
+            var roleNames = await _rolePermissionService.GetRoleNamesAsync();
+            return Ok(roleNames);
+        }
+
         [HttpGet("get-permissions")]
         public async Task<IActionResult> Getpermissions()
         {

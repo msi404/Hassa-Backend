@@ -13,6 +13,10 @@ namespace Hassa_Backend.Services.Auth
         Task<bool> AssignPermissionToRoleAsync(string roleName, string subject, string action, IEnumerable<string> callerRoles);
         Task<bool> RemovePermissionFromRoleAsync(string roleName, string subject, string action);
         Task<List<ApplicationRole>> GetRoles();
+
+        /// <summary>Just the role names - no permissions, no Identity bookkeeping fields - for
+        /// callers that only need to list/select a role (e.g. a role dropdown).</summary>
+        Task<List<string>> GetRoleNamesAsync();
         Task<List<Permission>> GetPermissions();
         Task<bool> AssignRoleToUserAsync(Guid userId, string roleName, IEnumerable<string> callerRoles);
         Task<bool> RemoveRoleFromUserAsync(Guid userId, string roleName);
@@ -118,6 +122,15 @@ namespace Hassa_Backend.Services.Auth
             return await _roleManager.Roles
                 .Include(r => r.RolePermissions)
                 .ThenInclude(rp => rp.Permission)
+                .ToListAsync();
+        }
+
+        public async Task<List<string>> GetRoleNamesAsync()
+        {
+            return await _roleManager.Roles
+                .Where(r => r.Name != null)
+                .OrderBy(r => r.Name)
+                .Select(r => r.Name!)
                 .ToListAsync();
         }
 
