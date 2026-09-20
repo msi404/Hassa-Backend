@@ -53,7 +53,7 @@ namespace Hassa_Backend.Services.Auth
             if (form is null || (string.IsNullOrWhiteSpace(form.Username) && string.IsNullOrWhiteSpace(form.phoneNumber)))
                 return BaseResponse<LoginResDTO>.Fail("Username or phone number is required.", 400);
 
-            var formattedPhoneNumber = "964" + form.phoneNumber;
+            
             var user = await _userManager.Users
                 .FirstOrDefaultAsync(u =>
                     (form.Username != null && u.UserName == form.Username) ||
@@ -70,7 +70,7 @@ namespace Hassa_Backend.Services.Auth
             }
 
             await _userManager.ResetAccessFailedCountAsync(user);
-
+            var formattedPhoneNumber = "964" + user.PhoneNumber;
             
             var otpResult = await _otp.GenerateAndSendOtpAsync(formattedPhoneNumber ?? string.Empty, form.OtpChannel);
             if (!otpResult.IsSuccess)
