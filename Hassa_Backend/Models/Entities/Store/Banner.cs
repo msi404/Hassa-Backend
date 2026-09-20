@@ -9,5 +9,6 @@ public class Banner : BaseEntity
     public string Description { get; set; } = string.Empty;
     public string DescriptionEn { get; set; } = string.Empty;
     public string ImagePath { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
     public BannerLocation Location { get; set; }
 }
