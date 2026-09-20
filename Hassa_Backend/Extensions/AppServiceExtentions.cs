@@ -43,6 +43,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Security.Claims;
@@ -669,6 +670,8 @@ public static class AppServicesExtensions
         }
 
         services.AddScoped<IOTPServices, OTPService>();
+        services.TryAddSingleton<TimeProvider>(TimeProvider.System);
+        services.AddScoped<Hassa_Backend.Services.Accounting.AccountingService>();
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IAuthServices, AuthService>();
         services.AddScoped<IRolePermissionService, RolePermissionService>();

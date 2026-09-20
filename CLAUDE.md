@@ -47,6 +47,12 @@ launches the app itself with `ASPNETCORE_ENVIRONMENT=Testing`, which triggers `U
 and seeds only the `Admin` role (see `Program.cs`).
 
 ### EF Core migrations
+EF tools use `AppDataFactory` to load database configuration without starting the application.
+Only `ConnectionStrings:DefaultConnection` is required; JWT and other application startup secrets
+are not needed for migrations. The factory loads the project's appsettings files, local `.env`
+(except in the `Testing` environment), and environment variables. Pass `-- --environment Development`
+to a CLI command to select environment-specific configuration.
+
 ```bash
 dotnet ef migrations add <Name> --project Hassa_Backend/Hassa_Backend.csproj --startup-project Hassa_Backend/Hassa_Backend.csproj
 dotnet ef database update --project Hassa_Backend/Hassa_Backend.csproj --startup-project Hassa_Backend/Hassa_Backend.csproj
