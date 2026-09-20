@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -393,7 +394,12 @@ public sealed partial class UserPaymentMethodServiceTests
         public OtpDeliveryChannel Channel { get; private set; }
         public int Sends { get; private set; }
         public bool FailDelivery { get; init; }
-        public BeinOtpHarness() => Service = new OTPService(cache, this, this, NullLogger<OTPService>.Instance);
+        public BeinOtpHarness() => Service = new OTPService(
+            cache,
+            this,
+            this,
+            new StubEnvironment { EnvironmentName = Environments.Development },
+            NullLogger<OTPService>.Instance);
         public Task<SmsResponse> SendOtpAsync(string phoneNumber, string otp, string language = "en", CancellationToken cancellationToken = default)
         {
             Capture(phoneNumber, otp, OtpDeliveryChannel.SMS);
@@ -413,5 +419,13 @@ public sealed partial class UserPaymentMethodServiceTests
             Channel = channel;
         }
         public void Dispose() => cache.Dispose();
+    }
+
+    private sealed class StubEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Production;
+        public string ApplicationName { get; set; } = "Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
     }
 }

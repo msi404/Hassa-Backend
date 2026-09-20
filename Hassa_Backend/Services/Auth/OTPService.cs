@@ -2,6 +2,7 @@ using Hassa_Backend.Models.DTOs.Auth.OTP;
 using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Enums;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Hosting;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -24,18 +25,29 @@ namespace Hassa_Backend.Services.Auth
         private const int Pbkdf2Iterations = 100_000;
         private const string WhatsAppTemplateName = "auth";
         private const string WhatsAppTemplateLanguage = "ar";
+
+        // The e2e suite runs against real Postgres but has no live SMS/WhatsApp credentials, so
+        // logins that now require an OTP need a deterministic, network-free code to complete with.
+        private const string TestingOtpCode = "000000";
         private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
 
         private readonly IMemoryCache _cache;
         private readonly IWhatsAppService _whatsApp;
         private readonly ISmsService _sms;
+        private readonly IHostEnvironment _environment;
         private readonly ILogger<OTPService> _logger;
 
-        public OTPService(IMemoryCache cache, IWhatsAppService whatsApp, ISmsService sms, ILogger<OTPService> logger)
+        public OTPService(
+            IMemoryCache cache,
+            IWhatsAppService whatsApp,
+            ISmsService sms,
+            IHostEnvironment environment,
+            ILogger<OTPService> logger)
         {
             _cache = cache;
             _whatsApp = whatsApp;
             _sms = sms;
+            _environment = environment;
             _logger = logger;
         }
 
@@ -51,11 +63,15 @@ namespace Hassa_Backend.Services.Auth
             if (normalizedPhoneNumber is null)
                 return BaseResponse<string>.Fail("Invalid Iraqi phone number format.", 400);
 
-            var code = RandomNumericCode(CodeLength);
+            var isTesting = _environment.IsEnvironment("Testing");
+            var code = isTesting ? TestingOtpCode : RandomNumericCode(CodeLength);
 
-            var wasSent = await TrySendAsync(normalizedPhoneNumber, code, channel, cancellationToken);
-            if (!wasSent)
-                return BaseResponse<string>.Fail("Failed to send verification code. Please try again later.", 503);
+            if (!isTesting)
+            {
+                var wasSent = await TrySendAsync(normalizedPhoneNumber, code, channel, cancellationToken);
+                if (!wasSent)
+                    return BaseResponse<string>.Fail("Failed to send verification code. Please try again later.", 503);
+            }
 
             var salt = RandomNumberGenerator.GetBytes(16);
             var entry = new OtpEntry

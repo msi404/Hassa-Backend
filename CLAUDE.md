@@ -167,7 +167,10 @@ redirection and auth.
 classes.
 
 ## Testing conventions
-- `Hassa_Backend.Tests` uses xUnit + EF Core InMemory (no real DB needed for unit tests).
+- `Hassa_Backend.Tests` uses xUnit + EF Core InMemory (no real DB needed for unit tests), organized
+  by topic rather than mirroring the main project 1:1: `Controllers/`, `Payments/` (per-gateway and
+  cart/checkout flows), `LikeCard/` (catalog provider), `Extensions/` (versioning, sorting, exception
+  handlers), `Security/` (auth filter coverage, OTP concurrency, env loading).
 - `Security/ControllerSecurityTests.cs` is a reflection-based guardrail asserting controllers keep
   `[Authorize]` + the dynamic auth filter wired up, and that public DTOs don't leak
   payment/gateway-sensitive fields — extend it when adding controllers or DTOs in sensitive areas

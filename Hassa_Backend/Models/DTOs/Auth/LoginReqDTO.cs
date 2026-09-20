@@ -9,6 +9,9 @@ namespace Hassa_Backend.Models.DTOs.Auth
         public string? Username { get; set; }
         public string? phoneNumber { get; set; }
         public required string Password { get; set; }
+
+        [EnumDataType(typeof(OtpDeliveryChannel))]
+        public OtpDeliveryChannel OtpChannel { get; set; } = OtpDeliveryChannel.SMS;
     }
     public class CustomerLogin
     {

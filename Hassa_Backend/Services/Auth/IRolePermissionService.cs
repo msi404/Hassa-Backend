@@ -17,6 +17,14 @@ namespace Hassa_Backend.Services.Auth
         Task<bool> AssignRoleToUserAsync(Guid userId, string roleName, IEnumerable<string> callerRoles);
         Task<bool> RemoveRoleFromUserAsync(Guid userId, string roleName);
 
+        /// <summary>
+        /// True when the caller may grant/act on <paramref name="roleName"/>: they are SuperAdmin,
+        /// or every permission that role carries is one the caller already holds themselves. Used
+        /// both to gate assigning a role and, per-role, to gate acting on a user who already holds it
+        /// (creating, updating, resetting the password of, or deactivating someone more privileged
+        /// than you is the same escalation risk as handing them that role in the first place).
+        /// </summary>
+        Task<bool> CanAssignRoleAsync(string roleName, IEnumerable<string> callerRoles);
     }
 
     public class RolePermissionService : IRolePermissionService
@@ -42,31 +50,10 @@ namespace Hassa_Backend.Services.Auth
 
         public async Task<bool> AssignRoleToUserAsync(Guid userId, string roleName, IEnumerable<string> callerRoles)
         {
-            var isCallerSuperAdmin = callerRoles.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase);
+            var callerRolesList = callerRoles as ICollection<string> ?? callerRoles.ToList();
 
-            if (!isCallerSuperAdmin)
-            {
-                // SuperAdmin's access is a hardcoded bypass elsewhere, not something reflected in
-                // RolePermissions rows, so the subset check below can't be trusted to gate it.
-                if (string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
-                    return false;
-
-                // A caller can only grant a role that carries no more privilege than they already
-                // hold themselves - otherwise any role with "assign role" permission could hand out
-                // arbitrary, more powerful roles (privilege escalation).
-                var targetRolePermissions = await _context.Roles
-                    .AsNoTracking()
-                    .Where(r => r.Name == roleName)
-                    .SelectMany(r => r.RolePermissions)
-                    .Select(rp => rp.Permission)
-                    .Where(p => p != null)
-                    .Select(p => p!.FullName)
-                    .ToListAsync();
-
-                var callerPermissions = await GetPermissionNamesForRolesAsync(callerRoles);
-                if (targetRolePermissions.Any(p => !callerPermissions.Contains(p)))
-                    return false;
-            }
+            if (!await CanAssignRoleAsync(roleName, callerRolesList))
+                return false;
 
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.Id == userId);
             if (user == null)
@@ -81,6 +68,34 @@ namespace Hassa_Backend.Services.Auth
 
             var result = await _userManager.AddToRoleAsync(user, roleName);
             return result.Succeeded;
+        }
+
+        public async Task<bool> CanAssignRoleAsync(string roleName, IEnumerable<string> callerRoles)
+        {
+            var callerRolesList = callerRoles as ICollection<string> ?? callerRoles.ToList();
+
+            if (callerRolesList.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
+                return true;
+
+            // SuperAdmin's access is a hardcoded bypass elsewhere, not something reflected in
+            // RolePermissions rows, so the subset check below can't be trusted to gate it.
+            if (string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            // A caller can only grant/act on a role that carries no more privilege than they
+            // already hold themselves - otherwise any role with "assign role" (or user-management)
+            // permission could hand out or affect arbitrary, more powerful roles (privilege escalation).
+            var targetRolePermissions = await _context.Roles
+                .AsNoTracking()
+                .Where(r => r.Name == roleName)
+                .SelectMany(r => r.RolePermissions)
+                .Select(rp => rp.Permission)
+                .Where(p => p != null)
+                .Select(p => p!.FullName)
+                .ToListAsync();
+
+            var callerPermissions = await GetPermissionNamesForRolesAsync(callerRolesList);
+            return targetRolePermissions.All(callerPermissions.Contains);
         }
 
         private async Task<HashSet<string>> GetPermissionNamesForRolesAsync(IEnumerable<string> roleNames)

@@ -41,31 +41,41 @@ async function expectNotFound(api: APIRequestContext, route: string) {
   expect(await body<unknown>(response)).toMatchObject({ isSuccess: false, stateCode: 404 });
 }
 
+// Password alone no longer logs anyone in - /api/Auth/login now always responds 222 with the
+// phone number to verify, and only /api/Auth/verify-otp returns tokens. The Testing environment
+// (set by playwright.config.ts's webServer) short-circuits OTP delivery to this fixed code.
+const TestingOtpCode = '000000';
+
+async function loginViaOtp(anonymous: APIRequestContext, username: string, password: string): Promise<string> {
+  const loginResponse = await anonymous.post('/api/Auth/login', { data: { username, password } });
+  expect(loginResponse.status()).toBe(222);
+  const loginEnvelope = await body<null>(loginResponse);
+
+  const verifyResponse = await anonymous.post('/api/Auth/verify-otp', {
+    data: { phoneNumber: loginEnvelope.message, otpCode: TestingOtpCode }
+  });
+  expect(verifyResponse.status()).toBe(200);
+  const verifyEnvelope = await body<{ token: string }>(verifyResponse);
+  return verifyEnvelope.data.token;
+}
+
 async function loginAsAdmin(): Promise<APIRequestContext> {
   const anonymous = await request.newContext({ baseURL });
-  const response = await anonymous.post('/api/Auth/login', {
-    data: { username: 'e2e.admin', password: 'E2eAdmin!12345' }
-  });
-  expect(response.status()).toBe(200);
-  const envelope = await body<{ token: string }>(response);
+  const token = await loginViaOtp(anonymous, 'e2e.admin', 'E2eAdmin!12345');
   await anonymous.dispose();
   return request.newContext({
     baseURL,
-    extraHTTPHeaders: { Authorization: `Bearer ${envelope.data.token}` }
+    extraHTTPHeaders: { Authorization: `Bearer ${token}` }
   });
 }
 
 async function loginAsCustomer(): Promise<APIRequestContext> {
   const anonymous = await request.newContext({ baseURL });
-  const response = await anonymous.post('/api/Auth/login', {
-    data: { username: 'e2e.customer', password: 'E2eCustomer!123' }
-  });
-  expect(response.status()).toBe(200);
-  const envelope = await body<{ token: string }>(response);
+  const token = await loginViaOtp(anonymous, 'e2e.customer', 'E2eCustomer!123');
   await anonymous.dispose();
   return request.newContext({
     baseURL,
-    extraHTTPHeaders: { Authorization: `Bearer ${envelope.data.token}` }
+    extraHTTPHeaders: { Authorization: `Bearer ${token}` }
   });
 }
 

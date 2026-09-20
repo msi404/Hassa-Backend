@@ -672,6 +672,7 @@ public static class AppServicesExtensions
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IAuthServices, AuthService>();
         services.AddScoped<IRolePermissionService, RolePermissionService>();
+        services.AddScoped<IUserAccountService, UserAccountService>();
 
         services.AddScoped<IFileStorageService, FileStorageService>();
 

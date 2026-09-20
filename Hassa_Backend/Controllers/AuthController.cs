@@ -30,19 +30,18 @@ namespace Hassa_Backend.Controllers
             var response = await _authServices.Login(form);
             return StatusCode(response.StateCode, response);
         }
+        [HttpPost("verify-otp")]
+        public async Task<IActionResult> VerifyOTP([FromBody] OTPVerificationDTO form)
+        {
+            var response = await _authServices.VerifyOTP(form);
+            return StatusCode(response.StateCode, response);
+        }
+
 /*
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterDTO form)
         {
             var response = await _authServices.Register(form);
-            return StatusCode(response.StateCode, response);
-        }
-
-
-        [HttpPost("verify-otp")]
-        public async Task<IActionResult> VerifyOTP([FromBody] OTPVerificationDTO form)
-        {
-            var response = await _authServices.VerifyOTP(form);
             return StatusCode(response.StateCode, response);
         }*/
 
