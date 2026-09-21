@@ -11,7 +11,7 @@ namespace Hassa_Backend.Services.Auth
         Task<ApplicationRole> CreateRoleAsync(string roleName);
         Task<Permission> CreatePermissionAsync(string subject, string action);
         Task<bool> AssignPermissionToRoleAsync(string roleName, string subject, string action, IEnumerable<string> callerRoles);
-        Task<bool> RemovePermissionFromRoleAsync(string roleName, string subject, string action);
+        Task<bool> RemovePermissionFromRoleAsync(string roleName, string subject, string action, IEnumerable<string> callerRoles);
         Task<List<ApplicationRole>> GetRoles();
 
         /// <summary>Just the role names - no permissions, no Identity bookkeeping fields - for
@@ -19,7 +19,7 @@ namespace Hassa_Backend.Services.Auth
         Task<List<string>> GetRoleNamesAsync();
         Task<List<Permission>> GetPermissions();
         Task<bool> AssignRoleToUserAsync(Guid userId, string roleName, IEnumerable<string> callerRoles);
-        Task<bool> RemoveRoleFromUserAsync(Guid userId, string roleName);
+        Task<bool> RemoveRoleFromUserAsync(Guid userId, string roleName, IEnumerable<string> callerRoles);
 
         /// <summary>
         /// True when the caller may grant/act on <paramref name="roleName"/>: they are SuperAdmin,
@@ -42,8 +42,13 @@ namespace Hassa_Backend.Services.Auth
             _context = context;
             _userManager = usermanager;
         }
-        public async Task<bool> RemoveRoleFromUserAsync(Guid userId, string roleName)
+        public async Task<bool> RemoveRoleFromUserAsync(Guid userId, string roleName, IEnumerable<string> callerRoles)
         {
+            var callerRolesList = callerRoles as ICollection<string> ?? callerRoles.ToList();
+
+            if (!await CanAssignRoleAsync(roleName, callerRolesList))
+                return false;
+
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.Id == userId);
             if (user == null)
                 return false;
@@ -217,9 +222,24 @@ namespace Hassa_Backend.Services.Auth
             return true;
         }
 
-        public async Task<bool> RemovePermissionFromRoleAsync(string roleName, string subject, string action)
+        public async Task<bool> RemovePermissionFromRoleAsync(string roleName, string subject, string action, IEnumerable<string> callerRoles)
         {
             var fullName = $"{subject}.{action}".ToLowerInvariant();
+
+            // Same privilege-ceiling rule as AssignPermissionToRoleAsync: a caller can only act on
+            // a permission they already hold themselves, and can never touch the SuperAdmin role -
+            // otherwise anyone with just "remove-permission" access could strip arbitrary, more
+            // powerful permissions off any role (including SuperAdmin's), which is a privilege
+            // escalation / DoS risk.
+            if (!callerRoles.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
+            {
+                if (string.Equals(roleName, Roles.SuperAdmin, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                var callerPermissions = await GetPermissionNamesForRolesAsync(callerRoles);
+                if (!callerPermissions.Contains(fullName))
+                    return false;
+            }
 
             var role = await _context.Roles
                 .Include(r => r.RolePermissions)

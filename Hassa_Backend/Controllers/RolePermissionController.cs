@@ -69,10 +69,10 @@ namespace Hassa_Backend.Controllers
         [HttpDelete("remove-permission")]
         public async Task<IActionResult> RemovePermission([FromQuery] string roleName, [FromQuery] string subject, [FromQuery] string action)
         {
-            var result = await _rolePermissionService.RemovePermissionFromRoleAsync(roleName, subject, action);
+            var result = await _rolePermissionService.RemovePermissionFromRoleAsync(roleName, subject, action, CallerRoles);
             if (result)
                 return Ok(new { message = "Permission removed from role" });
-            return BadRequest(new { error = "Failed to remove permission from role" });
+            return BadRequest(new { error = "Failed to remove permission from role. Either the role/permission was not found, the target role is SuperAdmin, or you do not already hold that permission yourself." });
         }
 
         [HttpGet("get-roles")]
@@ -110,10 +110,10 @@ namespace Hassa_Backend.Controllers
         [HttpPost("RemoveUserRole")]
         public async Task<IActionResult> RemoveUserRole([FromBody] UserAssignRoleDTO dto)
         {
-            var success = await _rolePermissionService.RemoveRoleFromUserAsync(dto.UserId, dto.RoleName);
+            var success = await _rolePermissionService.RemoveRoleFromUserAsync(dto.UserId, dto.RoleName, CallerRoles);
 
             if (!success)
-                return BadRequest("Failed to remove role. Either user or role not found, or already removed.");
+                return BadRequest("Failed to remove role. Either user or role not found, already removed, or the role exceeds your own privileges.");
 
             return Ok("Role removed successfully.");
         }

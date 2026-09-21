@@ -136,9 +136,12 @@ namespace Hassa_Backend.Extensions
 
         public static WebApplication UseAuth(this WebApplication app)
         {
-            app.UseRateLimiter();
+            // UseAuthentication/UseAuthorization must run before UseRateLimiter: the "promotion"
+            // policy partitions by the caller's NameIdentifier claim (M-26), which is only
+            // populated on HttpContext.User once authentication middleware has run.
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseRateLimiter();
             return app;
         }
         public static IApplicationBuilder UseFirbase(this IApplicationBuilder app)
