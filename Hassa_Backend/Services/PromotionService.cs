@@ -234,7 +234,7 @@ public sealed class PromotionService
     // A distinct message per stage would let a caller brute-force a wordlist of guessed codes
     // and learn from the response alone which guesses are real, currently-active promo codes,
     // including ones restricted to a phone-number allowlist (M-21).
-    private const string InvalidPromoCodeMessage = "This promo code is invalid or cannot be applied to your cart.";
+    internal const string InvalidPromoCodeMessage = "This promo code is invalid or cannot be applied to your cart.";
 
     public async Task<PromotionEvaluation> EvaluateAsync(
         string promoCode,
