@@ -35,6 +35,11 @@ public sealed class OrderService(
         // order history and must remain scoped even if a different UserId was supplied.
         filter.UserId = userId;
 
+        // "My orders" is order history, not cart/checkout state - unpaid orders (draft, pending
+        // payment, failed, cancelled) aren't purchases and must never show up here regardless of
+        // what PaymentStatus the caller asked to filter by.
+        filter.PaymentStatus = PaymentStatus.Paid;
+
         var query = ApplyFilter(Query(trackChanges: false), filter);
         query = ApplySearch(query, filter.Search);
         query = ApplySort(query, filter);

@@ -101,7 +101,7 @@ public sealed class CheckoutService(
         if (!string.IsNullOrWhiteSpace(request.PromoCode))
         {
             promotionId = await promotionService.FindPromotionIdByCodeAsync(request.PromoCode, cancellationToken)
-                ?? throw new InvalidOperationException("The promo code was not found.");
+                ?? throw new InvalidOperationException(PromotionService.InvalidPromoCodeMessage);
         }
         var lockKeys = promotionId.HasValue ? new[] { orderId, promotionId.Value } : new[] { orderId };
 
@@ -255,7 +255,7 @@ public sealed class CheckoutService(
             var user = await userManager.FindByIdAsync(userId.ToString())
                 ?? throw new InvalidOperationException("The current user was not found.");
             var promotionId = await promotionService.FindPromotionIdByCodeAsync(request.PromoCode, cancellationToken)
-                ?? throw new InvalidOperationException("The promo code was not found.");
+                ?? throw new InvalidOperationException(PromotionService.InvalidPromoCodeMessage);
 
             // Evaluate and apply the promotion, then create the order, under the promotion's own
             // advisory lock so concurrent checkouts for the same code can't all observe the

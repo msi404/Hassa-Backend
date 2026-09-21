@@ -44,11 +44,13 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
     }
 
     [HttpPost]
+    [EnableRateLimiting("promotion")]
     public async Task<IActionResult> Checkout([FromBody] CheckoutRequest request, CancellationToken cancellationToken)
         => await ExecuteCheckoutAsync(
             () => checkout.CheckoutAsync(request, cancellationToken));
 
     [HttpPost("instant")]
+    [EnableRateLimiting("promotion")]
     public async Task<IActionResult> InstantCheckout(
         [FromBody] InstantCheckoutRequest request,
         CancellationToken cancellationToken)

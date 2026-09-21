@@ -419,9 +419,21 @@ public sealed class PaymentGatewayService(
             .FirstOrDefaultAsync(cancellationToken);
 
         if (paymentMethod is not null)
+        {
             await ApplyPaymentMethodResultAsync(paymentMethod, result, cancellationToken);
+            return result;
+        }
 
-        return result;
+        // The caller-supplied provider reference doesn't match any payment or payment-method we
+        // know about. These callback endpoints are anonymous, so returning the gateway's raw
+        // verification (status/token/card info) here would let anyone probe arbitrary provider
+        // order ids for their payment status and card-binding token (see H-42).
+        return new PaymentVerificationResult
+        {
+            Status = PaymentStatus.Failed,
+            ProviderReference = result.ProviderReference,
+            Error = "Payment not found."
+        };
     }
 
     public async Task<int> ReconcilePendingPaymentsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default)
