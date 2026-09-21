@@ -672,6 +672,7 @@ public static class AppServicesExtensions
         services.AddScoped<IOTPServices, OTPService>();
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<Hassa_Backend.Services.Accounting.AccountingService>();
+        services.AddScoped<Hassa_Backend.Services.Dashboard.DashboardService>();
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IAuthServices, AuthService>();
         services.AddScoped<IRolePermissionService, RolePermissionService>();

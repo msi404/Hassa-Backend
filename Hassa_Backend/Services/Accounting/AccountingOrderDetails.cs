@@ -159,6 +159,10 @@ public sealed partial class AccountingService
                 IsDeleted = x.IsDeleted, DeletedAt = x.DeletedAt, OrderItemId = x.OrderItemId,
                 ProductId = x.ProductId, ApiProductId = x.ApiProductId, Source = x.Source,
                 UnitIndex = x.UnitIndex, Status = x.Status, ValidTo = x.ValidTo,
+                HasSerialCode = !detail.IsDeleted && !x.IsDeleted && !x.OrderItem.IsDeleted
+                    && x.OrderItem.OrderId == orderId && x.UnitIndex >= 0 && x.UnitIndex < x.OrderItem.Quantity
+                    && x.Status == CardIssuanceStatus.Issued
+                    && (!string.IsNullOrWhiteSpace(x.EncryptedSerial) || !string.IsNullOrWhiteSpace(x.SerialCode)),
                 BulkOrderId = x.BulkOrderId, ReferenceId = x.ReferenceId
             }).ToListAsync(ct);
         var cardsByItem = cards.ToLookup(x => x.OrderItemId);

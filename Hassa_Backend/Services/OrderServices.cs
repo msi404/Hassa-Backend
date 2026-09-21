@@ -60,15 +60,14 @@ public sealed class OrderService(
     protected override IQueryable<Order> ApplyFilter(IQueryable<Order> query, OrderFilterDTO filter)
     {
         query = base.ApplyFilter(query, filter);
+        if (filter.Status.HasValue && filter.OrderStatus.HasValue && filter.Status != filter.OrderStatus)
+            throw new ArgumentException("Status and OrderStatus must agree when both are supplied.");
+        query = OrderSelection.Apply(query, filter);
 
         if (!string.IsNullOrWhiteSpace(filter.OrderNumber))
             query = query.Where(x => x.OrderNumber.Contains(filter.OrderNumber));
         if (filter.UserId.HasValue)
             query = query.Where(x => x.UserId == filter.UserId.Value);
-        if (filter.Status.HasValue)
-            query = query.Where(x => x.Status == filter.Status.Value);
-        if (filter.PaymentStatus.HasValue)
-            query = query.Where(x => x.PaymentStatus == filter.PaymentStatus.Value);
         if (!string.IsNullOrWhiteSpace(filter.Currency))
             query = query.Where(x => x.Currency == filter.Currency);
 

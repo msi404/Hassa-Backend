@@ -2,6 +2,7 @@ using Hassa_Backend.Helpers;
 using Hassa_Backend.Extensions;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.Core;
+using Hassa_Backend.Models.DTOs.Dashboard;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Models.Entities.Store;
 using Hassa_Backend.Models.Enums;
@@ -389,6 +390,39 @@ public sealed class FulfillmentService(
         };
     }
 
+    public async Task<DashboardOrderSerialsDTO?> RevealOrderSerialsForDashboardAsync(
+        Guid orderId, CancellationToken cancellationToken = default)
+    {
+        // The dedicated dashboard action enforces its reveal permission. Customer reveal keeps
+        // using GetOwnedOrderAsync; viewing order details alone must never expose these codes.
+        if (!await unitOfWork.Order.FindByCondition(o => o.Id == orderId && !o.IsDeleted, false)
+                .AnyAsync(cancellationToken))
+            return null;
+
+        var rows = await unitOfWork.CardIssuance.FindByCondition(c =>
+                c.OrderId == orderId && !c.IsDeleted && c.Status == CardIssuanceStatus.Issued
+                && c.OrderItem.OrderId == orderId && !c.OrderItem.IsDeleted
+                && c.UnitIndex >= 0 && c.UnitIndex < c.OrderItem.Quantity
+                && (!string.IsNullOrWhiteSpace(c.EncryptedSerial) || !string.IsNullOrWhiteSpace(c.SerialCode)), false)
+            .OrderBy(c => c.OrderItemId).ThenBy(c => c.UnitIndex).ThenBy(c => c.Id)
+            .Select(c => new { Issuance = c, ProductName = c.OrderItem.Name })
+            .ToListAsync(cancellationToken);
+
+        var serials = rows.Select(row =>
+        {
+            var card = row.Issuance;
+            var code = DecryptForDisplay(card);
+            var readable = !string.IsNullOrWhiteSpace(code);
+            return new DashboardOrderSerialDTO(card.Id, card.OrderItemId, card.ProductId,
+                row.ProductName, card.UnitIndex, readable ? code : null, card.ValidTo,
+                readable ? null : "SERIAL_UNAVAILABLE");
+        }).ToList();
+
+        logger.LogInformation("Dashboard serial reveal by user {UserId} for order {OrderId}: {Count} issued cards.",
+            CurrentUser.GetUserId(), orderId, serials.Count);
+        return new(orderId, serials);
+    }
+
     private async Task<Order> GetOwnedOrderAsync(Guid orderId, CancellationToken cancellationToken)
     {
         var userId = CurrentUser.GetUserId()
@@ -480,8 +514,11 @@ public sealed class FulfillmentService(
     /// Decrypts the provider's serial for display without ever persisting the plaintext.
     private string DecryptForDisplay(CardIssuance issuance)
     {
-        if (issuance.Status != CardIssuanceStatus.Issued || string.IsNullOrWhiteSpace(issuance.EncryptedSerial))
+        if (issuance.Status != CardIssuanceStatus.Issued)
             return string.Empty;
+        // Older purchases can predate encrypted storage entirely.
+        if (string.IsNullOrWhiteSpace(issuance.EncryptedSerial))
+            return issuance.SerialCode ?? string.Empty;
 
         try
         {
