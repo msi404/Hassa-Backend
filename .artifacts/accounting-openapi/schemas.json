@@ -1,0 +1,2636 @@
+{
+  "BaseResponseOfAccountingSummaryDTO": {
+    "type": "object",
+    "properties": {
+      "stateCode": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "isSuccess": {
+        "type": "boolean"
+      },
+      "message": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "data": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AccountingSummaryDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "stateCode",
+      "isSuccess",
+      "message",
+      "data"
+    ]
+  },
+  "BaseResponseOfAccountingSalesDTO": {
+    "type": "object",
+    "properties": {
+      "stateCode": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "isSuccess": {
+        "type": "boolean"
+      },
+      "message": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "data": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AccountingSalesDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "stateCode",
+      "isSuccess",
+      "message",
+      "data"
+    ]
+  },
+  "BaseResponseOfAccountingPaidOrdersDTO": {
+    "type": "object",
+    "properties": {
+      "stateCode": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "isSuccess": {
+        "type": "boolean"
+      },
+      "message": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "data": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AccountingPaidOrdersDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "stateCode",
+      "isSuccess",
+      "message",
+      "data"
+    ]
+  },
+  "BaseResponseOfAccountingInventoryDTO": {
+    "type": "object",
+    "properties": {
+      "stateCode": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "isSuccess": {
+        "type": "boolean"
+      },
+      "message": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "data": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AccountingInventoryDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "stateCode",
+      "isSuccess",
+      "message",
+      "data"
+    ]
+  },
+  "BaseResponseOfDashboardOrderDetailsDTO": {
+    "type": "object",
+    "properties": {
+      "stateCode": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "isSuccess": {
+        "type": "boolean"
+      },
+      "message": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "data": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardOrderDetailsDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "stateCode",
+      "isSuccess",
+      "message",
+      "data"
+    ]
+  },
+  "AccountingSummaryDTO": {
+    "type": "object",
+    "properties": {
+      "period": {
+        "$ref": "#/components/schemas/AccountingPeriodDTO"
+      },
+      "generatedAtUtc": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "totals": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/AccountingTotalsDTO"
+        }
+      },
+      "paidOrdersWithoutPaymentDate": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "notes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "period",
+      "generatedAtUtc",
+      "totals",
+      "paidOrdersWithoutPaymentDate",
+      "notes"
+    ]
+  },
+  "AccountingSalesDTO": {
+    "type": "object",
+    "properties": {
+      "period": {
+        "$ref": "#/components/schemas/AccountingPeriodDTO"
+      },
+      "granularity": {
+        "type": "integer",
+        "enum": [
+          0,
+          1
+        ],
+        "description": "0 = Daily; 1 = Monthly",
+        "x-enumNames": [
+          "Daily",
+          "Monthly"
+        ]
+      },
+      "generatedAtUtc": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "buckets": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/AccountingSalesBucketDTO"
+        }
+      },
+      "paidOrdersWithoutPaymentDate": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "notes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "period",
+      "granularity",
+      "generatedAtUtc",
+      "buckets",
+      "paidOrdersWithoutPaymentDate",
+      "notes"
+    ]
+  },
+  "AccountingPaidOrdersDTO": {
+    "type": "object",
+    "properties": {
+      "period": {
+        "$ref": "#/components/schemas/AccountingPeriodDTO"
+      },
+      "generatedAtUtc": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "orders": {
+        "$ref": "#/components/schemas/PagedListOfAccountingPaidOrderDTO"
+      },
+      "paidOrdersWithoutPaymentDate": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "notes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "period",
+      "generatedAtUtc",
+      "orders",
+      "paidOrdersWithoutPaymentDate",
+      "notes"
+    ]
+  },
+  "AccountingInventoryDTO": {
+    "type": "object",
+    "properties": {
+      "generatedAtUtc": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "productCount": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "availableProductCount": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "outOfStockProductCount": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "publishedProductCount": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "products": {
+        "$ref": "#/components/schemas/PagedListOfAccountingInventoryItemDTO"
+      },
+      "inventoryBasis": {
+        "type": "string",
+        "readOnly": true
+      },
+      "stocktakingAvailable": {
+        "type": "boolean",
+        "readOnly": true
+      },
+      "stocktakingUnavailableReason": {
+        "type": "string",
+        "readOnly": true
+      }
+    },
+    "required": [
+      "generatedAtUtc",
+      "productCount",
+      "availableProductCount",
+      "outOfStockProductCount",
+      "publishedProductCount",
+      "products",
+      "inventoryBasis",
+      "stocktakingAvailable",
+      "stocktakingUnavailableReason"
+    ]
+  },
+  "DashboardOrderDetailsDTO": {
+    "type": "object",
+    "properties": {
+      "orderNumber": {
+        "type": "string"
+      },
+      "userId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "customer": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardCustomerDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "status": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "description": "0 = Pending; 1 = Processing; 2 = Confirmed; 3 = Sent; 4 = Delivered; 5 = Cancelled; 6 = Rejected; 7 = Refunded; 8 = Draft",
+        "x-enumNames": [
+          "Pending",
+          "Processing",
+          "Confirmed",
+          "Sent",
+          "Delivered",
+          "Cancelled",
+          "Rejected",
+          "Refunded",
+          "Draft"
+        ]
+      },
+      "paymentStatus": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "description": "0 = Pending; 1 = Paid; 2 = Failed; 3 = Refunded",
+        "x-enumNames": [
+          "Pending",
+          "Paid",
+          "Failed",
+          "Refunded"
+        ]
+      },
+      "paidAtUtc": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "currency": {
+        "type": "string"
+      },
+      "subtotal": {
+        "type": "number"
+      },
+      "discountAmount": {
+        "type": "number"
+      },
+      "promotionDiscountAmount": {
+        "type": "number"
+      },
+      "offerDiscountAmount": {
+        "type": "number"
+      },
+      "taxAmount": {
+        "type": "number"
+      },
+      "deliveryFee": {
+        "type": "number"
+      },
+      "totalAmount": {
+        "type": "number"
+      },
+      "externalReference": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "comments": {
+        "type": "string"
+      },
+      "recipientName": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "phoneNumber": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "additionalPhoneNumber": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "preferredDeliveryTime": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Morning",
+              "Evening"
+            ],
+            "description": "Morning = Morning; Evening = Evening",
+            "x-enumNames": [
+              "Morning",
+              "Evening"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "note": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "deliveryAddressId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "deliveryAddress": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardOrderAddressDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "deliveryId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "delivery": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardOrderDeliveryDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "paymentId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "payment": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardOrderPaymentDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "promotionId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "promotion": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardOrderPromotionDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "offerId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "offer": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardOrderOfferDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "orderItems": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DashboardOrderItemDTO"
+        }
+      },
+      "payments": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DashboardOrderPaymentDTO"
+        }
+      },
+      "paymentTransactions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DashboardOrderTransactionDTO"
+        }
+      },
+      "generatedAtUtc": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "notes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "orderNumber",
+      "userId",
+      "customer",
+      "status",
+      "paymentStatus",
+      "paidAtUtc",
+      "currency",
+      "subtotal",
+      "discountAmount",
+      "promotionDiscountAmount",
+      "offerDiscountAmount",
+      "taxAmount",
+      "deliveryFee",
+      "totalAmount",
+      "externalReference",
+      "comments",
+      "recipientName",
+      "phoneNumber",
+      "additionalPhoneNumber",
+      "preferredDeliveryTime",
+      "note",
+      "deliveryAddressId",
+      "deliveryAddress",
+      "deliveryId",
+      "delivery",
+      "paymentId",
+      "payment",
+      "promotionId",
+      "promotion",
+      "offerId",
+      "offer",
+      "orderItems",
+      "payments",
+      "paymentTransactions",
+      "generatedAtUtc",
+      "notes",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "AccountingPeriodDTO": {
+    "type": "object",
+    "properties": {
+      "from": {
+        "type": "string",
+        "format": "date"
+      },
+      "to": {
+        "type": "string",
+        "format": "date"
+      },
+      "currency": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "timeZone": {
+        "type": "string",
+        "readOnly": true
+      },
+      "dateBasis": {
+        "type": "string",
+        "readOnly": true
+      }
+    },
+    "required": [
+      "from",
+      "to",
+      "currency",
+      "timeZone",
+      "dateBasis"
+    ]
+  },
+  "AccountingTotalsDTO": {
+    "type": "object",
+    "properties": {
+      "currency": {
+        "type": "string"
+      },
+      "paidOrders": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "salesOrders": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "excludedPaidOrders": {
+        "type": "integer",
+        "format": "int32",
+        "readOnly": true
+      },
+      "paidOrderValue": {
+        "type": "number"
+      },
+      "grossSales": {
+        "type": "number"
+      },
+      "discounts": {
+        "type": "number"
+      },
+      "netSales": {
+        "type": "number"
+      },
+      "tax": {
+        "type": "number"
+      },
+      "deliveryCharges": {
+        "type": "number"
+      },
+      "salesOrderValue": {
+        "type": "number"
+      },
+      "averageSalesOrderValue": {
+        "type": "number",
+        "readOnly": true
+      },
+      "costOfGoodsSold": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "readOnly": true
+      },
+      "grossProfit": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "readOnly": true
+      },
+      "grossMarginPercent": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "readOnly": true
+      },
+      "grossProfitAvailable": {
+        "type": "boolean",
+        "readOnly": true
+      },
+      "grossProfitUnavailableReason": {
+        "type": "string",
+        "readOnly": true
+      }
+    },
+    "required": [
+      "currency",
+      "paidOrders",
+      "salesOrders",
+      "excludedPaidOrders",
+      "paidOrderValue",
+      "grossSales",
+      "discounts",
+      "netSales",
+      "tax",
+      "deliveryCharges",
+      "salesOrderValue",
+      "averageSalesOrderValue",
+      "costOfGoodsSold",
+      "grossProfit",
+      "grossMarginPercent",
+      "grossProfitAvailable",
+      "grossProfitUnavailableReason"
+    ]
+  },
+  "AccountingSalesBucketDTO": {
+    "type": "object",
+    "properties": {
+      "periodStart": {
+        "type": "string",
+        "format": "date"
+      },
+      "totals": {
+        "$ref": "#/components/schemas/AccountingTotalsDTO"
+      }
+    },
+    "required": [
+      "periodStart",
+      "totals"
+    ]
+  },
+  "PagedListOfAccountingPaidOrderDTO": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/AccountingPaidOrderDTO"
+        }
+      },
+      "pageNumber": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "pageSize": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "totalCount": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "totalPages": {
+        "type": "integer",
+        "format": "int32",
+        "readOnly": true
+      }
+    },
+    "required": [
+      "items",
+      "pageNumber",
+      "pageSize",
+      "totalCount",
+      "totalPages"
+    ]
+  },
+  "PagedListOfAccountingInventoryItemDTO": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/AccountingInventoryItemDTO"
+        }
+      },
+      "pageNumber": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "pageSize": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "totalCount": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "totalPages": {
+        "type": "integer",
+        "format": "int32",
+        "readOnly": true
+      }
+    },
+    "required": [
+      "items",
+      "pageNumber",
+      "pageSize",
+      "totalCount",
+      "totalPages"
+    ]
+  },
+  "DashboardCustomerDTO": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "fullName": {
+        "type": "string"
+      },
+      "userName": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "email": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "phoneNumber": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "imageUrl": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "fullName",
+      "userName",
+      "email",
+      "phoneNumber",
+      "imageUrl"
+    ]
+  },
+  "DashboardOrderAddressDTO": {
+    "type": "object",
+    "properties": {
+      "userId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "secondaryPhone": {
+        "type": "string"
+      },
+      "addressText": {
+        "type": "string"
+      },
+      "addressPoint": {
+        "type": "string"
+      },
+      "receiveTime": {
+        "type": "string",
+        "pattern": "^\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
+        "description": "Local time of day, HH:mm:ss with optional fractional seconds; no time-zone suffix."
+      },
+      "lat": {
+        "type": "number"
+      },
+      "lng": {
+        "type": "number"
+      },
+      "notes": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "regionId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "region": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardLocationDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "province": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardLocationDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "userId",
+      "secondaryPhone",
+      "addressText",
+      "addressPoint",
+      "receiveTime",
+      "lat",
+      "lng",
+      "notes",
+      "regionId",
+      "region",
+      "province",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderDeliveryDTO": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "description": "0 = Pending; 1 = Dispatched; 2 = Delivered; 3 = Failed",
+        "x-enumNames": [
+          "Pending",
+          "Dispatched",
+          "Delivered",
+          "Failed"
+        ]
+      },
+      "provider": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "externalReference": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "notes": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "dispatchedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "deliveredAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "status",
+      "provider",
+      "externalReference",
+      "notes",
+      "dispatchedAt",
+      "deliveredAt",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderPaymentDTO": {
+    "type": "object",
+    "properties": {
+      "orderId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "paymentType": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2
+        ],
+        "description": "0 = CreditCard; 1 = Cash; 2 = Installment",
+        "x-enumNames": [
+          "CreditCard",
+          "Cash",
+          "Installment"
+        ]
+      },
+      "paymentStatus": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "description": "0 = Pending; 1 = Paid; 2 = Failed; 3 = Refunded",
+        "x-enumNames": [
+          "Pending",
+          "Paid",
+          "Failed",
+          "Refunded"
+        ]
+      },
+      "provider": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "description": "0 = ZainCash; 1 = QiCard; 2 = Tabadul; 3 = CashOnDelivery",
+        "x-enumNames": [
+          "ZainCash",
+          "QiCard",
+          "Tabadul",
+          "CashOnDelivery"
+        ]
+      },
+      "amount": {
+        "type": "number"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "providerReference": {
+        "type": "string"
+      },
+      "gateway": {
+        "type": "string"
+      },
+      "providerPaymentId": {
+        "type": "string"
+      },
+      "errorMessage": {
+        "type": "string"
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "orderId",
+      "paymentType",
+      "paymentStatus",
+      "provider",
+      "amount",
+      "currency",
+      "providerReference",
+      "gateway",
+      "providerPaymentId",
+      "errorMessage",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderPromotionDTO": {
+    "type": "object",
+    "properties": {
+      "promoCode": {
+        "type": "string"
+      },
+      "discountType": {
+        "type": "integer",
+        "enum": [
+          0,
+          1
+        ],
+        "description": "0 = Fixed; 1 = Percentage",
+        "x-enumNames": [
+          "Fixed",
+          "Percentage"
+        ]
+      },
+      "discountAmount": {
+        "type": "number"
+      },
+      "startAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "endAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "active": {
+        "type": "boolean"
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "promoCode",
+      "discountType",
+      "discountAmount",
+      "startAt",
+      "endAt",
+      "active",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderOfferDTO": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "description": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "imagePath": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "discountPrice": {
+        "type": "number"
+      },
+      "isActive": {
+        "type": "boolean"
+      },
+      "startDate": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "endDate": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "productIds": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "title",
+      "description",
+      "imagePath",
+      "discountPrice",
+      "isActive",
+      "startDate",
+      "endDate",
+      "productIds",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderItemDTO": {
+    "type": "object",
+    "properties": {
+      "productId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "name": {
+        "type": "string"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "quantity": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "unitPrice": {
+        "type": "number"
+      },
+      "unitDiscount": {
+        "type": "number"
+      },
+      "unitTax": {
+        "type": "number"
+      },
+      "subtotal": {
+        "type": "number"
+      },
+      "discountAmount": {
+        "type": "number"
+      },
+      "offerDiscountAmount": {
+        "type": "number"
+      },
+      "taxAmount": {
+        "type": "number"
+      },
+      "totalPrice": {
+        "type": "number"
+      },
+      "product": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardOrderProductDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "beinConnectSubscription": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardOrderSubscriptionDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cards": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DashboardOrderCardDTO"
+        }
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "productId",
+      "name",
+      "currency",
+      "quantity",
+      "unitPrice",
+      "unitDiscount",
+      "unitTax",
+      "subtotal",
+      "discountAmount",
+      "offerDiscountAmount",
+      "taxAmount",
+      "totalPrice",
+      "product",
+      "beinConnectSubscription",
+      "cards",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderTransactionDTO": {
+    "type": "object",
+    "properties": {
+      "provider": {
+        "type": "string"
+      },
+      "transactionId": {
+        "type": "string"
+      },
+      "providerReference": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "status": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "description": "0 = Initiated; 1 = Pending; 2 = Succeeded; 3 = Failed; 4 = Refunded",
+        "x-enumNames": [
+          "Initiated",
+          "Pending",
+          "Succeeded",
+          "Failed",
+          "Refunded"
+        ]
+      },
+      "amount": {
+        "type": "number"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "failureReason": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "provider",
+      "transactionId",
+      "providerReference",
+      "status",
+      "amount",
+      "currency",
+      "failureReason",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "AccountingPaidOrderDTO": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "userId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "customer": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardCustomerDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "orderNumber": {
+        "type": "string"
+      },
+      "paidAtUtc": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "status": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "description": "0 = Pending; 1 = Processing; 2 = Confirmed; 3 = Sent; 4 = Delivered; 5 = Cancelled; 6 = Rejected; 7 = Refunded; 8 = Draft",
+        "x-enumNames": [
+          "Pending",
+          "Processing",
+          "Confirmed",
+          "Sent",
+          "Delivered",
+          "Cancelled",
+          "Rejected",
+          "Refunded",
+          "Draft"
+        ]
+      },
+      "currency": {
+        "type": "string"
+      },
+      "includedInSales": {
+        "type": "boolean"
+      },
+      "grossSales": {
+        "type": "number"
+      },
+      "discounts": {
+        "type": "number"
+      },
+      "netSales": {
+        "type": "number"
+      },
+      "tax": {
+        "type": "number"
+      },
+      "deliveryCharges": {
+        "type": "number"
+      },
+      "orderValue": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "userId",
+      "customer",
+      "orderNumber",
+      "paidAtUtc",
+      "status",
+      "currency",
+      "includedInSales",
+      "grossSales",
+      "discounts",
+      "netSales",
+      "tax",
+      "deliveryCharges",
+      "orderValue"
+    ]
+  },
+  "AccountingInventoryItemDTO": {
+    "type": "object",
+    "properties": {
+      "productId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "title": {
+        "type": "string"
+      },
+      "source": {
+        "type": "integer",
+        "enum": [
+          1,
+          2
+        ],
+        "description": "1 = Nojoom; 2 = LikeCard",
+        "x-enumNames": [
+          "Nojoom",
+          "LikeCard"
+        ]
+      },
+      "productType": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "description": "0 = Card; 1 = CardPremium; 2 = Device; 3 = DevicePremium; 4 = Subscription",
+        "x-enumNames": [
+          "Card",
+          "CardPremium",
+          "Device",
+          "DevicePremium",
+          "Subscription"
+        ]
+      },
+      "outOfStock": {
+        "type": "boolean"
+      },
+      "isPublished": {
+        "type": "boolean"
+      },
+      "lastModifiedAtUtc": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "quantityOnHand": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "readOnly": true
+      },
+      "countedQuantity": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "readOnly": true
+      },
+      "stocktakeVariance": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "readOnly": true
+      }
+    },
+    "required": [
+      "productId",
+      "title",
+      "source",
+      "productType",
+      "outOfStock",
+      "isPublished",
+      "lastModifiedAtUtc",
+      "quantityOnHand",
+      "countedQuantity",
+      "stocktakeVariance"
+    ]
+  },
+  "DashboardLocationDTO": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "code": {
+        "type": "string"
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "code",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderProductDTO": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "titleEn": {
+        "type": "string"
+      },
+      "imagePath": {
+        "type": "string"
+      },
+      "apiProductId": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "source": {
+        "type": "integer",
+        "enum": [
+          1,
+          2
+        ],
+        "description": "1 = Nojoom; 2 = LikeCard",
+        "x-enumNames": [
+          "Nojoom",
+          "LikeCard"
+        ]
+      },
+      "productType": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "description": "0 = Card; 1 = CardPremium; 2 = Device; 3 = DevicePremium; 4 = Subscription",
+        "x-enumNames": [
+          "Card",
+          "CardPremium",
+          "Device",
+          "DevicePremium",
+          "Subscription"
+        ]
+      },
+      "isPublished": {
+        "type": "boolean"
+      },
+      "outOfStock": {
+        "type": "boolean"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "currentPrice": {
+        "type": "number"
+      },
+      "brandId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "brand": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardCatalogReferenceDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "platformId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "platform": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardCatalogReferenceDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "parentPlatform": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardCatalogReferenceDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "platformType": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DashboardCatalogReferenceDTO"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "title",
+      "titleEn",
+      "imagePath",
+      "apiProductId",
+      "source",
+      "productType",
+      "isPublished",
+      "outOfStock",
+      "currency",
+      "currentPrice",
+      "brandId",
+      "brand",
+      "platformId",
+      "platform",
+      "parentPlatform",
+      "platformType",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderSubscriptionDTO": {
+    "type": "object",
+    "properties": {
+      "userId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "provinceId": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "isClaimed": {
+        "type": "boolean"
+      },
+      "phoneNumber": {
+        "type": "string"
+      },
+      "firstName": {
+        "type": "string"
+      },
+      "lastName": {
+        "type": "string"
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "userId",
+      "provinceId",
+      "isClaimed",
+      "phoneNumber",
+      "firstName",
+      "lastName",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardOrderCardDTO": {
+    "type": "object",
+    "properties": {
+      "orderItemId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "productId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "apiProductId": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "source": {
+        "type": "integer",
+        "enum": [
+          1,
+          2
+        ],
+        "description": "1 = Nojoom; 2 = LikeCard",
+        "x-enumNames": [
+          "Nojoom",
+          "LikeCard"
+        ]
+      },
+      "unitIndex": {
+        "type": "integer",
+        "format": "int32"
+      },
+      "status": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2
+        ],
+        "description": "0 = Pending; 1 = Issued; 2 = Failed",
+        "x-enumNames": [
+          "Pending",
+          "Issued",
+          "Failed"
+        ]
+      },
+      "validTo": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "bulkOrderId": {
+        "type": "string"
+      },
+      "referenceId": {
+        "type": "string"
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "orderItemId",
+      "productId",
+      "apiProductId",
+      "source",
+      "unitIndex",
+      "status",
+      "validTo",
+      "bulkOrderId",
+      "referenceId",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "DashboardCatalogReferenceDTO": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "nameEn": {
+        "type": "string"
+      },
+      "imagePath": {
+        "type": "string"
+      },
+      "isDeleted": {
+        "type": "boolean"
+      },
+      "deletedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "updatedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "nameEn",
+      "imagePath",
+      "isDeleted",
+      "deletedAt",
+      "id",
+      "createdAt",
+      "updatedAt"
+    ]
+  }
+}

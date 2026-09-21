@@ -82,9 +82,6 @@ public sealed partial class AccountingServiceTests
         Assert.Equal(410, iqd.SalesOrderValue);
         Assert.Equal(615, iqd.PaidOrderValue);
         Assert.Equal(205, iqd.AverageSalesOrderValue);
-        Assert.Null(iqd.GrossProfit);
-        Assert.False(iqd.GrossProfitAvailable);
-        Assert.Contains("Historical purchase costs", iqd.GrossProfitUnavailableReason);
         Assert.Equal(1, result.PaidOrdersWithoutPaymentDate);
         Assert.Equal(200, Assert.Single(result.Totals, x => x.Currency == "USD").GrossSales);
         Assert.Empty(db.ChangeTracker.Entries());
@@ -115,12 +112,6 @@ public sealed partial class AccountingServiceTests
         Assert.Equal(2, summary.PaidOrders);
         Assert.Equal(summary.GrossSales, daily.Buckets.Sum(x => x.Totals.GrossSales));
         Assert.Equal(summary.GrossSales, Assert.Single(monthly.Buckets).Totals.GrossSales);
-        Assert.All(daily.Buckets.Concat(monthly.Buckets), bucket =>
-        {
-            Assert.Null(bucket.Totals.GrossProfit);
-            Assert.False(bucket.Totals.GrossProfitAvailable);
-            Assert.False(string.IsNullOrWhiteSpace(bucket.Totals.GrossProfitUnavailableReason));
-        });
         Assert.Equal(2, page.Orders.TotalCount);
         Assert.Equal(first.Id, Assert.Single(page.Orders.Items).Id);
     }
@@ -155,8 +146,7 @@ public sealed partial class AccountingServiceTests
         Assert.Equal(1, result.OutOfStockProductCount);
         Assert.Equal(1, result.PublishedProductCount);
         Assert.Equal(2, result.Products.TotalCount);
-        Assert.Null(Assert.Single(result.Products.Items).QuantityOnHand);
-        Assert.Null(Assert.Single(result.Products.Items).StocktakeVariance);
+        Assert.Single(result.Products.Items);
         Assert.False(result.StocktakingAvailable);
     }
 

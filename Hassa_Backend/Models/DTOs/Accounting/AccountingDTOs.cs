@@ -53,12 +53,6 @@ public sealed class AccountingTotalsDTO
     public decimal DeliveryCharges { get; set; }
     public decimal SalesOrderValue { get; set; }
     public decimal AverageSalesOrderValue => SalesOrders == 0 ? 0 : SalesOrderValue / SalesOrders;
-    public decimal? CostOfGoodsSold => null;
-    public decimal? GrossProfit => null;
-    public decimal? GrossMarginPercent => null;
-    public bool GrossProfitAvailable => false;
-    public string GrossProfitUnavailableReason =>
-        "Historical purchase costs and any required currency conversion rates are not recorded for sold items.";
 }
 
 public sealed record AccountingSummaryDTO(
@@ -102,9 +96,6 @@ public sealed class AccountingInventoryItemDTO
     public bool OutOfStock { get; set; }
     public bool IsPublished { get; set; }
     public DateTime? LastModifiedAtUtc { get; set; }
-    public int? QuantityOnHand => null;
-    public int? CountedQuantity => null;
-    public int? StocktakeVariance => null;
 }
 
 public sealed record AccountingInventoryDTO(

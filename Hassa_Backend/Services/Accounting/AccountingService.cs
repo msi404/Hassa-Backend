@@ -14,8 +14,7 @@ public sealed partial class AccountingService(AppData db, TimeProvider clock)
         "Current-state paid-order reporting, not an accounting ledger or payment settlement report. Refunds or later status changes can restate past periods.",
         "Paid orders count each currently paid order once. Sales exclude Draft, Cancelled, Rejected and Refunded orders. Uncollected cash-on-delivery orders are excluded.",
         "Gross sales are order subtotals before discounts, tax and delivery. Net sales deduct discounts. Tax and delivery charges are shown separately.",
-        "Soft-deleted financial records remain included. Orders without a successful payment timestamp are excluded from periods; their count covers all dates for the selected currency.",
-        "Gross profit and cost of goods sold are unavailable because historical purchase costs and currency conversion rates are not recorded. CardActualPrice is not a historical cost basis."
+        "Soft-deleted financial records remain included. Orders without a successful payment timestamp are excluded from periods; their count covers all dates for the selected currency."
     ];
 
     public async Task<AccountingSummaryDTO> GetSummaryAsync(AccountingFilterDTO filter, CancellationToken ct = default)
