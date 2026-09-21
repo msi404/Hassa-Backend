@@ -22,11 +22,24 @@ public sealed class OrdersController(IServiceManger services, IFulfillmentServic
     [HttpGet]
     [Authorize]
     [ServiceFilter(typeof(DynamicAuthActionFilter))]
+    [ProducesResponseType(typeof(BaseResponse<PagedList<OrderDTO>>), StatusCodes.Status200OK)]
+    [EndpointDescription("Requires orders.getall. From/To are inclusive Baghdad order-creation dates; OrderStatus is an alias of Status. " +
+        "PaymentType uses the current linked payment and DeliveryStatus the linked delivery, with the same rules as dashboard/summary. " +
+        "All supplied filters intersect. Existing StartDate/EndDate timestamp filters remain supported. " +
+        "Use PageNumber=1&PageSize=6&SortByDate=0 for the six newest matching orders. " +
+        "The response schema describes full items; Fields can select a subset of their properties.")]
     public async Task<IActionResult> GetAll([FromQuery] OrderFilterDTO filter)
     {
-        var result = await Orders.GetAll(filter);
-        var response = BaseResponse<PagedList<object>>.Success(result);
-        return StatusCode(response.StateCode, response);
+        try
+        {
+            var result = await Orders.GetAll(filter);
+            var response = BaseResponse<PagedList<object>>.Success(result);
+            return StatusCode(response.StateCode, response);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(BaseResponse<PagedList<object>>.Fail(ex.Message));
+        }
     }
 
     [HttpGet("{id:guid}")]

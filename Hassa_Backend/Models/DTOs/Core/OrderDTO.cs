@@ -1,6 +1,8 @@
 using Hassa_Backend.Models.DTOs;
 using Hassa_Backend.Models.Enums;
 using System.Text.Json.Serialization;
+using System.ComponentModel.DataAnnotations;
+using Hassa_Backend.Helpers;
 
 namespace Hassa_Backend.Models.DTOs.Core
 {
@@ -56,12 +58,26 @@ namespace Hassa_Backend.Models.DTOs.Core
         public string? ExternalReference { get; set; }
     }
 
-    public class OrderFilterDTO : BaseFilter
+    public class OrderFilterDTO : BaseFilter, IOrderSelectionFilter, IValidatableObject
     {
         public string? OrderNumber { get; set; }
         public Guid? UserId { get; set; }
         public OrderStatus? Status { get; set; }
         public PaymentStatus? PaymentStatus { get; set; }
+        public DateOnly? From { get; set; }
+        public DateOnly? To { get; set; }
+        public OrderStatus? OrderStatus { get; set; }
+        public PaymentType? PaymentType { get; set; }
+        public DeliveryStatus? DeliveryStatus { get; set; }
+        OrderStatus? IOrderSelectionFilter.OrderStatus => OrderStatus ?? Status;
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            foreach (var error in OrderSelection.ValidationErrors(this))
+                yield return error;
+            if (Status.HasValue && OrderStatus.HasValue && Status != OrderStatus)
+                yield return new("Status and OrderStatus must agree when both are supplied.", ["Status", "OrderStatus"]);
+        }
         public string? Currency { get; set; }
 
         /// <summary>

@@ -871,11 +871,12 @@ public sealed partial class UserPaymentMethodServiceTests
         Assert.Equal("+9647701234567", provider.Phone);
 
         fixture.Context.ChangeTracker.Clear();
-        TypeAdapterConfig<BeinConnectSubscription, BeinConnectSubscriptionDTO>
-            .NewConfig()
+        // Keep this test's custom mapping independent of projections cached by other test classes.
+        var auditMapping = new TypeAdapterConfig();
+        auditMapping.NewConfig<BeinConnectSubscription, BeinConnectSubscriptionDTO>()
             .Map(destination => destination.ClientName, source => source.User.FullName);
         var audited = await fixture.Context.Orders
-            .ProjectToType<OrderDTO>()
+            .ProjectToType<OrderDTO>(auditMapping)
             .SingleAsync(candidate => candidate.Id == order.Id);
         var auditedSubscription = Assert.Single(audited.OrderItems).BeinConnectSubscription;
         Assert.NotNull(auditedSubscription);

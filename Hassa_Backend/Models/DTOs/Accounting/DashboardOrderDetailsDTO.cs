@@ -153,6 +153,8 @@ public sealed class DashboardOrderSubscriptionDTO : DashboardLinkedRecordDTO
 
 public sealed class DashboardOrderCardDTO : DashboardLinkedRecordDTO
 {
+    /// A stored code exists for this issued card; reveal may still fail if its decryption key is unavailable.
+    public bool HasSerialCode { get; set; }
     public Guid OrderItemId { get; set; }
     public Guid ProductId { get; set; }
     public int ApiProductId { get; set; }

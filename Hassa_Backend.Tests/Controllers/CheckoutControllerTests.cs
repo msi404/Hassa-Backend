@@ -184,6 +184,9 @@ public sealed class CheckoutControllerTests
 
     private sealed class StubFulfillmentService(FulfillmentResponse result) : IFulfillmentService
     {
+        public Task<Hassa_Backend.Models.DTOs.Dashboard.DashboardOrderSerialsDTO?> RevealOrderSerialsForDashboardAsync(
+            Guid orderId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<FulfillmentResponse> ConfirmAndFulfillAsync(
             Guid paymentId,
             CancellationToken cancellationToken = default) => Task.FromResult(result);
