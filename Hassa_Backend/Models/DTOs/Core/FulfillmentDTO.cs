@@ -50,6 +50,7 @@ namespace Hassa_Backend.Models.DTOs.Core
     public class FulfillmentResponse
     {
         public const string LikeCardInsufficientBalanceErrorCode = "LIKECARD_INSUFFICIENT_BALANCE";
+        public const string PaymentVerificationUnavailableErrorCode = "PAYMENT_VERIFICATION_UNAVAILABLE";
 
         public OrderDTO Order { get; set; } = default!;
         public PaymentStatus PaymentStatus { get; set; }

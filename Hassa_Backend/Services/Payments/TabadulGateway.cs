@@ -148,7 +148,8 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
 
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogError("Tabadul getOrderStatus.do returned HTTP {StatusCode}.", response.StatusCode);
+            _logger.LogError("Tabadul getOrderStatus.do returned HTTP {StatusCode} for order {OrderId}.",
+                response.StatusCode, providerReference);
             return new PaymentVerificationResult
             {
                 Status = PaymentStatus.Pending,
@@ -162,7 +163,8 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
 
         if (status is null || HasError(status.ErrorCode))
         {
-            _logger.LogError("Tabadul getOrderStatus.do failed with code {ErrorCode}.", status?.ErrorCode);
+            _logger.LogError("Tabadul getOrderStatus.do failed with code {ErrorCode} for order {OrderId}.",
+                status?.ErrorCode, providerReference);
             return new PaymentVerificationResult
             {
                 Status = PaymentStatus.Pending,
@@ -172,7 +174,22 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
             };
         }
 
+        if (status.OrderStatus is null or < 0 or > 8)
+        {
+            _logger.LogWarning("Tabadul returned missing or unsupported OrderStatus {OrderStatus} for order {OrderId}.",
+                status.OrderStatus, providerReference);
+            return new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Pending,
+                ProviderReference = providerReference,
+                RawResponse = content,
+                Error = "Tabadul returned a missing or unsupported order status."
+            };
+        }
+
         var mappedStatus = MapStatus(status.OrderStatus);
+        _logger.LogInformation("Tabadul verification for order {OrderId}: OrderStatus {OrderStatus}, mapped status {PaymentStatus}.",
+            providerReference, status.OrderStatus, mappedStatus);
         TabadulOrderStatusResponse? bindingStatus = null;
         if (mappedStatus == PaymentStatus.Paid)
         {

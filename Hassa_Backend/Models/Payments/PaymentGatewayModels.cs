@@ -64,10 +64,15 @@ public sealed class InitiatePaymentResult
 
 public sealed class PaymentVerificationResult
 {
+    public const string PaymentExpiredErrorCode = "PAYMENT_EXPIRED";
+
     public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
     public string ProviderReference { get; set; } = string.Empty;
     public string RawResponse { get; set; } = string.Empty;
     public string? Error { get; set; }
+
+    /// Application-defined failure code; does not contain raw provider error details.
+    public string? ErrorCode { get; set; }
 
     /// Card metadata for the saved-payment-method list, when the gateway's response includes it.
     /// Best effort - null when the gateway doesn't report it (or on a non-card payment).
