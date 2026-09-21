@@ -59,6 +59,7 @@ public sealed class ControllerSecurityTests
 
     [Theory]
     [InlineData(typeof(CardsController))]
+    [InlineData(typeof(AccountingController))]
     [InlineData(typeof(CashPaymentsController))]
     [InlineData(typeof(CatalogController))]
     [InlineData(typeof(ContextsController))]
@@ -75,6 +76,22 @@ public sealed class ControllerSecurityTests
         Assert.Null(typeof(OrderUpdateDTO).GetProperty("PaymentStatus"));
         Assert.Null(typeof(PaymentDTO).GetProperty("GatewayResponse"));
         Assert.Null(typeof(PaymentUpdateDTO).GetProperty("GatewayResponse"));
+    }
+
+    [Fact]
+    public void AccountingActionsAreReadOnlyAndDashboardOnly()
+    {
+        var controller = typeof(AccountingController);
+        Assert.Equal(["dashboard"], controller.GetCustomAttribute<SwaggerGroupAttribute>()!.GroupNames);
+        Assert.Empty(controller.GetCustomAttributes<AllowAnonymousAttribute>());
+        var actions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+        Assert.Equal(5, actions.Length);
+        Assert.All(actions, action =>
+        {
+            Assert.NotNull(action.GetCustomAttribute<HttpGetAttribute>());
+            Assert.Empty(action.GetCustomAttributes<AllowAnonymousAttribute>());
+            Assert.Null(action.GetCustomAttribute<SwaggerGroupAttribute>());
+        });
     }
 
     private static void AssertDynamicAuth(MemberInfo member)
