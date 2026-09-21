@@ -20,9 +20,12 @@ public class TabadulOrderStatusResponse
 {
     /// EPG order state: 0 registered but not paid, 1 approved (one-phase) or held
     /// (two-phase), 2 deposited, 3 reversed, 4 refunded, 6 declined.
+    // Accept an integer or its quoted representation without accepting arbitrary status text.
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public int? OrderStatus { get; set; }
 
     public string? OrderNumber { get; set; }
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public long? Amount { get; set; }
 
     [JsonConverter(typeof(NumberOrStringConverter))]

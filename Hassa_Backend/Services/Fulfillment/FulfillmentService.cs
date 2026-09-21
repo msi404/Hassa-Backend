@@ -170,12 +170,23 @@ public sealed class FulfillmentService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The order for this payment was not found.");
 
+        var verificationUnavailable = verification.Status == PaymentStatus.Pending
+            && !string.IsNullOrWhiteSpace(verification.Error);
+        var paymentExpired = verification.Status == PaymentStatus.Failed
+            && verification.ErrorCode == PaymentVerificationResult.PaymentExpiredErrorCode;
+
         return new FulfillmentResponse
         {
             Order = order.Adapt<OrderDTO>(),
             PaymentStatus = verification.Status,
             Fulfilled = false,
-            Error = "Payment is not completed."
+            Error = verificationUnavailable
+                ? "Payment status could not be verified. Please retry confirmation for this payment."
+                : paymentExpired ? "Payment expired." : "Payment is not completed.",
+            ErrorCode = verificationUnavailable
+                ? FulfillmentResponse.PaymentVerificationUnavailableErrorCode
+                : paymentExpired ? PaymentVerificationResult.PaymentExpiredErrorCode : null,
+            CanRetry = verification.Status == PaymentStatus.Pending
         };
     }
 

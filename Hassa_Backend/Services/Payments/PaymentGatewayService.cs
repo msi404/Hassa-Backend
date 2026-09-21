@@ -538,6 +538,7 @@ public sealed class PaymentGatewayService(
         {
             result.Status = PaymentStatus.Paid;
             result.Error = null;
+            result.ErrorCode = null;
             return;
         }
 

@@ -235,6 +235,10 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             ProviderReference = providerReference,
             RawResponse = content,
             Error = GetFailureReason(payment, status),
+            ErrorCode = status == PaymentStatus.Failed
+                && string.Equals(payment.Status, "EXPIRED", StringComparison.OrdinalIgnoreCase)
+                    ? PaymentVerificationResult.PaymentExpiredErrorCode
+                    : null,
             CardLastFour = lastFour,
             CardBrand = brand,
             Token = payment.PaymentToken?.Token,
@@ -405,6 +409,7 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
             "SUCCESS" => PaymentStatus.Paid,
             "FAILED" => PaymentStatus.Failed,
             "AUTHENTICATION_FAILED" => PaymentStatus.Failed,
+            "EXPIRED" => PaymentStatus.Failed,
             _ => PaymentStatus.Pending
         };
     }
@@ -423,6 +428,7 @@ public sealed class QiCardGateway : IPaymentGateway, ITokenizingPaymentGateway
         return payment.Status?.ToUpperInvariant() switch
         {
             "AUTHENTICATION_FAILED" => "QiCard cardholder authentication failed.",
+            "EXPIRED" => "QiCard payment expired.",
             "FAILED" => "QiCard declined the payment.",
             _ => "QiCard returned a failed payment state."
         };
