@@ -27,7 +27,10 @@ public sealed class PromotionCreateDTOValidator : AbstractValidator<PromotionCre
             .LessThanOrEqualTo(x => x.TotalUsage)
             .When(x => x.TotalUsage > 0 && x.TotalUsagePerUser > 0)
             .WithMessage("TotalUsagePerUser cannot exceed TotalUsage.");
-        RuleFor(x => x.Context).NotNull().SetValidator(new PromotionContextWriteDTOValidator());
+        // Context is optional: null means the promotion applies to every product, platform, and user.
+        RuleFor(x => x.Context!)
+            .SetValidator(new PromotionContextWriteDTOValidator())
+            .When(x => x.Context is not null);
     }
 }
 
@@ -49,7 +52,10 @@ public sealed class PromotionUpdateDTOValidator : AbstractValidator<PromotionUpd
             .LessThanOrEqualTo(x => x.TotalUsage)
             .When(x => x.TotalUsage > 0 && x.TotalUsagePerUser > 0)
             .WithMessage("TotalUsagePerUser cannot exceed TotalUsage.");
-        RuleFor(x => x.Context).NotNull().SetValidator(new PromotionContextWriteDTOValidator());
+        // Context is optional: null means the promotion applies to every product, platform, and user.
+        RuleFor(x => x.Context!)
+            .SetValidator(new PromotionContextWriteDTOValidator())
+            .When(x => x.Context is not null);
     }
 }
 

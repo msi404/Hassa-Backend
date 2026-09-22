@@ -54,14 +54,21 @@ public sealed partial class UserPaymentMethodServiceTests
 
         var pending = await fulfillment.ConfirmAndFulfillAsync(payment.PaymentId);
         Assert.Equal(PaymentStatus.Pending, pending.PaymentStatus);
+        Assert.Equal(OrderStatus.Processing, order.Status);
+        Assert.Null(order.DeliveryId);
         Assert.False(Assert.Single(pending.Cards).RequiresBeinActivation);
         Assert.Empty(await fixture.Context.BeinConnectSubscriptions.ToListAsync());
         Assert.Empty(await fixture.Context.PaymentPaidWebhookEvents.ToListAsync());
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             activation.UpdateSubscriptionAsync(item.Id, BeinForm("07801234567")));
 
-        // Delivery alone does not prove that cash has been collected.
-        order.Delivery!.Status = DeliveryStatus.Delivered;
+        // Simulate a call-center agent manually confirming from the dashboard - the only thing
+        // that actually dispatches to Boxy (OrderService.ApplyFieldUpdateAsync) - followed by the
+        // courier delivering. Delivery alone does not prove that cash has been collected.
+        var delivery = new Delivery { Id = Guid.NewGuid(), Provider = "Boxy", Status = DeliveryStatus.Delivered };
+        fixture.Context.Deliveries.Add(delivery);
+        order.Delivery = delivery;
+        order.DeliveryId = delivery.Id;
         order.Status = OrderStatus.Delivered;
         await fixture.Context.SaveChangesAsync();
         Assert.False(Assert.Single(await fulfillment.GetCardsForOrderAsync(order.Id)).RequiresBeinActivation);

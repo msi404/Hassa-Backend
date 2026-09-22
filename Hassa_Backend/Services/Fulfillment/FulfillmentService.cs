@@ -122,12 +122,15 @@ public sealed class FulfillmentService(
         // The BeIN placeholder for a device is created once the order is actually paid, not
         // once it's merely dispatched - for cash-on-delivery that's when the courier's cash is
         // recorded (see CashCollectionService.RecordAsync), which is still pending here.
-        if (order.DeliveryId is null)
+        //
+        // Cash orders are never dispatched to Boxy from this customer-facing confirm call - a
+        // call-center agent must manually reach the customer first, then move the order to
+        // Confirmed from the dashboard, which is what actually triggers dispatch (see
+        // OrderService.ApplyFieldUpdateAsync's cashPending handling). This call only settles the
+        // order into Processing so it shows up for that manual review.
+        if (order.Status is OrderStatus.Draft or OrderStatus.Pending)
         {
-            var delivery = await deliveryDispatchService.DispatchAsync(order, cancellationToken);
-            order.DeliveryId = delivery.Id;
-            order.Delivery = delivery;
-            order.Status = delivery.Status == DeliveryStatus.Pending ? OrderStatus.Processing : OrderStatus.Sent;
+            order.Status = OrderStatus.Processing;
             order.UpdatedAt = DateTime.UtcNow;
             unitOfWork.Order.Update(order);
         }
