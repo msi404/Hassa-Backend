@@ -137,6 +137,7 @@ public sealed class PromotionService
         await EnsurePromoCodeIsUniqueAsync(dto.PromoCode);
         await EnsureContextIdsExistAsync(dto.Context);
 
+        var context = ResolveContext(dto.Context);
         var now = DateTime.UtcNow;
         var promotion = new Promotion
         {
@@ -154,9 +155,9 @@ public sealed class PromotionService
             {
                 Id = Guid.NewGuid(),
                 CreatedAt = now,
-                Context = dto.Context.Context,
-                ContextIds = dto.Context.ContextIds,
-                PhoneNumbers = dto.Context.PhoneNumbers
+                Context = context.Context,
+                ContextIds = context.ContextIds,
+                PhoneNumbers = context.PhoneNumbers
             }
         };
 
@@ -191,21 +192,24 @@ public sealed class PromotionService
         promotion.TotalUsage = dto.TotalUsage;
         promotion.UpdatedAt = DateTime.UtcNow;
 
+        // A null dto.Context is a deliberate "apply to everyone" request, not "leave unchanged" -
+        // ResolveContext turns it into the same empty-arrays shape Create() uses for that case.
+        var context = ResolveContext(dto.Context);
         if (promotion.Context is null)
         {
             promotion.Context = new PromotionContext
             {
                 CreatedAt = DateTime.UtcNow,
-                Context = dto.Context.Context,
-                ContextIds = dto.Context.ContextIds,
-                PhoneNumbers = dto.Context.PhoneNumbers
+                Context = context.Context,
+                ContextIds = context.ContextIds,
+                PhoneNumbers = context.PhoneNumbers
             };
         }
         else
         {
-            promotion.Context.Context = dto.Context.Context;
-            promotion.Context.ContextIds = dto.Context.ContextIds;
-            promotion.Context.PhoneNumbers = dto.Context.PhoneNumbers;
+            promotion.Context.Context = context.Context;
+            promotion.Context.ContextIds = context.ContextIds;
+            promotion.Context.PhoneNumbers = context.PhoneNumbers;
             promotion.Context.UpdatedAt = DateTime.UtcNow;
         }
 
@@ -309,9 +313,9 @@ public sealed class PromotionService
             ]);
     }
 
-    private async Task EnsureContextIdsExistAsync(PromotionContextWriteDTO context)
+    private async Task EnsureContextIdsExistAsync(PromotionContextWriteDTO? context)
     {
-        if (context.ContextIds.Length == 0)
+        if (context is null || context.ContextIds.Length == 0)
             return;
 
         var existingCount = context.Context switch
@@ -359,7 +363,8 @@ public sealed class PromotionService
         dto.PromoCode = NormalizePromoCode(dto.PromoCode);
         dto.StartAt = NormalizeDateTime(dto.StartAt);
         dto.EndAt = NormalizeDateTime(dto.EndAt);
-        Normalize(dto.Context);
+        if (dto.Context is not null)
+            Normalize(dto.Context);
     }
 
     private static void Normalize(PromotionUpdateDTO dto)
@@ -367,7 +372,8 @@ public sealed class PromotionService
         dto.PromoCode = NormalizePromoCode(dto.PromoCode);
         dto.StartAt = NormalizeDateTime(dto.StartAt);
         dto.EndAt = NormalizeDateTime(dto.EndAt);
-        Normalize(dto.Context);
+        if (dto.Context is not null)
+            Normalize(dto.Context);
     }
 
     private static void Normalize(PromotionContextWriteDTO context)
@@ -379,6 +385,17 @@ public sealed class PromotionService
             .Distinct(StringComparer.Ordinal)
             .ToArray();
     }
+
+    // No restriction is expressed as an empty ContextIds/PhoneNumbers array rather than a
+    // sentinel enum value - IsItemEligible/EnsurePhoneNumberIsEligible already treat an empty
+    // array as "matches everyone" regardless of Context type, so Product vs Platform is moot here.
+    private static PromotionContextWriteDTO ResolveContext(PromotionContextWriteDTO? context)
+        => context ?? new PromotionContextWriteDTO
+        {
+            Context = PromotionContextType.Product,
+            ContextIds = [],
+            PhoneNumbers = []
+        };
 
     private static string NormalizePromoCode(string promoCode)
         => promoCode.Trim().ToUpperInvariant();

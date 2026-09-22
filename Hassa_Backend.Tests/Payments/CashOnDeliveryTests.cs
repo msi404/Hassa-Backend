@@ -40,8 +40,11 @@ public sealed partial class UserPaymentMethodServiceTests
     }
 
     [Fact]
-    public async Task Cash_payment_remains_pending_and_confirmation_dispatches_only_once()
+    public async Task Cash_confirmation_settles_to_processing_without_dispatching_to_boxy()
     {
+        // A cash device order must sit in Processing, undispatched, until a call-center agent
+        // manually confirms it from the dashboard (OrderService.ApplyFieldUpdateAsync) - the
+        // customer's own checkout-confirm call must never trigger a Boxy dispatch by itself.
         await using var fixture = CreateFixture();
         var order = CashOrder();
         ConfigureCurrentUser(order.UserId);
@@ -65,7 +68,9 @@ public sealed partial class UserPaymentMethodServiceTests
         Assert.True(first.Fulfilled);
         Assert.True(second.Fulfilled);
         Assert.Equal(PaymentStatus.Pending, second.PaymentStatus);
-        Assert.Equal(1, dispatch.Calls);
+        Assert.Equal(0, dispatch.Calls);
+        Assert.Equal(OrderStatus.Processing, order.Status);
+        Assert.Null(order.DeliveryId);
         Assert.Empty(await fixture.Context.Set<CardIssuance>().ToListAsync());
 
         ConfigureCurrentUser(Guid.NewGuid());

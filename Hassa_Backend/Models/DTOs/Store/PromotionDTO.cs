@@ -25,7 +25,9 @@ namespace Hassa_Backend.Models.DTOs.Store
         public bool Active { get; set; } = true;
         public int TotalUsagePerUser { get; set; }
         public int TotalUsage { get; set; }
-        public PromotionContextWriteDTO Context { get; set; } = new();
+
+        /// <summary>Omit or send null to apply the promotion to every product, platform, and user.</summary>
+        public PromotionContextWriteDTO? Context { get; set; }
     }
 
     public class PromotionUpdateDTO
@@ -38,7 +40,9 @@ namespace Hassa_Backend.Models.DTOs.Store
         public bool Active { get; set; } = true;
         public int TotalUsagePerUser { get; set; }
         public int TotalUsage { get; set; }
-        public PromotionContextWriteDTO Context { get; set; } = new();
+
+        /// <summary>Omit or send null to apply the promotion to every product, platform, and user.</summary>
+        public PromotionContextWriteDTO? Context { get; set; }
     }
 
     public class PromotionFilterDTO : BaseFilter

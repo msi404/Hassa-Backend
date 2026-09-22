@@ -58,6 +58,14 @@ dotnet ef migrations add <Name> --project Hassa_Backend/Hassa_Backend.csproj --s
 dotnet ef database update --project Hassa_Backend/Hassa_Backend.csproj --startup-project Hassa_Backend/Hassa_Backend.csproj
 ```
 
+### OpenAPI export
+```bash
+dotnet run --project tools/OpenApiExport
+```
+Boots just the MVC/OpenAPI metadata (no DB, application services, or background jobs) and writes
+the `dashboard` OpenAPI document to `src/dev/api.json`. Useful for inspecting API shape changes
+without full app config/secrets.
+
 ### Deployment
 `.github/workflows/deploy.yml` publishes on every push to `main`: builds, publishes, tars, and
 deploys over SSH to an EC2 instance running the app as a systemd service (`hassa-backend`). There
@@ -171,6 +179,11 @@ redirection and auth.
 `UpdatedAt`, `IsDeleted`, `DeletedAt`) — soft delete is baked in at this level, not per-entity.
 `Data/AppData.cs` is the `DbContext`; `Data/Configurations/` holds `IEntityTypeConfiguration<T>`
 classes.
+
+### Feature-specific docs
+`DASHBOARD_API.md` documents the home dashboard summary/orders-filter endpoints (query params,
+response shape, permission requirements) in detail — check it before touching
+`DashboardController` or the dashboard OpenAPI document.
 
 ## Testing conventions
 - `Hassa_Backend.Tests` uses xUnit + EF Core InMemory (no real DB needed for unit tests), organized
