@@ -135,6 +135,12 @@ public static class AppServicesExtensions
             throw new InvalidOperationException(
                 "Jwt:SecretKey must be supplied through deployment secrets and contain at least 32 bytes.");
 
+        // M-35: tokens must be minted for this API specifically, so a token issued by another
+        // service that happens to share the signing key and issuer is rejected.
+        var jwtAudience = ConfigProvider.config["Jwt:Audience"];
+        if (string.IsNullOrWhiteSpace(jwtAudience))
+            throw new InvalidOperationException("Jwt:Audience must be configured.");
+
         services.AddAuthentication(options =>
         {
             options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -149,7 +155,8 @@ public static class AppServicesExtensions
                 ValidateLifetime = true,
                 ValidateIssuerSigningKey = true,
                 ValidIssuer = "store.hassa.net",
-                ValidateAudience = false,
+                ValidateAudience = true,
+                ValidAudience = jwtAudience,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSignInKey))
             };
             options.Events = new JwtBearerEvents

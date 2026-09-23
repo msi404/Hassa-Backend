@@ -29,6 +29,14 @@ namespace Hassa_Backend.Services.Auth
         /// than you is the same escalation risk as handing them that role in the first place).
         /// </summary>
         Task<bool> CanAssignRoleAsync(string roleName, IEnumerable<string> callerRoles);
+
+        /// <summary>
+        /// True when the caller may manage (update, reset the password of, deactivate, strip roles
+        /// from) a user holding <paramref name="targetRoles"/>: the caller is SuperAdmin, or the
+        /// target's combined permissions are a strict subset of the caller's. Peers with the same
+        /// permissions can't manage each other, and a role-less user can't be managed (M-31).
+        /// </summary>
+        Task<bool> CanManageUserAsync(IEnumerable<string> targetRoles, IEnumerable<string> callerRoles);
     }
 
     public class RolePermissionService : IRolePermissionService
@@ -52,6 +60,15 @@ namespace Hassa_Backend.Services.Auth
             var user = await _userManager.Users.FirstOrDefaultAsync(x => x.Id == userId);
             if (user == null)
                 return false;
+
+            // A non-SuperAdmin may only strip roles from a user they strictly outrank, and may not
+            // leave them role-less - a role-less account is what the M-31 takeover chain relied on.
+            if (!callerRolesList.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
+            {
+                var currentRoles = await _userManager.GetRolesAsync(user);
+                if (currentRoles.Count <= 1 || !await CanManageUserAsync(currentRoles, callerRolesList))
+                    return false;
+            }
 
             var result = await _userManager.RemoveFromRoleAsync(user, roleName);
             return result.Succeeded;
@@ -105,6 +122,26 @@ namespace Hassa_Backend.Services.Auth
 
             var callerPermissions = await GetPermissionNamesForRolesAsync(callerRolesList);
             return targetRolePermissions.All(callerPermissions.Contains);
+        }
+
+        public async Task<bool> CanManageUserAsync(IEnumerable<string> targetRoles, IEnumerable<string> callerRoles)
+        {
+            var callerRolesList = callerRoles as ICollection<string> ?? callerRoles.ToList();
+            if (callerRolesList.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
+                return true;
+
+            var targetRolesList = targetRoles.ToList();
+            if (targetRolesList.Count == 0 ||
+                targetRolesList.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
+                return false;
+
+            var targetPermissions = await GetPermissionNamesForRolesAsync(targetRolesList);
+            var callerPermissions = await GetPermissionNamesForRolesAsync(callerRolesList);
+
+            // Strict superset: everything the target can do, plus something they can't. Holding
+            // the same role as the target is not enough to take over their account.
+            return targetPermissions.IsSubsetOf(callerPermissions)
+                && callerPermissions.Count > targetPermissions.Count;
         }
 
         private async Task<HashSet<string>> GetPermissionNamesForRolesAsync(IEnumerable<string> roleNames)

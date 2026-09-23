@@ -23,9 +23,10 @@ public interface IUserAccountService
 /// <summary>
 /// Dashboard management of Identity accounts (staff/admin users): listing, creating with an
 /// initial role, updating, resetting passwords, and deactivating. A non-SuperAdmin caller can only
-/// act on a role - whether granting it on create/update or acting on a user who already holds it -
-/// whose entire permission set they already hold themselves (see IRolePermissionService.CanAssignRoleAsync),
-/// which is what "a role lower than your own" means in this codebase's permission model.
+/// grant a role whose entire permission set they already hold (IRolePermissionService.CanAssignRoleAsync),
+/// and can only act on an existing user they strictly outrank - the target's permissions must be a
+/// strict subset of the caller's (IRolePermissionService.CanManageUserAsync), so peers can't manage
+/// each other.
 /// </summary>
 public sealed class UserAccountService(
     AppData context,
@@ -238,24 +239,11 @@ public sealed class UserAccountService(
     }
 
     /// <summary>
-    /// A non-SuperAdmin caller may only act on a user all of whose current roles they could also
-    /// grant themselves - acting on someone more privileged than that is the same escalation risk
-    /// as handing them that role in the first place.
+    /// A non-SuperAdmin caller may only act on a user they strictly outrank - acting on a peer or
+    /// someone more privileged is an account-takeover risk (M-31). See CanManageUserAsync.
     /// </summary>
-    private async Task<bool> CallerOutranksTargetAsync(IList<string> targetRoles, IEnumerable<string> callerRoles)
-    {
-        var callerRolesList = callerRoles as ICollection<string> ?? callerRoles.ToList();
-        if (callerRolesList.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
-            return true;
-
-        foreach (var role in targetRoles)
-        {
-            if (!await rolePermissionService.CanAssignRoleAsync(role, callerRolesList))
-                return false;
-        }
-
-        return true;
-    }
+    private Task<bool> CallerOutranksTargetAsync(IList<string> targetRoles, IEnumerable<string> callerRoles)
+        => rolePermissionService.CanManageUserAsync(targetRoles, callerRoles);
 
     /// <summary>Sets account state and keeps lockout/session state consistent with it: anything
     /// other than Active locks the account out and kills existing sessions immediately, mirroring

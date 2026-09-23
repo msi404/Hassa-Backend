@@ -206,8 +206,11 @@ namespace Hassa_Backend.Services.Auth
             var secretKey = _config["Jwt:SecretKey"]
                 ?? throw new InvalidOperationException("Jwt:SecretKey is not configured.");
 
+            var audience = _config["Jwt:Audience"]
+                ?? throw new InvalidOperationException("Jwt:Audience is not configured.");
+
             var lifetime = AccessTokenLifetime;
-            var accessToken = JwtToken.GenToken(userId, role, JwtIssuer, lifetime, secretKey, platform);
+            var accessToken = JwtToken.GenToken(userId, role, JwtIssuer, audience, lifetime, secretKey, platform);
 
             return new TokenPairDTO
             {

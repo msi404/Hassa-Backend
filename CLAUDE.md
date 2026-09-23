@@ -23,7 +23,7 @@ Configuration is layered from `appsettings.json` / `appsettings.{Environment}.js
 (e.g. `ConnectionStrings__DefaultConnection`, `QiCard__Username`).
 
 Required-at-startup secrets (the app throws on boot if missing): `ConnectionStrings:DefaultConnection`,
-`Jwt:SecretKey` (min 32 bytes), `DataProtection:KeyRingPath`.
+`Jwt:SecretKey` (min 32 bytes), `Jwt:Audience`, `DataProtection:KeyRingPath`.
 
 ### EF Core migrations
 EF tools use `AppDataFactory` to load database configuration without starting the application.
