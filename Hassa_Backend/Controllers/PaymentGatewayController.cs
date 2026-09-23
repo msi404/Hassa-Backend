@@ -72,7 +72,7 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
         };
 
         var result = await paymentGatewayService.HandleCallbackAsync(PaymentProvider.ZainCash, data, cancellationToken);
-        var response = BaseResponse<PaymentVerificationResult>.Success(result);
+        var response = BaseResponse<PaymentVerificationResult>.Success(ToAnonymousResult(result));
         return StatusCode(response.StateCode, response);
     }
 
@@ -90,7 +90,7 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
         };
 
         var result = await paymentGatewayService.HandleCallbackAsync(PaymentProvider.Tabadul, data, cancellationToken);
-        var response = BaseResponse<PaymentVerificationResult>.Success(result);
+        var response = BaseResponse<PaymentVerificationResult>.Success(ToAnonymousResult(result));
         return StatusCode(response.StateCode, response);
     }
 
@@ -113,4 +113,15 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
 
         return Ok();
     }
+
+    // The callback endpoints are anonymous, so only the outcome goes back to the caller - never
+    // the card binding token, card details, or raw provider body (H-42). The full result has
+    // already been applied to the payment server-side.
+    private static PaymentVerificationResult ToAnonymousResult(PaymentVerificationResult result) => new()
+    {
+        Status = result.Status,
+        ProviderReference = result.ProviderReference,
+        Error = result.Error,
+        ErrorCode = result.ErrorCode
+    };
 }
