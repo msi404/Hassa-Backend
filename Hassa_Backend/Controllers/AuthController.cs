@@ -4,6 +4,7 @@ using Hassa_Backend.Models.DTOs.Common;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Services.Auth;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,8 +14,18 @@ namespace Hassa_Backend.Controllers
     [ApiController]
     [EnableRateLimiting("authentication")]
     [AllowAnonymous]
+    // H-47: this controller issues/consumes the dashboard's refresh token, which now travels only
+    // as an HttpOnly cookie instead of the JSON body - that requires the browser to send
+    // credentials cross-origin, which the app-wide "AllowAll" (AllowAnyOrigin) policy can't do by
+    // spec. This opts the controller out of "AllowAll" into an explicit, credentialed allowlist
+    // (Cors:DashboardOrigins) instead.
+    [EnableCors("DashboardAuth")]
     public class AuthController : ControllerBase
     {
+        // Never renamed/reused for anything else: Path scopes it to /api/* only, and it is never
+        // put in a JSON response body - only Set-Cookie. See SetRefreshCookie/DeleteRefreshCookie.
+        private const string RefreshCookieName = "hassa_refresh_token";
+
         private readonly IAuthServices _authServices;
         private readonly ITokenService _tokenService;
 
@@ -34,6 +45,7 @@ namespace Hassa_Backend.Controllers
         public async Task<IActionResult> VerifyOTP([FromBody] OTPVerificationDTO form)
         {
             var response = await _authServices.VerifyOTP(form);
+            IssueRefreshCookieAndRedactBody(response);
             return StatusCode(response.StateCode, response);
         }
 
@@ -46,18 +58,65 @@ namespace Hassa_Backend.Controllers
         }*/
 
         [HttpPost("refresh")]
-        public async Task<IActionResult> Refresh([FromBody] RefreshRequestDTO form)
+        public async Task<IActionResult> Refresh()
         {
-            var response = await _tokenService.RefreshAsync(form.RefreshToken);
+            var refreshToken = Request.Cookies[RefreshCookieName] ?? string.Empty;
+            var response = await _tokenService.RefreshAsync(refreshToken);
+            IssueRefreshCookieAndRedactBody(response);
             return StatusCode(response.StateCode, response);
         }
 
         [HttpPost("logout")]
-        public async Task<IActionResult> Logout([FromBody] RefreshRequestDTO form)
+        public async Task<IActionResult> Logout()
         {
-            await _tokenService.RevokeAsync(form.RefreshToken);
+            var refreshToken = Request.Cookies[RefreshCookieName];
+            if (!string.IsNullOrEmpty(refreshToken))
+                await _tokenService.RevokeAsync(refreshToken);
+
+            DeleteRefreshCookie();
             return Ok(BaseResponse<string>.Success("Signed out.", "Success", StatusCodes.Status200OK));
         }
+
+        // Login/verify-otp and refresh both mint a token pair carried in a BaseResponse<T> whose T
+        // (LoginResDTO or TokenPairDTO) has a RefreshToken property. Route it into the HttpOnly
+        // cookie and blank the body field so the raw token is never reachable from JS (H-47).
+        private void IssueRefreshCookieAndRedactBody<T>(BaseResponse<T> response) where T : class
+        {
+            if (!response.IsSuccess || response.Data is null)
+                return;
+
+            var (refreshToken, expiresAt) = response.Data switch
+            {
+                LoginResDTO login => (login.RefreshToken, login.RefreshTokenExpiresAt),
+                TokenPairDTO pair => (pair.RefreshToken, pair.RefreshTokenExpiresAt),
+                _ => (null, default)
+            };
+
+            if (string.IsNullOrEmpty(refreshToken))
+                return;
+
+            Response.Cookies.Append(RefreshCookieName, refreshToken, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                Path = "/api",
+                Expires = new DateTimeOffset(expiresAt, TimeSpan.Zero)
+            });
+
+            switch (response.Data)
+            {
+                case LoginResDTO login:
+                    login.RefreshToken = string.Empty;
+                    break;
+                case TokenPairDTO pair:
+                    pair.RefreshToken = string.Empty;
+                    break;
+            }
+        }
+
+        private void DeleteRefreshCookie() =>
+            Response.Cookies.Delete(RefreshCookieName, new CookieOptions { Path = "/api" });
 /*
         [HttpPost("send-otp")]
         public async Task<IActionResult> SendOTP(
