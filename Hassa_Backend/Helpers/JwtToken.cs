@@ -10,7 +10,7 @@ public static class JwtToken
 {
     public const string ClientPlatformClaimType = "platform";
 
-    public static string GenToken(Guid userId, string role, string issuer, TimeSpan lifetime, string secretKey, ClientPlatform platform)
+    public static string GenToken(Guid userId, string role, string issuer, string audience, TimeSpan lifetime, string secretKey, ClientPlatform platform)
     {
         if (string.IsNullOrWhiteSpace(secretKey))
             throw new ArgumentException("JWT secret key is missing.", nameof(secretKey));
@@ -20,6 +20,7 @@ public static class JwtToken
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Issuer = issuer,
+            Audience = audience,
             Subject = new ClaimsIdentity(new List<Claim>
     {
         new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
