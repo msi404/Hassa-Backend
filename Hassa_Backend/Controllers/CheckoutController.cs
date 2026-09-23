@@ -106,7 +106,7 @@ public sealed class CheckoutController(ICheckoutService checkout, IFulfillmentSe
     {
         try
         {
-            var result = await fulfillment.ConfirmAndFulfillAsync(request.PaymentId, cancellationToken);
+            var result = await fulfillment.ConfirmAndFulfillAsync(request.PaymentId, request.Token, cancellationToken);
             BaseResponse<FulfillmentResponse> response;
 
             if (result.Fulfilled)

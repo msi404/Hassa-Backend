@@ -1,3 +1,4 @@
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Services.Interfaces;
 
 namespace Hassa_Backend.Services;
@@ -15,7 +16,7 @@ public sealed class FileStorageService(IWebHostEnvironment env) : IFileStorageSe
     {
         if (!AllowedFolders.Contains(folder))
         {
-            throw new ArgumentException($"Folder '{folder}' is not allowed.");
+            throw new BadRequestException($"Folder '{folder}' is not allowed.");
         }
 
         var extension = await UploadSecurity.ValidateImageAsync(file, ct);
@@ -41,7 +42,7 @@ public sealed class FileStorageService(IWebHostEnvironment env) : IFileStorageSe
         {
             if (!AllowedFolders.Contains(folder))
             {
-                throw new ArgumentException($"Folder '{folder}' is not allowed.");
+                throw new BadRequestException($"Folder '{folder}' is not allowed.");
             }
 
             searchRoot = Path.Combine(basePath, folder.ToLowerInvariant());

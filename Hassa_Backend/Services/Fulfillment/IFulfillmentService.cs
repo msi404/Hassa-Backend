@@ -5,7 +5,9 @@ namespace Hassa_Backend.Services.Fulfillment;
 
 public interface IFulfillmentService
 {
-    Task<FulfillmentResponse> ConfirmAndFulfillAsync(Guid paymentId, CancellationToken cancellationToken = default);
+    /// When zainCashToken is given it is signature-verified and its merchantReferenceId becomes
+    /// the payment id; a paymentId sent alongside it must name the same payment.
+    Task<FulfillmentResponse> ConfirmAndFulfillAsync(Guid paymentId, string? zainCashToken = null, CancellationToken cancellationToken = default);
 
     /// Masked card list for an order's owner - no redeemable codes. Throws InvalidOperationException
     /// if the order doesn't exist or doesn't belong to the current user (same message either way,

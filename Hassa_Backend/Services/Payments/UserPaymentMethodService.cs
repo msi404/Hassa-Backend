@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Extensions;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
@@ -87,7 +88,7 @@ public sealed class UserPaymentMethodService(
         var method = await unitOfWork.UserPaymentMethod
             .FindByCondition(m => m.Id == paymentMethodId && m.UserId == userId, trackChanges: false)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException("Payment method setup was not found.");
+            ?? throw new BadRequestException("Payment method setup was not found.");
 
         var effectiveStatus = method.Status == UserPaymentMethodStatus.Active &&
                               method.TokenExpiresAt is { } expiresAt &&
@@ -121,7 +122,7 @@ public sealed class UserPaymentMethodService(
                 (!m.TokenExpiresAt.HasValue || m.TokenExpiresAt > now));
 
             if (selected is null)
-                throw new InvalidOperationException("An active payment method was not found.");
+                throw new BadRequestException("An active payment method was not found.");
 
             if (selected.IsDefault && methods.Count(m => m.IsDefault) == 1)
                 return;
@@ -152,7 +153,7 @@ public sealed class UserPaymentMethodService(
                 .ToListAsync(cancellationToken);
 
             var method = methods.FirstOrDefault(m => m.Id == paymentMethodId)
-                ?? throw new InvalidOperationException("Payment method was not found.");
+                ?? throw new BadRequestException("Payment method was not found.");
 
             var wasDefault = method.IsDefault;
             unitOfWork.UserPaymentMethod.Delete(method);
@@ -194,7 +195,7 @@ public sealed class UserPaymentMethodService(
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(token))
-            throw new InvalidOperationException("The provider completed setup without returning a reusable token.");
+            throw new BadRequestException("The provider completed setup without returning a reusable token.");
 
         var fingerprint = Fingerprint(token);
         UserPaymentMethod? method = null;
@@ -208,7 +209,7 @@ public sealed class UserPaymentMethodService(
                     m.Provider == provider,
                     trackChanges: true)
                 .FirstOrDefaultAsync(cancellationToken)
-                ?? throw new InvalidOperationException("Payment method setup was not found.");
+                ?? throw new BadRequestException("Payment method setup was not found.");
         }
         else
         {
@@ -336,19 +337,19 @@ public sealed class UserPaymentMethodService(
         var method = await unitOfWork.UserPaymentMethod
             .FindByCondition(m => m.Id == paymentMethodId && m.UserId == userId, trackChanges: false)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException("Payment method was not found.");
+            ?? throw new BadRequestException("Payment method was not found.");
 
         if (method.Status != UserPaymentMethodStatus.Active)
-            throw new InvalidOperationException("This payment method is not active.");
+            throw new BadRequestException("This payment method is not active.");
 
         if (string.IsNullOrWhiteSpace(method.Token))
-            throw new InvalidOperationException("This payment method has no saved token to charge.");
+            throw new BadRequestException("This payment method has no saved token to charge.");
 
         if (method.TokenExpiresAt is { } expiresAt && expiresAt <= DateTime.UtcNow)
-            throw new InvalidOperationException("This payment method's saved token has expired.");
+            throw new BadRequestException("This payment method's saved token has expired.");
 
         if (!method.Token.StartsWith(ProtectedTokenPrefix, StringComparison.Ordinal))
-            throw new InvalidOperationException("This payment method's saved token is unreadable.");
+            throw new BadRequestException("This payment method's saved token is unreadable.");
 
         try
         {
@@ -357,7 +358,7 @@ public sealed class UserPaymentMethodService(
         }
         catch (CryptographicException)
         {
-            throw new InvalidOperationException("This payment method's saved token is unreadable.");
+            throw new BadRequestException("This payment method's saved token is unreadable.");
         }
     }
 

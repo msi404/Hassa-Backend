@@ -194,7 +194,8 @@ public sealed class ZainCashGateway : IPaymentGateway
             };
         }
 
-        var signingKey = _options.CallbackSigningKey;
+        // ZainCash signs the success/failure redirect token with the merchant API key (HS256).
+        var signingKey = FirstNonEmpty(_options.ApiKey, _options.CallbackSigningKey);
         if (string.IsNullOrWhiteSpace(signingKey))
         {
             return new PaymentVerificationResult
@@ -232,22 +233,24 @@ public sealed class ZainCashGateway : IPaymentGateway
                 ? dataElement
                 : root;
 
-            var reference = ReadString(details, "transactionId")
-                ?? ReadString(details, "id")
-                ?? ReadString(root, "id")
-                ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(reference))
+            // merchantReferenceId is the externalReferenceId sent at init, i.e. our Payment.Id.
+            if (!Guid.TryParse(ReadString(details, "merchantReferenceId"), out var paymentId))
             {
                 return new PaymentVerificationResult
                 {
                     Status = PaymentStatus.Failed,
-                    Error = "ZainCash callback did not contain a transaction reference."
+                    Error = "ZainCash callback did not contain a merchant reference."
                 };
             }
 
-            // The redirect token is only a notification. The money state comes from an
-            // authenticated provider inquiry, preventing a leaked callback key from marking paid.
-            return await VerifyAsync(reference, cancellationToken);
+            // The redirect token only identifies the payment. PaymentGatewayService confirms the
+            // money state with an authenticated inquiry before applying it.
+            return new PaymentVerificationResult
+            {
+                Status = MapStatus(ReadString(details, "currentStatus")),
+                ProviderReference = ReadString(details, "transactionId") ?? string.Empty,
+                PaymentAttemptId = paymentId
+            };
         }
         catch (Exception ex) when (ex is SecurityTokenException or JsonException or ArgumentException)
         {

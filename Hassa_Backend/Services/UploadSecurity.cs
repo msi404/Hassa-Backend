@@ -1,3 +1,5 @@
+using Hassa_Backend.Exceptions;
+
 namespace Hassa_Backend.Services;
 
 internal static class UploadSecurity
@@ -19,7 +21,7 @@ internal static class UploadSecurity
         var extension = Path.GetExtension(Path.GetFileName(file.FileName)).ToLowerInvariant();
         if (!ImageContentTypes.TryGetValue(extension, out var expectedContentType) ||
             !string.Equals(file.ContentType, expectedContentType, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Only JPEG, PNG, GIF, and WebP images are allowed.");
+            throw new BadRequestException("Only JPEG, PNG, GIF, and WebP images are allowed.");
 
         var prefix = await ReadPrefixAsync(file, 12, cancellationToken);
         var valid = extension switch
@@ -31,7 +33,7 @@ internal static class UploadSecurity
             _ => false
         };
         if (!valid)
-            throw new ArgumentException("The uploaded file content does not match its image type.");
+            throw new BadRequestException("The uploaded file content does not match its image type.");
 
         return extension;
     }
@@ -42,19 +44,19 @@ internal static class UploadSecurity
         var extension = Path.GetExtension(Path.GetFileName(file.FileName));
         if (!extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ||
             !file.ContentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Only PDF documents are allowed.");
+            throw new BadRequestException("Only PDF documents are allowed.");
 
         var prefix = await ReadPrefixAsync(file, 5, cancellationToken);
         if (!prefix.AsSpan().StartsWith("%PDF-"u8))
-            throw new ArgumentException("The uploaded file is not a valid PDF document.");
+            throw new BadRequestException("The uploaded file is not a valid PDF document.");
     }
 
     private static void ValidateCommon(IFormFile file)
     {
         if (file is null || file.Length == 0)
-            throw new ArgumentException("No file was provided.");
+            throw new BadRequestException("No file was provided.");
         if (file.Length > MaxBytes)
-            throw new ArgumentException("File exceeds the maximum allowed size of 5 MB.");
+            throw new BadRequestException("File exceeds the maximum allowed size of 5 MB.");
     }
 
     private static async Task<byte[]> ReadPrefixAsync(IFormFile file, int length, CancellationToken cancellationToken)

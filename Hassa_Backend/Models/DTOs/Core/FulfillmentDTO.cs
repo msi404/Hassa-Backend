@@ -5,7 +5,11 @@ namespace Hassa_Backend.Models.DTOs.Core
 {
     public class ConfirmPaymentRequest
     {
+        /// Optional when Token is sent - the payment is then taken from the signed token.
         public Guid PaymentId { get; set; }
+
+        /// Raw ZainCash redirect JWT (successUrl/failureUrl ?token=...), passed through unchanged.
+        public string? Token { get; set; }
     }
 
     public class IssuedCardDTO

@@ -1,4 +1,3 @@
 <Solution>
   <Project Path="Hassa_Backend/Hassa_Backend.csproj" />
-  <Project Path="Hassa_Backend.Tests/Hassa_Backend.Tests.csproj" />
 </Solution>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Helpers;
 using Hassa_Backend.Interfaces;
 using Hassa_Backend.Models.DTOs.UserManagment;
@@ -40,6 +41,10 @@ public interface IPaymentGatewayService
     Task<PaymentVerificationResult> VerifyPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default);
     Task<PaymentVerificationResult> HandleCallbackAsync(PaymentProvider provider, PaymentCallbackData data, CancellationToken cancellationToken = default);
 
+    /// Verifies a gateway's signed redirect callback and returns the local Payment.Id it names.
+    /// Throws InvalidOperationException when the callback is invalid or matches no known payment.
+    Task<Guid> ResolveCallbackPaymentIdAsync(PaymentProvider provider, PaymentCallbackData data, CancellationToken cancellationToken = default);
+
     /// Re-checks provider status for payments stuck in Pending, for gateways (like QiCard) whose
     /// webhook may be missed or delayed. Only considers payments in the [minAge, maxAge) age window.
     Task<int> ReconcilePendingPaymentsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default);
@@ -71,17 +76,17 @@ public sealed class PaymentGatewayService(
         bool savePaymentMethod, CancellationToken cancellationToken)
     {
         if (paymentMethodId.HasValue && savePaymentMethod)
-            throw new InvalidOperationException("Choose an existing payment method or save a new one, not both.");
+            throw new BadRequestException("Choose an existing payment method or save a new one, not both.");
 
         var order = await unitOfWork.Order
             .FindByCondition(o => o.Id == orderId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException($"Order '{orderId}' was not found.");
+            ?? throw new BadRequestException($"Order '{orderId}' was not found.");
 
         EnsureCurrentUserOwns(order.UserId);
 
         if (order.Status != OrderStatus.Pending || order.PaymentId.HasValue)
-            throw new InvalidOperationException("The order is not in a valid state for payment initiation.");
+            throw new BadRequestException("The order is not in a valid state for payment initiation.");
 
         var orderReference = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString() : order.OrderNumber;
         var localPaymentId = Guid.NewGuid();
@@ -143,7 +148,7 @@ public sealed class PaymentGatewayService(
             var gateway = gatewayFactory.Resolve(provider);
 
             if (savePaymentMethod && gateway is not ITokenizingPaymentGateway)
-                throw new InvalidOperationException($"{provider} does not support saving payment methods.");
+                throw new BadRequestException($"{provider} does not support saving payment methods.");
 
             var request = new InitiatePaymentRequest
             {
@@ -288,7 +293,7 @@ public sealed class PaymentGatewayService(
         }
         catch (NotSupportedException ex)
         {
-            throw new InvalidOperationException(ex.Message);
+            throw new BadRequestException(ex.Message);
         }
         catch (HttpRequestException ex)
         {
@@ -345,10 +350,10 @@ public sealed class PaymentGatewayService(
         var method = await unitOfWork.UserPaymentMethod
             .FindByCondition(m => m.Id == paymentMethodId && m.UserId == userId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException("Payment method setup was not found.");
+            ?? throw new BadRequestException("Payment method setup was not found.");
 
         if (string.IsNullOrWhiteSpace(method.ProviderReference))
-            throw new InvalidOperationException("Payment method setup has no provider reference to verify.");
+            throw new BadRequestException("Payment method setup has no provider reference to verify.");
 
         var result = await gatewayFactory.Resolve(method.Provider)
             .VerifyAsync(method.ProviderReference, cancellationToken);
@@ -361,7 +366,7 @@ public sealed class PaymentGatewayService(
     {
         var gateway = gatewayFactory.Resolve(provider);
         return gateway as ITokenizingPaymentGateway
-            ?? throw new InvalidOperationException($"{provider} does not support saving payment methods.");
+            ?? throw new BadRequestException($"{provider} does not support saving payment methods.");
     }
 
     public async Task<PaymentVerificationResult> VerifyPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default)
@@ -369,12 +374,12 @@ public sealed class PaymentGatewayService(
         var payment = await unitOfWork.Payment
             .FindByCondition(p => p.Id == paymentId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException($"Payment '{paymentId}' was not found.");
+            ?? throw new BadRequestException($"Payment '{paymentId}' was not found.");
 
         var order = await unitOfWork.Order
             .FindByCondition(o => o.Id == payment.OrderId, trackChanges: false)
             .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException($"Order '{payment.OrderId}' was not found.");
+            ?? throw new BadRequestException($"Order '{payment.OrderId}' was not found.");
 
         EnsureCurrentUserOwns(order.UserId);
 
@@ -399,6 +404,9 @@ public sealed class PaymentGatewayService(
     {
         var gateway = gatewayFactory.Resolve(provider);
         var result = await gateway.HandleCallbackAsync(data, cancellationToken);
+
+        if (result.PaymentAttemptId is { } paymentAttemptId)
+            return await HandlePaymentAttemptCallbackAsync(gateway, paymentAttemptId, result, cancellationToken);
 
         if (string.IsNullOrWhiteSpace(result.ProviderReference))
             return result;
@@ -434,6 +442,74 @@ public sealed class PaymentGatewayService(
             ProviderReference = result.ProviderReference,
             Error = "Payment not found."
         };
+    }
+
+    // The callback was signed by the provider and names our own Payment.Id. Load that payment,
+    // make sure the provider transaction matches it, then confirm the state by inquiry exactly
+    // like VerifyPaymentAsync does.
+    private async Task<PaymentVerificationResult> HandlePaymentAttemptCallbackAsync(
+        IPaymentGateway gateway,
+        Guid paymentAttemptId,
+        PaymentVerificationResult callback,
+        CancellationToken cancellationToken)
+    {
+        var payment = await FindCallbackPaymentAsync(gateway.Provider, paymentAttemptId, callback, cancellationToken);
+        if (payment is null)
+        {
+            return new PaymentVerificationResult
+            {
+                Status = PaymentStatus.Failed,
+                ProviderReference = callback.ProviderReference,
+                Error = "Payment not found."
+            };
+        }
+
+        var result = await gateway.VerifyAsync(payment.ProviderReference, cancellationToken);
+        await ApplyResultAsync(payment, result, cancellationToken);
+        return result;
+    }
+
+    public async Task<Guid> ResolveCallbackPaymentIdAsync(
+        PaymentProvider provider,
+        PaymentCallbackData data,
+        CancellationToken cancellationToken = default)
+    {
+        var gateway = gatewayFactory.Resolve(provider);
+        var callback = await gateway.HandleCallbackAsync(data, cancellationToken);
+
+        if (callback.PaymentAttemptId is not { } paymentAttemptId)
+            throw new BadRequestException(callback.Error ?? "Invalid payment callback.");
+
+        var payment = await FindCallbackPaymentAsync(provider, paymentAttemptId, callback, cancellationToken)
+            ?? throw new BadRequestException("Payment was not found.");
+
+        return payment.Id;
+    }
+
+    // The signed callback names our Payment.Id; it must also agree with the provider transaction
+    // we stored at initiation, or the callback belongs to some other payment.
+    private async Task<Payment?> FindCallbackPaymentAsync(
+        PaymentProvider provider,
+        Guid paymentAttemptId,
+        PaymentVerificationResult callback,
+        CancellationToken cancellationToken)
+    {
+        var payment = await unitOfWork.Payment
+            .FindByCondition(p => p.Id == paymentAttemptId && p.Provider == provider, trackChanges: true)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (payment is null || string.IsNullOrWhiteSpace(payment.ProviderReference) ||
+            (!string.IsNullOrWhiteSpace(callback.ProviderReference) &&
+             callback.ProviderReference != payment.ProviderReference))
+        {
+            logger.LogWarning(
+                "{Provider} callback for payment {PaymentId} did not match a known payment.",
+                provider,
+                paymentAttemptId);
+            return null;
+        }
+
+        return payment;
     }
 
     public async Task<int> ReconcilePendingPaymentsAsync(TimeSpan minAge, TimeSpan maxAge, CancellationToken cancellationToken = default)

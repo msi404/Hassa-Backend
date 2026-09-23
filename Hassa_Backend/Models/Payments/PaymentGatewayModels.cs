@@ -84,6 +84,11 @@ public sealed class PaymentVerificationResult
     public string? Token { get; set; }
     public string? TokenType { get; set; }
     public DateTime? TokenExpiresAt { get; set; }
+
+    /// Our local Payment.Id, when a gateway's signed callback identifies the payment directly
+    /// (ZainCash merchantReferenceId). Internal routing only - not part of the API response.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? PaymentAttemptId { get; set; }
 }
 
 public sealed class PaymentCallbackData

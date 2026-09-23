@@ -36,8 +36,23 @@ public sealed class FulfillmentService(
 
     public async Task<FulfillmentResponse> ConfirmAndFulfillAsync(
         Guid paymentId,
+        string? zainCashToken = null,
         CancellationToken cancellationToken = default)
     {
+        if (!string.IsNullOrWhiteSpace(zainCashToken))
+        {
+            var tokenPaymentId = await paymentGatewayService.ResolveCallbackPaymentIdAsync(
+                PaymentProvider.ZainCash,
+                new PaymentCallbackData { Query = new Dictionary<string, string> { ["token"] = zainCashToken } },
+                cancellationToken);
+
+            // A stored paymentId is only a hint; the signed token is authoritative and must agree.
+            if (paymentId != Guid.Empty && paymentId != tokenPaymentId)
+                throw new InvalidOperationException("Payment was not found.");
+
+            paymentId = tokenPaymentId;
+        }
+
         // The confirm request carries the gateway reference. Resolve it once, then use the
         // local payment and order ids to serialize fulfillment with callbacks and cart retries.
         var paymentIdentity = await unitOfWork.Payment

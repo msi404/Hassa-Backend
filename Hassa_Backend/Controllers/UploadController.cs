@@ -17,34 +17,18 @@ public sealed class UploadController(IFileStorageService storage) : ControllerBa
     [HttpGet]
     public IActionResult GetAll([FromQuery] string? folder = null)
     {
-        try
-        {
-            var urls = storage.GetAll(folder);
-            var response = BaseResponse<IReadOnlyList<string>>.Success(urls);
-            return StatusCode(response.StateCode, response);
-        }
-        catch (ArgumentException ex)
-        {
-            var response = BaseResponse<IReadOnlyList<string>>.Fail(ex.Message, StatusCodes.Status400BadRequest);
-            return StatusCode(response.StateCode, response);
-        }
+        var urls = storage.GetAll(folder);
+        var response = BaseResponse<IReadOnlyList<string>>.Success(urls);
+        return StatusCode(response.StateCode, response);
     }
 
     [HttpPost]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> Upload(IFormFile file, [FromForm] string folder = "products", CancellationToken ct = default)
     {
-        try
-        {
-            var url = await storage.SaveAsync(file, folder, ct);
-            var response = BaseResponse<string>.Success(url, "Uploaded successfully.", StatusCodes.Status201Created);
-            return StatusCode(response.StateCode, response);
-        }
-        catch (ArgumentException ex)
-        {
-            var response = BaseResponse<string>.Fail(ex.Message, StatusCodes.Status400BadRequest);
-            return StatusCode(response.StateCode, response);
-        }
+        var url = await storage.SaveAsync(file, folder, ct);
+        var response = BaseResponse<string>.Success(url, "Uploaded successfully.", StatusCodes.Status201Created);
+        return StatusCode(response.StateCode, response);
     }
 
     [HttpDelete]
