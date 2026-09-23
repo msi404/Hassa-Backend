@@ -123,7 +123,9 @@ jobs:
 
             sudo systemctl stop hassa-backend
 
-            find "$TARGET" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            # Keep user/admin uploads across deploys: images live in wwwroot/, PDFs in
+            # ProtectedUploads/. The tarball's own wwwroot files are extracted over the kept folder.
+            find "$TARGET" -mindepth 1 -maxdepth 1 ! -name wwwroot ! -name ProtectedUploads -exec rm -rf {} +
 
             tar -xzf /tmp/hassa-backend.tar.gz -C "$TARGET"
 
@@ -285,7 +287,9 @@ jobs:
 
             sudo systemctl stop hassa-backend
 
-            find "$TARGET" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            # Keep user/admin uploads across deploys: images live in wwwroot/, PDFs in
+            # ProtectedUploads/. The tarball's own wwwroot files are extracted over the kept folder.
+            find "$TARGET" -mindepth 1 -maxdepth 1 ! -name wwwroot ! -name ProtectedUploads -exec rm -rf {} +
 
             tar -xzf /tmp/hassa-backend.tar.gz -C "$TARGET"
 
