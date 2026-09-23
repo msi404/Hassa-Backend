@@ -78,12 +78,14 @@ public sealed class PaymentGatewayService(
         if (paymentMethodId.HasValue && savePaymentMethod)
             throw new BadRequestException("Choose an existing payment method or save a new one, not both.");
 
+        var currentUserId = CurrentUser.GetUserId()
+            ?? throw new UnauthorizedAccessException("Unable to resolve the current user.");
+
+        // Ownership is part of the lookup so another user's order reads as missing (M-30).
         var order = await unitOfWork.Order
-            .FindByCondition(o => o.Id == orderId, trackChanges: true)
+            .FindByCondition(o => o.Id == orderId && o.UserId == currentUserId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new BadRequestException($"Order '{orderId}' was not found.");
-
-        EnsureCurrentUserOwns(order.UserId);
 
         if (order.Status != OrderStatus.Pending || order.PaymentId.HasValue)
             throw new BadRequestException("The order is not in a valid state for payment initiation.");
@@ -371,17 +373,15 @@ public sealed class PaymentGatewayService(
 
     public async Task<PaymentVerificationResult> VerifyPaymentAsync(Guid paymentId, CancellationToken cancellationToken = default)
     {
+        var currentUserId = CurrentUser.GetUserId()
+            ?? throw new UnauthorizedAccessException("Unable to resolve the current user.");
+
+        // Ownership is part of the lookup, so another user's payment is indistinguishable from a
+        // missing one (M-30) - a separate ownership check used to answer 403 instead of 400.
         var payment = await unitOfWork.Payment
-            .FindByCondition(p => p.Id == paymentId, trackChanges: true)
+            .FindByCondition(p => p.Id == paymentId && p.Order.UserId == currentUserId, trackChanges: true)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new BadRequestException($"Payment '{paymentId}' was not found.");
-
-        var order = await unitOfWork.Order
-            .FindByCondition(o => o.Id == payment.OrderId, trackChanges: false)
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new BadRequestException($"Order '{payment.OrderId}' was not found.");
-
-        EnsureCurrentUserOwns(order.UserId);
 
         if (payment.Provider == PaymentProvider.CashOnDelivery)
             return new PaymentVerificationResult

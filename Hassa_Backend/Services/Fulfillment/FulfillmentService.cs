@@ -117,8 +117,10 @@ public sealed class FulfillmentService(
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("The order for this payment was not found.");
 
+        // Same answer as a missing payment, so confirm can't be used to probe other users'
+        // payment ids (M-30).
         if (order.UserId != userId)
-            throw new InvalidOperationException("This payment does not belong to the current user.");
+            throw new InvalidOperationException("Payment was not found.");
 
         if (order.PaymentId != payment.Id)
             throw new InvalidOperationException("This payment is no longer the current order payment.");

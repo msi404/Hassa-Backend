@@ -104,6 +104,25 @@ public static class AppServicesExtensions
                       .AllowAnyMethod()
                       .AllowAnyHeader();
             });
+
+            // H-47: the dashboard's refresh token now travels as an HttpOnly cookie instead of a
+            // JS-readable value, which requires the browser to send credentials on cross-origin
+            // requests. AllowAnyOrigin() (above) is incompatible with AllowCredentials() by spec,
+            // so AuthController opts out of "AllowAll" via [EnableCors] and uses this explicit
+            // origin allowlist instead. Cors:DashboardOrigins MUST be set to the real dashboard
+            // origin(s) (scheme + host + port, e.g. "https://dashboard.hassa.net") before this
+            // works - an empty list allows no origin at all, which fails closed.
+            var dashboardOrigins = ConfigProvider.config
+                .GetSection("Cors:DashboardOrigins")
+                .Get<string[]>() ?? [];
+
+            options.AddPolicy("DashboardAuth", policy =>
+            {
+                policy.WithOrigins(dashboardOrigins)
+                      .AllowAnyMethod()
+                      .AllowAnyHeader()
+                      .AllowCredentials();
+            });
         });
 
         return services;
