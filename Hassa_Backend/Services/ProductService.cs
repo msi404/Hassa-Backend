@@ -108,6 +108,8 @@ public sealed class ProductService(
             OutOfStock = snapshot.OutOfStock,
             Description = !string.IsNullOrWhiteSpace(dto.Description) ? dto.Description : snapshot.Description ?? string.Empty,
             DescriptionEn = !string.IsNullOrWhiteSpace(dto.DescriptionEn) ? dto.DescriptionEn : snapshot.Description ?? string.Empty,
+            Instructions = dto.Instructions ?? string.Empty,
+            InstructionsEn = dto.InstructionsEn ?? string.Empty,
             Title = !string.IsNullOrWhiteSpace(dto.Title) ? dto.Title : snapshot.Name ?? string.Empty,
             TitleEn = !string.IsNullOrWhiteSpace(dto.TitleEn) ? dto.TitleEn : snapshot.Name ?? string.Empty,
             ImagePath = !string.IsNullOrWhiteSpace(dto.ImagePath) ? dto.ImagePath : SafeProviderImageUrl(snapshot.ImageUrl),
@@ -146,13 +148,17 @@ public sealed class ProductService(
 
         var description = entity.Description;
         var descriptionEn = entity.DescriptionEn;
+        var instructions = entity.Instructions;
+        var instructionsEn = entity.InstructionsEn;
 
         dto.Adapt(entity);
         entity.Id = id;
-        // Descriptions are optional on update - an older client that doesn't send them must not
-        // wipe the stored text (Mapster copies nulls over by default).
+        // Descriptions/instructions are optional on update - an older client that doesn't send
+        // them must not wipe the stored text (Mapster copies nulls over by default).
         entity.Description = dto.Description ?? description;
         entity.DescriptionEn = dto.DescriptionEn ?? descriptionEn;
+        entity.Instructions = dto.Instructions ?? instructions;
+        entity.InstructionsEn = dto.InstructionsEn ?? instructionsEn;
         entity.UpdatedAt = DateTime.UtcNow;
 
         await UnitOfWork.ExecuteInTransactionAsync(_ =>

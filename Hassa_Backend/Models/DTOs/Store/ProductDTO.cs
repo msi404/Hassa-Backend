@@ -67,6 +67,8 @@ namespace Hassa_Backend.Models.DTOs.Store
         // provider doesn't return one.
         public string? Description { get; set; }
         public string? DescriptionEn { get; set; }
+        public string? Instructions { get; set; }
+        public string? InstructionsEn { get; set; }
 
         public int ApiProductId { get; set; }
         public bool IsPublished { get; set; } = false;
@@ -98,9 +100,11 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string? Title { get; set; }
         public string? TitleEn { get; set; }
 
-        // Null leaves the stored description unchanged (see ProductService.Update).
+        // Null leaves the stored text unchanged (see ProductService.Update).
         public string? Description { get; set; }
         public string? DescriptionEn { get; set; }
+        public string? Instructions { get; set; }
+        public string? InstructionsEn { get; set; }
 
         public bool IsPublished { get; set; } = false;
         public bool IsSubscription { get; set; } = false;
