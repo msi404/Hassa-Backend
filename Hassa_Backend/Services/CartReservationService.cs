@@ -27,7 +27,6 @@ public sealed class CartReservationService(
     ICardsService cardsService,
     ICatalogProviderFactory catalogProviderFactory,
     IUnitOfWork unitOfWork,
-    IHostEnvironment environment,
     ILogger<CartReservationService> logger) : ICartReservationService
 {
     public bool RequiresProviderReservation(Product product)
@@ -43,11 +42,6 @@ public sealed class CartReservationService(
     {
         if (quantity <= 0)
             return [];
-
-        if (environment.IsEnvironment("Testing"))
-            return RequiresProviderReservation(product)
-                ? Enumerable.Range(0, quantity).Select(_ => $"test-{Guid.NewGuid():N}").ToList()
-                : [];
 
         // Always revalidate against the provider before reserving. This prevents stale or
         // manually seeded ApiProductIds from reaching a provider mutation endpoint.

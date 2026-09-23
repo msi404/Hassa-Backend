@@ -16,14 +16,9 @@ public sealed class AppDataFactory : IDesignTimeDbContextFactory<AppData>
                 ? Path.Combine(currentDirectory, "Hassa_Backend")
                 : AppContext.BaseDirectory;
 
-        var startupEnvironment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
-            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-        if (!string.Equals(startupEnvironment, "Testing", StringComparison.OrdinalIgnoreCase))
-        {
-            EnvFileLoader.LoadFirstAvailable(
-                Path.Combine(projectDirectory, ".env"),
-                Path.GetFullPath(Path.Combine(projectDirectory, "..", ".env")));
-        }
+        EnvFileLoader.LoadFirstAvailable(
+            Path.Combine(projectDirectory, ".env"),
+            Path.GetFullPath(Path.Combine(projectDirectory, "..", ".env")));
 
         // Use the application's standard JSON, user-secrets, environment and argument providers.
         // Creating the builder alone does not register the application's services or start a host.

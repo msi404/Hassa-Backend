@@ -487,6 +487,7 @@ public static class AppServicesExtensions
 
         services.AddExceptionHandler<ResourceNotFoundExceptionHandler>();
         services.AddExceptionHandler<ValidationExceptionHandler>();
+        services.AddExceptionHandler<BadRequestExceptionHandler>();
         services.AddExceptionHandler<CartExceptionHandler>();
         services.AddExceptionHandler<CardsApiExceptionHandler>();
         services.AddExceptionHandler<LikeCardApiExceptionHandler>();
@@ -591,11 +592,9 @@ public static class AppServicesExtensions
         services.Configure<PaymentReconciliationOptions>(ConfigProvider.config.GetSection("PaymentReconciliation"));
 
         // Background polling is enabled by default for deployed environments, but
-        // local Development and the e2e suite can disable live provider calls.
+        // local Development can disable live provider calls.
         var backgroundJobsEnabled =
             ConfigProvider.config.GetValue<bool?>("BackgroundJobs:Enabled") ?? true;
-        var backgroundJobsDisabledForTesting =
-            ConfigProvider.config.GetValue<bool>("Testing:DisableBackgroundJobs");
         services.AddOptions<PaymentPaidWebhookOptions>()
             .Bind(ConfigProvider.config.GetSection(PaymentPaidWebhookOptions.SectionName))
             .Validate(o => !o.Enabled || (Uri.TryCreate(o.Url, UriKind.Absolute, out var uri) &&
@@ -611,21 +610,21 @@ public static class AppServicesExtensions
             client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PaymentPaidWebhookOptions>>()
                 .Value.TimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-        if (ConfigProvider.config.GetValue<bool>("PaymentPaidWebhook:Enabled") && !backgroundJobsDisabledForTesting)
+        if (ConfigProvider.config.GetValue<bool>("PaymentPaidWebhook:Enabled"))
             services.AddHostedService<PaymentPaidWebhookPublisher>();
 
         var boxyDeliverySyncEnabled =
             ConfigProvider.config.GetValue<bool?>("BoxyDeliverySync:Enabled") ?? backgroundJobsEnabled;
 
-        if (backgroundJobsEnabled && !backgroundJobsDisabledForTesting)
+        if (backgroundJobsEnabled)
         {
             services.AddHostedService<ProductStatusSyncService>();
             services.AddHostedService<PaymentReconciliationService>();
         }
 
         // Boxy sync can be enabled on its own for local UAT work without turning on every
-        // live-provider background job. Testing:DisableBackgroundJobs remains the master test kill switch.
-        if (boxyDeliverySyncEnabled && !backgroundJobsDisabledForTesting)
+        // live-provider background job.
+        if (boxyDeliverySyncEnabled)
         {
             services.AddHostedService<BoxyDeliverySyncService>();
         }
@@ -649,7 +648,7 @@ public static class AppServicesExtensions
 
         var userActivityLoggingEnabled =
             ConfigProvider.config.GetValue<bool>($"{UserActivityLogOptions.SectionName}:Enabled");
-        if (userActivityLoggingEnabled && !backgroundJobsDisabledForTesting)
+        if (userActivityLoggingEnabled)
         {
             var activityLogHttpTimeout = TimeSpan.FromSeconds(Math.Clamp(
                 ConfigProvider.config.GetValue<int?>($"{UserActivityLogOptions.SectionName}:HttpTimeoutSeconds") ?? 10, 1, 120));

@@ -69,23 +69,6 @@ namespace Hassa_Backend.Extensions
             return app;
         }
 
-        /// <summary>
-        /// Seeds only the stable fixture data needed by the API end-to-end tests.
-        /// This is deliberately limited to the Testing environment (see Program.cs).
-        /// </summary>
-        public static async Task<WebApplication> UseE2eDataSeeder(this WebApplication app)
-        {
-            using var scope = app.Services.CreateScope();
-
-            var context = scope.ServiceProvider.GetRequiredService<AppData>();
-            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
-            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
-            var seeder = new E2eDataSeeder(context, userManager, roleManager);
-            await seeder.SeedAsync();
-
-            return app;
-        }
-
         /// Grants every discovered controller/action permission to the given role -
         /// the same work the RolePermission/AllPermsToAdmin endpoint does, run at startup.
         /// Skipped once permissions exist so repeat startups stay cheap.

@@ -82,16 +82,22 @@ namespace Hassa_Backend.Services.Auth
 
             }
             var user = await _userManager.Users.FirstOrDefaultAsync(u => u.PhoneNumber == dto.PhoneNumber);
-            if (user == null)
-            {
-                return BaseResponse<LoginResDTO>.Fail("OK", 400);
-            }
-            var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault();
 
-            var verification1 = await _otp.VerifyOtpAsync(formattedPhoneNumber, dto.Code);
+            // Verify the code before revealing anything about the account (M-24, same idea as M-10
+            // in AuthService.VerifyOTP). For unknown numbers the code is checked without being
+            // consumed, so the client can still use it on /register exactly as before.
+            var verification1 = user == null
+                ? await _otp.VerifyOtpNoDeleteAsync(formattedPhoneNumber, dto.Code)
+                : await _otp.VerifyOtpAsync(formattedPhoneNumber, dto.Code);
             if (!verification1.IsSuccess)
                 return BaseResponse<LoginResDTO>.Fail(verification1.Message ?? "Invalid or expired OTP", 401);
 
+            if (user == null)
+                return BaseResponse<LoginResDTO>.Fail("Invalid or expired OTP", 400);
+
+            var role = (await _userManager.GetRolesAsync(user)).FirstOrDefault();
+            if (role != Roles.Customer)
+                return BaseResponse<LoginResDTO>.Fail("Invalid Creds", 401);
 
             return await IssueLoginResponseAsync(user, role, "Login Successful", dto.Platform);
 

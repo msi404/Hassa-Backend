@@ -27,18 +27,9 @@ namespace Hassa_Backend.Controllers
         [HttpPost("Image")]
         public async Task<ActionResult<BaseResponse<string>>> UploadImage([Required] IFormFile file)
         {
-            try
-            {
-                string result = await _attachmentsService.UploadImages(file);
-                var response = BaseResponse<string>.Success(result);
-                return StatusCode(response.StateCode, response);
-            }
-            catch (ArgumentException ex)
-            {
-                var response = BaseResponse<string>.Fail(ex.Message, StatusCodes.Status400BadRequest);
-                return StatusCode(response.StateCode, response);
-            }
-
+            string result = await _attachmentsService.UploadImages(file);
+            var response = BaseResponse<string>.Success(result);
+            return StatusCode(response.StateCode, response);
         }
         [SwaggerGroup("app", "Dashboard")]
         [Authorize]
@@ -46,18 +37,9 @@ namespace Hassa_Backend.Controllers
         [HttpPost("file")]
         public async Task<ActionResult<BaseResponse<string>>> UploadFile([Required] IFormFile file)
         {
-            try
-            {
-                string result = await _attachmentsService.UploadFiles(file);
-                var response = BaseResponse<string>.Success(result);
-                return StatusCode(response.StateCode, response);
-            }
-            catch (ArgumentException ex)
-            {
-                var response = BaseResponse<string>.Fail(ex.Message, StatusCodes.Status400BadRequest);
-                return StatusCode(response.StateCode, response);
-            }
-
+            string result = await _attachmentsService.UploadFiles(file);
+            var response = BaseResponse<string>.Success(result);
+            return StatusCode(response.StateCode, response);
         }
       
 

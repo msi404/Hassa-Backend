@@ -19,39 +19,18 @@ dotnet run --project Hassa_Backend/Hassa_Backend.csproj
 ```
 Configuration is layered from `appsettings.json` / `appsettings.{Environment}.json`, then a root
 `.env` file (see `.env.example` — copy it and fill in real secrets; loaded by `EnvFileLoader` in
-`Program.cs`), then real environment variables. `.env` is skipped when
-`DOTNET_ENVIRONMENT`/`ASPNETCORE_ENVIRONMENT` is `Testing`. Env var names use `__` for nested keys
+`Program.cs`), then real environment variables. Env var names use `__` for nested keys
 (e.g. `ConnectionStrings__DefaultConnection`, `QiCard__Username`).
 
 Required-at-startup secrets (the app throws on boot if missing): `ConnectionStrings:DefaultConnection`,
 `Jwt:SecretKey` (min 32 bytes), `DataProtection:KeyRingPath`.
 
-### Unit/integration tests (xUnit, `Hassa_Backend.Tests`)
-```bash
-dotnet test
-dotnet test --filter "FullyQualifiedName~ControllerSecurityTests"   # single class
-dotnet test --filter "FullyQualifiedName~OtpConcurrencyTests.SomeTestName"  # single test
-```
-
-### E2E tests (Playwright, `e2e/`)
-```bash
-npm install
-npx playwright install        # or: npm run test:e2e:install
-npm run test:e2e              # spins up docker-compose.test.yml (postgres), runs EF migrations, runs dotnet + playwright, tears down
-npm run test:e2e:ui
-```
-`e2e/scripts/run-e2e.mjs` is the actual entrypoint (not `playwright test` directly) — it starts
-Postgres via `docker-compose.test.yml`, applies EF Core migrations against it, then runs Playwright,
-then always tears the compose stack down. Playwright's `webServer` (in `playwright.config.ts`)
-launches the app itself with `ASPNETCORE_ENVIRONMENT=Testing`, which triggers `UseE2eDataSeeder()`
-and seeds only the `Admin` role (see `Program.cs`).
-
 ### EF Core migrations
 EF tools use `AppDataFactory` to load database configuration without starting the application.
 Only `ConnectionStrings:DefaultConnection` is required; JWT and other application startup secrets
-are not needed for migrations. The factory loads the project's appsettings files, local `.env`
-(except in the `Testing` environment), and environment variables. Pass `-- --environment Development`
-to a CLI command to select environment-specific configuration.
+are not needed for migrations. The factory loads the project's appsettings files, local `.env`,
+and environment variables. Pass `-- --environment Development` to a CLI command to select
+environment-specific configuration.
 
 ```bash
 dotnet ef migrations add <Name> --project Hassa_Backend/Hassa_Backend.csproj --startup-project Hassa_Backend/Hassa_Backend.csproj
@@ -112,8 +91,7 @@ orchestration, payment gateway callbacks, OTP auth flows).
   passes; everyone else needs a DB-stored `RolePermission` row matching
   `"{ControllerName}.{ActionName}"` (lowercased) for one of their roles. This is a runtime/DB-driven
   permission matrix, not attribute-based — `[Authorize(Roles=...)]` is not how access is controlled
-  here. `ControllerSecurityTests` in the test project asserts controllers keep this filter wired up;
-  when adding a controller/action, mirror that pattern and consider adding a coverage test.
+  here; when adding a controller/action, mirror this pattern (`[Authorize]` + `DynamicAuthActionFilter`).
 - Rate limiting policies: `authentication` (by IP) and `promotion` (by user id, falling back to IP)
   — see `AddAuthConfig`.
 
@@ -149,10 +127,8 @@ delivery status.
 
 ### Background jobs
 Registered conditionally in `AppServicesExtensions.AddServices` based on config flags
-(`BackgroundJobs:Enabled`, `BoxyDeliverySync:Enabled`, `Testing:DisableBackgroundJobs`):
-`ProductStatusSyncService`, `PaymentReconciliationService`, `BoxyDeliverySyncService`,
-`UserActivityLogPublisher`. `Testing:DisableBackgroundJobs` (set by both the Playwright harness and
-`Testing` appsettings) is the master kill switch to keep tests from hitting live providers.
+(`BackgroundJobs:Enabled`, `BoxyDeliverySync:Enabled`): `ProductStatusSyncService`,
+`PaymentReconciliationService`, `BoxyDeliverySyncService`, `UserActivityLogPublisher`.
 
 ### Activity logging
 `UserActivityLogMiddleware` buffers one record per authenticated request into an in-memory queue
@@ -184,16 +160,3 @@ classes.
 `DASHBOARD_API.md` documents the home dashboard summary/orders-filter endpoints (query params,
 response shape, permission requirements) in detail — check it before touching
 `DashboardController` or the dashboard OpenAPI document.
-
-## Testing conventions
-- `Hassa_Backend.Tests` uses xUnit + EF Core InMemory (no real DB needed for unit tests), organized
-  by topic rather than mirroring the main project 1:1: `Controllers/`, `Payments/` (per-gateway and
-  cart/checkout flows), `LikeCard/` (catalog provider), `Extensions/` (versioning, sorting, exception
-  handlers), `Security/` (auth filter coverage, OTP concurrency, env loading).
-- `Security/ControllerSecurityTests.cs` is a reflection-based guardrail asserting controllers keep
-  `[Authorize]` + the dynamic auth filter wired up, and that public DTOs don't leak
-  payment/gateway-sensitive fields — extend it when adding controllers or DTOs in sensitive areas
-  rather than only relying on manual review.
-- E2E (`e2e/`) is a separate, heavier suite against a real Postgres + a real running app instance;
-  reach for it for cross-cutting flows (auth → dashboard CRUD, checkout), not for logic already
-  covered by unit tests.

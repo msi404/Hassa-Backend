@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Hassa_Backend.Exceptions;
 using Hassa_Backend.Models.Enums;
 using Hassa_Backend.Models.Payments;
 using Hassa_Backend.Models.Payments.Tabadul;
@@ -55,7 +56,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
     {
         RequireUserId(request.UserId);
         if (string.IsNullOrWhiteSpace(request.Token))
-            throw new InvalidOperationException("A saved Tabadul binding is required.");
+            throw new BadRequestException("A saved Tabadul binding is required.");
 
         // Per the doc, an order with a bindingId is still redirected to a hosted page where only
         // the CVC must be entered - this is not a silent server-side charge like QiCard's.
@@ -306,7 +307,7 @@ public sealed class TabadulGateway : IPaymentGateway, ITokenizingPaymentGateway
     private static void RequireUserId(Guid? userId)
     {
         if (!userId.HasValue || userId.Value == Guid.Empty)
-            throw new InvalidOperationException("A customer ID is required for Tabadul saved cards.");
+            throw new BadRequestException("A customer ID is required for Tabadul saved cards.");
     }
 
     private static string? ReadBindingId(TabadulOrderStatusResponse status)

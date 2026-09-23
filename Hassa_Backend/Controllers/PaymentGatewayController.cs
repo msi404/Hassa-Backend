@@ -45,11 +45,6 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
         {
             return Forbid();
         }
-        catch (InvalidOperationException ex)
-        {
-            var response = BaseResponse<PaymentInitiationResponse>.Fail(ex.Message, StatusCodes.Status400BadRequest);
-            return StatusCode(response.StateCode, response);
-        }
     }
 
     [HttpGet("{paymentId:guid}/verify")]
@@ -64,11 +59,6 @@ public sealed class PaymentGatewayController(IPaymentGatewayService paymentGatew
         catch (UnauthorizedAccessException)
         {
             return Forbid();
-        }
-        catch (InvalidOperationException ex)
-        {
-            var response = BaseResponse<PaymentVerificationResult>.Fail(ex.Message, StatusCodes.Status400BadRequest);
-            return StatusCode(response.StateCode, response);
         }
     }
 
