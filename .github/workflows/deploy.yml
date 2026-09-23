@@ -16,10 +16,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     steps:
       - name: Checkout source
@@ -49,25 +49,40 @@ jobs:
       - name: Create archive
         run: tar -czf hassa-backend.tar.gz -C publish .
 
-      # ==========================================================
-      # MAIN BRANCH DEPLOYMENT
-      # ==========================================================
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hassa-backend
+          path: hassa-backend.tar.gz
+          retention-days: 1
+
+  # ==========================================================
+  # MAIN BRANCH DEPLOYMENT (unchanged — no Environment secrets yet)
+  # ==========================================================
+  deploy-main:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: hassa-backend
 
       - name: Configure SSH for main
-        if: github.ref == 'refs/heads/main'
         uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.EC2_SSH_KEY }}
 
       - name: Configure known hosts for main
-        if: github.ref == 'refs/heads/main'
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "${{ secrets.EC2_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
       - name: Upload release to main server
-        if: github.ref == 'refs/heads/main'
         run: |
           scp \
             -o StrictHostKeyChecking=yes \
@@ -104,7 +119,6 @@ jobs:
           EOF
 
       - name: Deploy release to main server
-        if: github.ref == 'refs/heads/main'
         run: |
           ssh \
             -o StrictHostKeyChecking=yes \
@@ -128,25 +142,34 @@ jobs:
             rm -f /tmp/hassa-backend.tar.gz
           EOF
 
-      # ==========================================================
-      # MASTER BRANCH DEPLOYMENT
-      # ==========================================================
+  # ==========================================================
+  # MASTER BRANCH DEPLOYMENT — uses the `prod` Environment
+  # ==========================================================
+  deploy-master:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    environment: prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: hassa-backend
 
       - name: Install sshpass for master
-        if: github.ref == 'refs/heads/master'
         run: |
           sudo apt-get update
           sudo apt-get install -y sshpass
 
       - name: Configure known hosts for master
-        if: github.ref == 'refs/heads/master'
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "${{ secrets.PROD_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
       - name: Upload release to master server
-        if: github.ref == 'refs/heads/master'
         env:
           SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |
@@ -159,6 +182,10 @@ jobs:
 
       - name: Sync app config on master server
         if: github.ref == 'refs/heads/master'
+      # Regenerates Hassa_Backend/.env (sibling of publish/, so the deploy's
+      # rm -rf below never touches it) from the prod Environment every deploy.
+      # This is what fixes the Data Protection key ring being wiped on every deploy.
+      - name: Write persisted .env for master
         env:
           SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |
@@ -188,10 +215,89 @@ jobs:
 
             sudo install -m 600 -o root -g root "$TMP_FILE" "$ENV_FILE"
             rm -f "$TMP_FILE"
+            ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} \
+            "mkdir -p '${{ secrets.DATAPROTECTION_KEYRINGPATH }}' && cat > /root/hassa_store_backend_v2/Hassa_Backend/.env" <<EOF
+          ConnectionStrings__DefaultConnection=${{ secrets.DB_CONNECTION_STRING }}
+          ConnectionStrings__RemoteConnection=${{ secrets.DB_CONNECTION_STRING }}
+          Jwt__SecretKey=${{ secrets.JWT_SECRET_KEY }}
+          Jwt__AccessTokenMinutes=${{ vars.JWT_ACCESS_TOKEN_MINUTES }}
+          Jwt__RefreshTokenDays=${{ vars.JWT_REFRESH_TOKEN_DAYS }}
+          DataProtection__ApplicationName=${{ vars.DATAPROTECTION_APPLICATION_NAME }}
+          DataProtection__KeyRingPath=${{ secrets.DATAPROTECTION_KEYRINGPATH }}
+          WhatsApp__BaseUrl=${{ vars.WHATSAPP_BASE_URL }}
+          WhatsApp__PhoneNumberId=${{ vars.WHATSAPP_PHONE_NUMBER_ID }}
+          WhatsApp__AccessToken=${{ secrets.WHATSAPP_ACCESS_TOKEN }}
+          Sms__BaseUrl=${{ vars.SMS_BASE_URL }}
+          Sms__ApiKey=${{ secrets.SMS_API_KEY }}
+          Sms__SenderId=${{ vars.SMS_SENDER_ID }}
+          nojoom__BaseUrl=${{ vars.NOJOOM_BASE_URL }}
+          nojoom__Token=${{ secrets.NOJOOM_TOKEN }}
+          LikeCard__BaseUrl=${{ vars.LIKECARD_BASE_URL }}
+          LikeCard__DeviceId=${{ vars.LIKECARD_DEVICE_ID }}
+          LikeCard__Email=${{ secrets.LIKECARD_EMAIL }}
+          LikeCard__Password=${{ secrets.LIKECARD_PASSWORD }}
+          LikeCard__PhoneNumber=${{ secrets.LIKECARD_PHONE_NUMBER }}
+          LikeCard__HashKey=${{ secrets.LIKECARD_HASH_KEY }}
+          LikeCard__SecretKey=${{ secrets.LIKECARD_SECRET_KEY }}
+          LikeCard__SecretIV=${{ secrets.LIKECARD_SECRET_IV }}
+          LikeCard__SecurityCode=${{ secrets.LIKECARD_SECURITY_CODE }}
+          LikeCard__LangId=${{ vars.LIKECARD_LANG_ID }}
+          BeinConnect__BaseUrl=${{ vars.BEINCONNECT_BASE_URL }}
+          BeinConnect__ApiKey=${{ secrets.BEINCONNECT_API_KEY }}
+          QiCard__BaseUrl=${{ vars.QICARD_BASE_URL }}
+          QiCard__TerminalId=${{ vars.QICARD_TERMINAL_ID }}
+          QiCard__Username=${{ secrets.QICARD_USERNAME }}
+          QiCard__Password=${{ secrets.QICARD_PASSWORD }}
+          QiCard__FinishPaymentUrl=${{ vars.QICARD_FINISH_PAYMENT_URL }}
+          QiCard__NotificationUrl=${{ vars.QICARD_NOTIFICATION_URL }}
+          QiCard__PublicKey=${{ secrets.QICARD_PUBLIC_KEY }}
+          QiCard__DefaultTokenType=${{ vars.QICARD_DEFAULT_TOKEN_TYPE }}
+          QiCard__AllowUnauthenticatedTokenCharges=${{ vars.QICARD_ALLOW_UNAUTHENTICATED_TOKEN_CHARGES }}
+          ZainCash__BaseUrl=${{ vars.ZAINCASH_BASE_URL }}
+          ZainCash__ClientId=${{ secrets.ZAINCASH_CLIENT_ID }}
+          ZainCash__ClientSecret=${{ secrets.ZAINCASH_CLIENT_SECRET }}
+          ZainCash__CallbackSigningKey=${{ secrets.ZAINCASH_CALLBACK_SIGNING_KEY }}
+          ZainCash__ApiKey=${{ secrets.ZAINCASH_API_KEY }}
+          ZainCash__Scope=${{ vars.ZAINCASH_SCOPE }}
+          ZainCash__Lang=${{ vars.ZAINCASH_LANG }}
+          ZainCash__ServiceType=${{ vars.ZAINCASH_SERVICE_TYPE }}
+          ZainCash__ReturnUrl=${{ vars.ZAINCASH_RETURN_URL }}
+          ZainCash__SuccessUrl=${{ vars.ZAINCASH_SUCCESS_URL }}
+          ZainCash__FailureUrl=${{ vars.ZAINCASH_FAILURE_URL }}
+          Tabadul__BaseUrl=${{ vars.TABADUL_BASE_URL }}
+          Tabadul__Username=${{ secrets.TABADUL_USERNAME }}
+          Tabadul__Password=${{ secrets.TABADUL_PASSWORD }}
+          Tabadul__Currency=${{ vars.TABADUL_CURRENCY }}
+          Tabadul__ReturnUrl=${{ vars.TABADUL_RETURN_URL }}
+          Tabadul__AmountMultiplier=${{ vars.TABADUL_AMOUNT_MULTIPLIER }}
+          Boxy__BaseUrl=${{ vars.BOXY_BASE_URL }}
+          Boxy__ApiKey=${{ secrets.BOXY_API_KEY }}
+          Boxy__ApiSecret=${{ secrets.BOXY_API_SECRET }}
+          Boxy__SavedPickUpAddressUid=${{ vars.BOXY_SAVED_PICKUP_ADDRESS_UID }}
+          Boxy__DeliveryFee=${{ vars.BOXY_DELIVERY_FEE }}
+          Boxy__ReadyToPickUp=${{ vars.BOXY_READY_TO_PICK_UP }}
+          BoxyDeliverySync__IntervalMinutes=${{ vars.BOXYDELIVERYSYNC_INTERVAL_MINUTES }}
+          BoxyDeliverySync__MaxDeliveriesPerRun=${{ vars.BOXYDELIVERYSYNC_MAX_DELIVERIES_PER_RUN }}
+          ProductSync__IntervalMinutes=${{ vars.PRODUCTSYNC_INTERVAL_MINUTES }}
+          PaymentReconciliation__IntervalMinutes=${{ vars.PAYMENTRECONCILIATION_INTERVAL_MINUTES }}
+          PaymentReconciliation__PendingMinAgeMinutes=${{ vars.PAYMENTRECONCILIATION_PENDING_MIN_AGE_MINUTES }}
+          PaymentReconciliation__PendingMaxAgeHours=${{ vars.PAYMENTRECONCILIATION_PENDING_MAX_AGE_HOURS }}
+          UserActivityLog__Enabled=${{ vars.USERACTIVITYLOG_ENABLED }}
+          UserActivityLog__ExternalApiUrl=${{ vars.USERACTIVITYLOG_EXTERNAL_API_URL }}
+          UserActivityLog__ApiKey=${{ secrets.USERACTIVITYLOG_API_KEY }}
+          UserActivityLog__ApiKeyHeader=${{ vars.USERACTIVITYLOG_API_KEY_HEADER }}
+          UserActivityLog__ApiKeyIsBearer=${{ vars.USERACTIVITYLOG_API_KEY_IS_BEARER }}
+          UserActivityLog__QueueCapacity=${{ vars.USERACTIVITYLOG_QUEUE_CAPACITY }}
+          UserActivityLog__BatchSize=${{ vars.USERACTIVITYLOG_BATCH_SIZE }}
+          UserActivityLog__FlushIntervalSeconds=${{ vars.USERACTIVITYLOG_FLUSH_INTERVAL_SECONDS }}
+          UserActivityLog__HttpTimeoutSeconds=${{ vars.USERACTIVITYLOG_HTTP_TIMEOUT_SECONDS }}
+          UserActivityLog__MaxSendRetries=${{ vars.USERACTIVITYLOG_MAX_SEND_RETRIES }}
+          UserActivityLog__CaptureRequestBody=${{ vars.USERACTIVITYLOG_CAPTURE_REQUEST_BODY }}
+          UserActivityLog__MaxRequestBodyBytes=${{ vars.USERACTIVITYLOG_MAX_REQUEST_BODY_BYTES }}
+          AllowedHosts=${{ vars.ALLOWED_HOSTS }}
           EOF
 
       - name: Deploy release to master server
-        if: github.ref == 'refs/heads/master'
         env:
           SSHPASS: ${{ secrets.PROD_SSH_PASS }}
         run: |
