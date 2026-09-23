@@ -79,7 +79,8 @@ jobs:
         run: |
           ssh \
             -o StrictHostKeyChecking=yes \
-            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} \
+            bash -s -- "${{ vars.JWT__AUDIENCE }}" "${{ vars.CORS__DASHBOARDORIGINS__0 }}" "${{ vars.FORWARDEDHEADERS__TRUSTEDPROXIES__0 }}" << 'EOF'
 
             set -e
 
@@ -87,17 +88,9 @@ jobs:
             TMP_FILE=$(mktemp)
             sudo test -f "$ENV_FILE" && sudo cat "$ENV_FILE" > "$TMP_FILE" || touch "$TMP_FILE"
 
-            set_env() {
-              if grep -q "^$1=" "$TMP_FILE" 2>/dev/null; then
-                sed -i "s|^$1=.*|$1=$2|" "$TMP_FILE"
-              else
-                echo "$1=$2" >> "$TMP_FILE"
-              fi
-            }
-
-            set_env "Jwt__Audience" "${{ vars.JWT__AUDIENCE }}"
-            set_env "Cors__DashboardOrigins__0" "${{ vars.CORS__DASHBOARDORIGINS__0 }}"
-            set_env "ForwardedHeaders__TrustedProxies__0" "${{ vars.FORWARDEDHEADERS__TRUSTEDPROXIES__0 }}"
+            grep -q "^Jwt__Audience=" "$TMP_FILE" && sed -i "s|^Jwt__Audience=.*|Jwt__Audience=$1|" "$TMP_FILE" || echo "Jwt__Audience=$1" >> "$TMP_FILE"
+            grep -q "^Cors__DashboardOrigins__0=" "$TMP_FILE" && sed -i "s|^Cors__DashboardOrigins__0=.*|Cors__DashboardOrigins__0=$2|" "$TMP_FILE" || echo "Cors__DashboardOrigins__0=$2" >> "$TMP_FILE"
+            grep -q "^ForwardedHeaders__TrustedProxies__0=" "$TMP_FILE" && sed -i "s|^ForwardedHeaders__TrustedProxies__0=.*|ForwardedHeaders__TrustedProxies__0=$3|" "$TMP_FILE" || echo "ForwardedHeaders__TrustedProxies__0=$3" >> "$TMP_FILE"
 
             sudo install -m 600 -o ubuntu -g ubuntu "$TMP_FILE" "$ENV_FILE"
             rm -f "$TMP_FILE"
@@ -166,7 +159,8 @@ jobs:
             -o StrictHostKeyChecking=yes \
             -o PreferredAuthentications=password \
             -o PubkeyAuthentication=no \
-            ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+            ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} \
+            bash -s -- "${{ vars.JWT__AUDIENCE }}" "${{ vars.CORS__DASHBOARDORIGINS__0 }}" "${{ vars.FORWARDEDHEADERS__TRUSTEDPROXIES__0 }}" << 'EOF'
 
             set -e
 
@@ -174,17 +168,9 @@ jobs:
             TMP_FILE=$(mktemp)
             sudo test -f "$ENV_FILE" && sudo cat "$ENV_FILE" > "$TMP_FILE" || touch "$TMP_FILE"
 
-            set_env() {
-              if grep -q "^$1=" "$TMP_FILE" 2>/dev/null; then
-                sed -i "s|^$1=.*|$1=$2|" "$TMP_FILE"
-              else
-                echo "$1=$2" >> "$TMP_FILE"
-              fi
-            }
-
-            set_env "Jwt__Audience" "${{ vars.JWT__AUDIENCE }}"
-            set_env "Cors__DashboardOrigins__0" "${{ vars.CORS__DASHBOARDORIGINS__0 }}"
-            set_env "ForwardedHeaders__TrustedProxies__0" "${{ vars.FORWARDEDHEADERS__TRUSTEDPROXIES__0 }}"
+            grep -q "^Jwt__Audience=" "$TMP_FILE" && sed -i "s|^Jwt__Audience=.*|Jwt__Audience=$1|" "$TMP_FILE" || echo "Jwt__Audience=$1" >> "$TMP_FILE"
+            grep -q "^Cors__DashboardOrigins__0=" "$TMP_FILE" && sed -i "s|^Cors__DashboardOrigins__0=.*|Cors__DashboardOrigins__0=$2|" "$TMP_FILE" || echo "Cors__DashboardOrigins__0=$2" >> "$TMP_FILE"
+            grep -q "^ForwardedHeaders__TrustedProxies__0=" "$TMP_FILE" && sed -i "s|^ForwardedHeaders__TrustedProxies__0=.*|ForwardedHeaders__TrustedProxies__0=$3|" "$TMP_FILE" || echo "ForwardedHeaders__TrustedProxies__0=$3" >> "$TMP_FILE"
 
             sudo install -m 600 -o root -g root "$TMP_FILE" "$ENV_FILE"
             rm -f "$TMP_FILE"
