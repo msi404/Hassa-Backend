@@ -1,11 +1,12 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace Hassa_Backend.Models.DTOs.Auth
 {
-    /// <summary>Body for the refresh and logout endpoints.</summary>
+    /// <summary>
+    /// Body for the customer refresh and logout endpoints. Only mobile clients send it - the web
+    /// store's refresh token comes from the HttpOnly cookie instead (M-17), so it is optional here
+    /// and a missing token is rejected by TokenService rather than model validation.
+    /// </summary>
     public class RefreshRequestDTO
     {
-        [Required(ErrorMessage = "Refresh token is required.")]
         public string RefreshToken { get; set; } = string.Empty;
     }
 

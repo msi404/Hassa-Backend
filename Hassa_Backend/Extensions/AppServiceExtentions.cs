@@ -129,6 +129,34 @@ public static class AppServicesExtensions
                       .AllowAnyHeader()
                       .AllowCredentials();
             });
+
+            // M-17: same idea for the store's customer auth (CustomerAuthController) - the web
+            // store's refresh token travels as an HttpOnly cookie, so the store origin(s) need a
+            // credentialed allowlist (Cors:StoreOrigins, e.g. "https://store-prod.hassa.net").
+            // Unlike the dashboard this does NOT fail closed when unset: the mobile app and the
+            // store share this controller, so an empty list keeps the old AllowAll behavior (no
+            // credentials, refresh token stays in the JSON body) instead of locking out the store.
+            var storeOrigins = (ConfigProvider.config
+                .GetSection("Cors:StoreOrigins")
+                .Get<string[]>() ?? [])
+                .Select(origin => origin.TrimEnd('/'))
+                .ToArray();
+
+            options.AddPolicy("StoreAuth", policy =>
+            {
+                if (storeOrigins.Length == 0)
+                {
+                    policy.AllowAnyOrigin()
+                          .AllowAnyMethod()
+                          .AllowAnyHeader();
+                    return;
+                }
+
+                policy.WithOrigins(storeOrigins)
+                      .AllowAnyMethod()
+                      .AllowAnyHeader()
+                      .AllowCredentials();
+            });
         });
 
         return services;
