@@ -30,21 +30,32 @@ builder.Services.AddServices(builder.Environment);
 // with X-Forwarded-Proto: https. Without honoring that header, Request.IsHttps stays
 // false for every request, which silently disables UseHsts() (the Strict-Transport-Security
 // header is never emitted) and UseHttpsRedirection() (no redirect is issued).
+// X-Forwarded-Proto is trusted from any direct peer. Kestrel is never directly internet-reachable
+// in this deployment (TLS always terminates at a proxy in front of it), and the only consequence
+// of a spoofed scheme here is the UseHsts()/UseHttpsRedirection() decision below - not
+// authentication, authorization, or rate limiting. This is intentionally separate from the
+// X-Forwarded-For trust boundary below: a production outage showed the real reverse proxy is not
+// always on loopback, and X-Forwarded-For needs the narrower, correctly-scoped trust (M-32) while
+// X-Forwarded-Proto does not.
+var forwardedProtoOptions = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedProto };
+forwardedProtoOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Any, 0));
+forwardedProtoOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.IPv6Any, 0));
+
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
 
     // M-32: KnownProxies/KnownNetworks default to loopback-only (ASP.NET Core's built-in default),
-    // so ForwardedHeadersMiddleware only honors X-Forwarded-For/X-Forwarded-Proto when they arrive
-    // from a directly-connecting proxy on this same host - which matches this app's deployment
-    // (reverse proxy and Kestrel co-located on one EC2 instance, see deploy.yml). Previously this
-    // block cleared both lists to "trust everyone", which let ANY caller set X-Forwarded-For
-    // directly and have it accepted verbatim as Connection.RemoteIpAddress - defeating the
-    // IP-keyed "authentication" rate limiter (AppServiceExtentions.cs) via trivial header rotation,
-    // and poisoning IP-based logging/audit trails the same way. If the real reverse proxy is NOT
-    // on this host (e.g. an external load balancer), add its address/CIDR via
-    // ForwardedHeaders:TrustedProxies / ForwardedHeaders:TrustedNetworks below instead of clearing
-    // the lists - do not restore the .Clear() calls.
+    // so ForwardedHeadersMiddleware only honors X-Forwarded-For when it arrives from a
+    // directly-connecting proxy on this same host. Previously this block cleared both lists to
+    // "trust everyone", which let ANY caller set X-Forwarded-For directly and have it accepted
+    // verbatim as Connection.RemoteIpAddress - defeating the IP-keyed "authentication" rate limiter
+    // (AppServiceExtentions.cs) via trivial header rotation, and poisoning IP-based logging/audit
+    // trails the same way. If the real reverse proxy is NOT on this host (e.g. an external load
+    // balancer), add its address/CIDR via ForwardedHeaders:TrustedProxies /
+    // ForwardedHeaders:TrustedNetworks below instead of clearing the lists - do not restore the
+    // .Clear() calls, and do not widen this to match the Proto trust above: unlike scheme, a
+    // spoofed IP directly defeats the rate limiter.
     foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:TrustedProxies").Get<string[]>() ?? [])
     {
         if (IPAddress.TryParse(proxy, out var address))
@@ -72,6 +83,7 @@ var app = builder.Build();
 
 CurrentUser.Configure(app.Services.GetRequiredService<IHttpContextAccessor>());
 
+app.UseForwardedHeaders(forwardedProtoOptions);
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 
