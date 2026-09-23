@@ -1,6 +1,7 @@
 using Hassa_Backend.Extensions;
 using Hassa_Backend.Helpers;
 using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 using System.Text.Json.Serialization;
 using Hassa_Backend.Models.Entities.UserManagment;
 
@@ -33,10 +34,29 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
-    // The container port is only reachable through the proxy, so trust the forwarded
-    // headers regardless of the immediate peer address.
-    options.KnownProxies.Clear();
-    options.KnownNetworks.Clear();
+    // M-32: KnownProxies/KnownNetworks default to loopback-only (ASP.NET Core's built-in default),
+    // so ForwardedHeadersMiddleware only honors X-Forwarded-For/X-Forwarded-Proto when they arrive
+    // from a directly-connecting proxy on this same host - which matches this app's deployment
+    // (reverse proxy and Kestrel co-located on one EC2 instance, see deploy.yml). Previously this
+    // block cleared both lists to "trust everyone", which let ANY caller set X-Forwarded-For
+    // directly and have it accepted verbatim as Connection.RemoteIpAddress - defeating the
+    // IP-keyed "authentication" rate limiter (AppServiceExtentions.cs) via trivial header rotation,
+    // and poisoning IP-based logging/audit trails the same way. If the real reverse proxy is NOT
+    // on this host (e.g. an external load balancer), add its address/CIDR via
+    // ForwardedHeaders:TrustedProxies / ForwardedHeaders:TrustedNetworks below instead of clearing
+    // the lists - do not restore the .Clear() calls.
+    foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:TrustedProxies").Get<string[]>() ?? [])
+    {
+        if (IPAddress.TryParse(proxy, out var address))
+            options.KnownProxies.Add(address);
+    }
+
+    foreach (var network in builder.Configuration.GetSection("ForwardedHeaders:TrustedNetworks").Get<string[]>() ?? [])
+    {
+        var parts = network.Split('/', 2);
+        if (parts.Length == 2 && IPAddress.TryParse(parts[0], out var prefix) && int.TryParse(parts[1], out var prefixLength))
+            options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLength));
+    }
 });
 
 //builder.Services.AddScalarOpenApiConfig();
