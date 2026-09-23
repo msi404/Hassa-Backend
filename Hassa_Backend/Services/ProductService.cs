@@ -107,6 +107,7 @@ public sealed class ProductService(
             OrderIndex = dto.OrderIndex,
             OutOfStock = snapshot.OutOfStock,
             Description = !string.IsNullOrWhiteSpace(dto.Description) ? dto.Description : snapshot.Description ?? string.Empty,
+            DescriptionEn = !string.IsNullOrWhiteSpace(dto.DescriptionEn) ? dto.DescriptionEn : snapshot.Description ?? string.Empty,
             Title = !string.IsNullOrWhiteSpace(dto.Title) ? dto.Title : snapshot.Name ?? string.Empty,
             TitleEn = !string.IsNullOrWhiteSpace(dto.TitleEn) ? dto.TitleEn : snapshot.Name ?? string.Empty,
             ImagePath = !string.IsNullOrWhiteSpace(dto.ImagePath) ? dto.ImagePath : SafeProviderImageUrl(snapshot.ImageUrl),
@@ -143,8 +144,15 @@ public sealed class ProductService(
 
         await ValidateRequiredReferencesAsync(dto.BrandId, dto.PlatformId);
 
+        var description = entity.Description;
+        var descriptionEn = entity.DescriptionEn;
+
         dto.Adapt(entity);
         entity.Id = id;
+        // Descriptions are optional on update - an older client that doesn't send them must not
+        // wipe the stored text (Mapster copies nulls over by default).
+        entity.Description = dto.Description ?? description;
+        entity.DescriptionEn = dto.DescriptionEn ?? descriptionEn;
         entity.UpdatedAt = DateTime.UtcNow;
 
         await UnitOfWork.ExecuteInTransactionAsync(_ =>

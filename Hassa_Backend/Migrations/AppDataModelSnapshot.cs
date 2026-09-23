@@ -487,6 +487,11 @@ namespace Hassa_Backend.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("ImageMobilePath")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("ImagePath")
                         .IsRequired()
                         .HasMaxLength(512)

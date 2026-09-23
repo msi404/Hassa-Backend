@@ -17,6 +17,7 @@ public sealed class BannerConfiguration : IEntityTypeConfiguration<Banner>
         builder.Property(banner => banner.Description).HasMaxLength(1000).IsRequired();
         builder.Property(banner => banner.DescriptionEn).HasMaxLength(1000).IsRequired();
         builder.Property(banner => banner.ImagePath).HasMaxLength(512).IsRequired();
+        builder.Property(banner => banner.ImageMobilePath).HasMaxLength(512).IsRequired();
         builder.Property(banner => banner.Path).IsRequired();
         builder.Property(banner => banner.Location).HasConversion<int>().IsRequired();
 

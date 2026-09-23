@@ -63,9 +63,10 @@ namespace Hassa_Backend.Models.DTOs.Store
         public string TitleEn { get; set; } = string.Empty;
 
         // Everything else on the product is normally sourced from the provider (see
-        // ProductService.Create), but the admin can supply this up front - it's used if the
+        // ProductService.Create), but the admin can supply these up front - they're used if the
         // provider doesn't return one.
         public string? Description { get; set; }
+        public string? DescriptionEn { get; set; }
 
         public int ApiProductId { get; set; }
         public bool IsPublished { get; set; } = false;
@@ -96,6 +97,11 @@ namespace Hassa_Backend.Models.DTOs.Store
     {
         public string? Title { get; set; }
         public string? TitleEn { get; set; }
+
+        // Null leaves the stored description unchanged (see ProductService.Update).
+        public string? Description { get; set; }
+        public string? DescriptionEn { get; set; }
+
         public bool IsPublished { get; set; } = false;
         public bool IsSubscription { get; set; } = false;
         public int OrderIndex { get; set; }
