@@ -112,9 +112,15 @@ public static class AppServicesExtensions
             // origin allowlist instead. Cors:DashboardOrigins MUST be set to the real dashboard
             // origin(s) (scheme + host + port, e.g. "https://dashboard.hassa.net") before this
             // works - an empty list allows no origin at all, which fails closed.
-            var dashboardOrigins = ConfigProvider.config
+            // A browser's Origin header never has a trailing slash or path (it's always exactly
+            // scheme://host[:port]), but WithOrigins() does an exact string match - a
+            // misconfigured value with a trailing slash (an easy copy-paste mistake) would
+            // otherwise silently reject every real request and look like a CORS bug.
+            var dashboardOrigins = (ConfigProvider.config
                 .GetSection("Cors:DashboardOrigins")
-                .Get<string[]>() ?? [];
+                .Get<string[]>() ?? [])
+                .Select(origin => origin.TrimEnd('/'))
+                .ToArray();
 
             options.AddPolicy("DashboardAuth", policy =>
             {
