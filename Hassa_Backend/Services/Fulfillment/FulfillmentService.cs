@@ -53,11 +53,18 @@ public sealed class FulfillmentService(
             paymentId = tokenPaymentId;
         }
 
+        var currentUserId = CurrentUser.GetUserId()
+            ?? throw new InvalidOperationException("Unable to resolve the current user.");
+
         // The confirm request carries the gateway reference. Resolve it once, then use the
         // local payment and order ids to serialize fulfillment with callbacks and cart retries.
+        // Ownership is part of the lookup (L-05): another user's payment reads as missing and is
+        // rejected before any lock on their order is taken.
+        var paymentIdStr = paymentId.ToString();
         var paymentIdentity = await unitOfWork.Payment
             .FindByCondition(
-                payment => payment.ProviderReference == paymentId.ToString() || payment.Id == paymentId,
+                payment => (payment.ProviderReference == paymentIdStr || payment.Id == paymentId)
+                    && payment.Order.UserId == currentUserId,
                 trackChanges: false)
             .Select(payment => new { payment.Id, payment.OrderId })
             .FirstOrDefaultAsync(cancellationToken);
