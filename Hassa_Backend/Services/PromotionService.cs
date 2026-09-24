@@ -298,7 +298,7 @@ public sealed class PromotionService
         if (discount <= 0)
             throw new InvalidOperationException(InvalidPromoCodeMessage);
 
-        return new PromotionEvaluation(promotion.Id, promotion.PromoCode, discount, promotion.DiscountType);
+        return new PromotionEvaluation(promotion.Id, promotion.PromoCode, discount,promotion.DiscountAmount, promotion.DiscountType);
     }
 
     private async Task EnsurePromoCodeIsUniqueAsync(string promoCode, Guid? exceptId = null)

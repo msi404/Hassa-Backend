@@ -26,4 +26,4 @@ public interface IPromotionService : IServiceBase<PromotionDTO, PromotionCreateD
     Task<Guid?> FindPromotionIdByCodeAsync(string promoCode, CancellationToken cancellationToken = default);
 }
 
-public sealed record PromotionEvaluation(Guid PromotionId, string PromoCode, decimal DiscountAmount, DiscountType DiscountType);
+public sealed record PromotionEvaluation(Guid PromotionId, string PromoCode, decimal DiscountAmount,decimal Amount ,DiscountType DiscountType);

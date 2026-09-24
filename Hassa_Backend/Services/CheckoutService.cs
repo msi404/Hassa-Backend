@@ -404,7 +404,7 @@ public sealed class CheckoutService(
             TaxAmount = tax,
             DeliveryFee = deliveryFee,
             TotalAmount = Math.Max(0, subtotal - existingDiscount - promotion.DiscountAmount + tax + deliveryFee),
-            DiscountAmount = promotion.DiscountAmount,
+            DiscountAmount = promotion.Amount,
             DiscountType =  promotion.DiscountType,
         };
     }
