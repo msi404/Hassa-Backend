@@ -75,6 +75,10 @@ namespace Hassa_Backend.Models.DTOs.Core
         public decimal TaxAmount { get; set; }
         public decimal DeliveryFee { get; set; }
         public decimal TotalAmount { get; set; }
+        
+        public DiscountType DiscountType { get; set; }
+        public decimal DiscountAmount { get; set; }
+        
     }
 
     public class PaymentProviderFailureDTO

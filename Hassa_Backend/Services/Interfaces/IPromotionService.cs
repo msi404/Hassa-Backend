@@ -1,6 +1,7 @@
 using Hassa_Backend.Models.DTOs.Store;
 using Hassa_Backend.Models.Entities.Core;
 using Hassa_Backend.Helpers;
+using Hassa_Backend.Models.Enums;
 
 namespace Hassa_Backend.Services.Interfaces;
 
@@ -25,4 +26,4 @@ public interface IPromotionService : IServiceBase<PromotionDTO, PromotionCreateD
     Task<Guid?> FindPromotionIdByCodeAsync(string promoCode, CancellationToken cancellationToken = default);
 }
 
-public sealed record PromotionEvaluation(Guid PromotionId, string PromoCode, decimal DiscountAmount);
+public sealed record PromotionEvaluation(Guid PromotionId, string PromoCode, decimal DiscountAmount, DiscountType DiscountType);
