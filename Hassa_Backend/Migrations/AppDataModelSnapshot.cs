@@ -889,12 +889,19 @@ namespace Hassa_Backend.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<int>("OrderIndex")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
                     b.HasIndex("NameEn");
+
+                    b.HasIndex("OrderIndex", "Id");
 
                     b.ToTable("PlatformTypes", (string)null);
                 });

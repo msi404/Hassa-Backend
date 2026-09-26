@@ -5,6 +5,7 @@ public sealed class PlatformTypeDTO : BaseDTO
     public string Name { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;
     public string ImagePath { get; set; } = string.Empty;
+    public int OrderIndex { get; set; }
     public ICollection<PlatformSimplifiedDTO> Platforms { get; set; } = new List<PlatformSimplifiedDTO>();
 }
 
@@ -14,6 +15,7 @@ public sealed class PlatformTypeSimplifiedDTO
     public string Name { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;
     public string ImagePath { get; set; } = string.Empty;
+    public int OrderIndex { get; set; }
 }
 
 public sealed class PlatformTypeCreateDTO
@@ -21,6 +23,7 @@ public sealed class PlatformTypeCreateDTO
     public string Name { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;
     public string ImagePath { get; set; } = string.Empty;
+    public int OrderIndex { get; set; }
 }
 
 public sealed class PlatformTypeUpdateDTO
@@ -28,6 +31,8 @@ public sealed class PlatformTypeUpdateDTO
     public string Name { get; set; } = string.Empty;
     public string NameEn { get; set; } = string.Empty;
     public string ImagePath { get; set; } = string.Empty;
+    // Omitted/null preserves the existing display position for older clients.
+    public int? OrderIndex { get; set; }
 }
 
 public sealed class PlatformTypeFilterDTO : BaseFilter

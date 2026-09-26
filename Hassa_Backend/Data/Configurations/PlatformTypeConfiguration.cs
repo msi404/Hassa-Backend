@@ -14,7 +14,9 @@ public sealed class PlatformTypeConfiguration : IEntityTypeConfiguration<Platfor
         builder.Property(type => type.Name).HasMaxLength(200).IsRequired();
         builder.Property(type => type.NameEn).HasMaxLength(200).IsRequired();
         builder.Property(type => type.ImagePath).HasMaxLength(512);
+        builder.Property(type => type.OrderIndex).HasDefaultValue(0);
 
         builder.HasIndex(type => type.NameEn);
+        builder.HasIndex(type => new { type.OrderIndex, type.Id });
     }
 }

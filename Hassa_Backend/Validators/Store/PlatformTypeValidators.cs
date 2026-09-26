@@ -7,6 +7,7 @@ public sealed class PlatformTypeCreateDTOValidator : AbstractValidator<PlatformT
 {
     public PlatformTypeCreateDTOValidator()
     {
+        RuleFor(x => x.OrderIndex).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
         RuleFor(x => x.NameEn).NotEmpty().MaximumLength(200);
         RuleFor(x => x.ImagePath).MaximumLength(512)
@@ -18,6 +19,7 @@ public sealed class PlatformTypeUpdateDTOValidator : AbstractValidator<PlatformT
 {
     public PlatformTypeUpdateDTOValidator()
     {
+        RuleFor(x => x.OrderIndex).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
         RuleFor(x => x.NameEn).NotEmpty().MaximumLength(200);
         RuleFor(x => x.ImagePath).MaximumLength(512)
